@@ -1,0 +1,108 @@
+// Расписание: что стоит на конкретный день, занятые и свободные промежутки, нагрузка,
+// и планировщик задач, который не ставит ничего поверх занятого времени и не забивает весь свободный день.
+import { S, dayLog } from './store.js';
+import { key, parseKey, addDays, today, mins, hhmm } from './util.js';
+
+// Все пункты дня: регулярные + разовые + задачи, запланированные на этот день.
+export function dayItems(k) {
+  const d = parseKey(k), w = d.getDay(), c = S.cfg, L = [];
+  c.schedule.forEach(x => {
+    if (!x.days.includes(w)) return;
+    if (x.from && k < x.from) return; if (x.until && k > x.until) return;
+    L.push({ kind: 'sched', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end });
+  });
+  c.events.forEach(x => { if (x.date === k) L.push({ kind: 'event', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }); });
+  c.tasks.forEach(t => { if (t.plan && t.plan.date === k) L.push({ kind: 'task', id: t.id, ref: t, title: t.title, cat: t.cat, type: 'activity', start: t.plan.start, end: t.plan.start ? hhmm(mins(t.plan.start) + t.duration) : '' }); });
+  return L.sort((a, b) => (mins(a.start) - mins(b.start)) || a.title.localeCompare(b.title));
+}
+
+// Статус пункта: 1 — выполнено, 2 — пропущено, 0 — в плане.
+export function itemState(k, it) {
+  if (it.kind === 'task') return it.ref.done ? 1 : 0;
+  return dayLog(k).s[it.id] || 0;
+}
+// Считаются в прогрессе только занятия (занятость и отдых — нет).
+export const counts = it => it.type === 'activity';
+
+export function dayProgress(k) {
+  const L = dayItems(k).filter(counts), c = S.cfg, w = parseKey(k).getDay();
+  const H = c.habits.filter(h => h.days.includes(w)), lg = dayLog(k);
+  const done = L.filter(it => itemState(k, it) === 1).length + H.filter(h => lg.h[h.id]).length;
+  const total = L.length + H.length;
+  return { done, total, p: total ? done / total : 0, hasMarks: !!(c.log[k] && (Object.keys(c.log[k].s).length || Object.keys(c.log[k].h).length)) };
+}
+
+// Занятые промежутки в минутах (с запасом между делами).
+export function busyRanges(k, ignoreTaskId = '') {
+  const buf = S.cfg.settings.bufferMin;
+  return dayItems(k).filter(it => it.start && it.id !== ignoreTaskId).map(it => {
+    const s = mins(it.start), e = it.end ? mins(it.end) : s + 30;
+    return [s - buf, Math.max(e, s + 15) + buf];
+  }).sort((a, b) => a[0] - b[0]);
+}
+// Свободные окна внутри рабочего дня пользователя.
+export function freeSlots(k, ignoreTaskId = '') {
+  const st = S.cfg.settings, a = mins(st.dayStart), b = mins(st.dayEnd), out = [];
+  let cur = a;
+  busyRanges(k, ignoreTaskId).forEach(([s, e]) => { if (s > cur) out.push([cur, Math.min(s, b)]); cur = Math.max(cur, e); });
+  if (cur < b) out.push([cur, b]);
+  return out.filter(([s, e]) => e - s >= 15);
+}
+// Нагрузка дня: часы, занятые расписанием и задачами.
+export function dayLoad(k) {
+  let m = 0; dayItems(k).forEach(it => { if (it.start && it.end && it.type !== 'rest') m += Math.max(0, mins(it.end) - mins(it.start)); });
+  const hours = m / 60, free = freeSlots(k).reduce((s, [a, b]) => s + (b - a), 0) / 60;
+  return { hours, free, over: hours >= S.cfg.settings.overloadHours || free < 1 };
+}
+export const taskHours = k => S.cfg.tasks.filter(t => t.plan && t.plan.date === k).reduce((s, t) => s + t.duration, 0) / 60;
+
+// Проверка ручного назначения задачи: не пересекается ли с занятым временем.
+export function conflict(k, start, duration, taskId) {
+  const s = mins(start), e = s + duration;
+  const hit = dayItems(k).find(it => it.id !== taskId && it.start && (() => { const a = mins(it.start), b = it.end ? mins(it.end) : a + 30; return s < b && e > a; })());
+  return hit || null;
+}
+
+// Планировщик: раскладывает незапланированные задачи по свободным окнам.
+// Правила: не трогает занятое время, пропускает перегруженные дни, держит запас между делами,
+// не ставит больше заданного лимита часов задач в день, не планирует после срока.
+export function autoPlan(horizon = 14) {
+  const c = S.cfg, st = c.settings, t0 = today(), res = [], skipped = [];
+  const todo = c.tasks.filter(t => !t.done && !t.plan).sort((a, b) => (a.priority - b.priority) || ((a.due || '9999') < (b.due || '9999') ? -1 : 1));
+  const extra = {}; // уже распределённые в этом прогоне
+  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+  todo.forEach(t => {
+    let placed = null, why = 'нет свободного окна нужной длины';
+    for (let i = 0; i < horizon && !placed; i++) {
+      const k = key(addDays(t0, i));
+      if (t.due && k > t.due) { why = 'не помещается до срока'; break; }
+      if (dayLoad(k).over) { why = 'дни до срока перегружены'; continue; }
+      const used = taskHours(k) + (extra[k] || []).reduce((s, x) => s + x.duration, 0) / 60;
+      if (used + t.duration / 60 > st.maxTaskHours) { why = 'достигнут дневной лимит задач'; continue; }
+      let slots = freeSlots(k);
+      (extra[k] || []).forEach(x => { const a = mins(x.start) - st.bufferMin, b = mins(x.start) + x.duration + st.bufferMin; slots = slots.flatMap(([s, e]) => (b <= s || a >= e) ? [[s, e]] : [[s, a], [b, e]]).filter(([s, e]) => e - s >= 15); });
+      for (const [s0, e] of slots) {
+        const s = i === 0 ? Math.max(s0, Math.ceil((nowM + 15) / 15) * 15) : Math.ceil(s0 / 5) * 5;
+        if (e - s >= t.duration) { placed = { date: k, start: hhmm(s) }; break; }
+      }
+      if (placed) (extra[k] = extra[k] || []).push({ start: placed.start, duration: t.duration });
+    }
+    if (placed) res.push({ task: t, plan: placed }); else skipped.push({ task: t, why });
+  });
+  return { res, skipped };
+}
+
+export function seasonInfo() {
+  const s = S.cfg.settings.season, a = parseKey(s.start), b = parseKey(s.end), t = today();
+  const total = Math.round((b - a) / 864e5) + 1, pass = Math.max(0, Math.min(total, Math.round((t - a) / 864e5) + 1));
+  return { a, b, total, pass, left: Math.max(0, total - pass), p: total > 0 ? pass / total : 0 };
+}
+
+// Серия дней с выполнением от 60%.
+export function streak() {
+  let s = 0, d = today();
+  const p = k => dayProgress(k);
+  if (!p(key(d)).hasMarks || p(key(d)).p < .6) d = addDays(d, -1);
+  for (let i = 0; i < 400; i++) { const q = p(key(d)); if (q.total && q.p >= .6) { s++; d = addDays(d, -1); } else break; }
+  return s;
+}

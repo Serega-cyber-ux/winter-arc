@@ -1,0 +1,214 @@
+// Формы и окна: регулярные и разовые дела, задачи (с проверкой пересечений), цели, привычки,
+// окно дня, предпросмотр автопланирования. Все изменения проходят через save().
+import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKey, mins, hhmm, fmt, toast } from './util.js';
+import { S, save, dayLog, TYPES, HORIZONS, PRIORITY } from './store.js';
+import { conflict, freeSlots, autoPlan } from './schedule.js';
+import { UI, on, catOptions, dayChips, openModal, closeModal } from './ui.js';
+import { dayModal } from './views.js';
+import { ic } from './icons.js';
+
+const val = id => { const e = $('#' + id); return e ? e.value.trim() : ''; };
+const opts = (obj, sel) => Object.entries(obj).map(([v, n]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${esc(n)}</option>`).join('');
+const err = t => { const e = $('#m-err'); if (e) { e.textContent = t; e.hidden = !t; } return false; };
+const chosenDays = () => $$('#m-days button.on').map(b => +b.dataset.v);
+const formHead = (title, delAct, id) => `<div class="card-h"><h2>${title}</h2><div class="row">${delAct ? `<button class="ib" data-a="${delAct}" data-v="${esc(id)}" aria-label="Удалить">${ic('trash')}</button>` : ''}<button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div></div>`;
+const errBox = '<div class="banner bad" id="m-err" hidden style="margin-top:12px"></div>';
+const ask = t => window.confirm(t);
+const findIn = (list, id) => S.cfg[list].find(x => x.id === id);
+const rerender = () => UI.render();
+
+/* ---------- регулярное и разовое дело ---------- */
+function schedForm(x, kind) {
+  const isEv = kind === 'event', n = !x.id;
+  openModal(`${formHead(n ? (isEv ? 'Новое разовое дело' : 'Новое регулярное занятие') : 'Изменить', n ? '' : 'del-item', x.id)}
+  <input type="hidden" id="m-kind" value="${kind}"><input type="hidden" id="m-id" value="${esc(x.id || '')}">
+  <label class="fl" for="m-title">Название</label><input class="in" id="m-title" value="${esc(x.title || '')}" maxlength="120" autofocus>
+  ${isEv ? `<label class="fl" for="m-date">Дата</label><input class="in" type="date" id="m-date" value="${esc(x.date || key(today()))}">`
+    : `<div class="fl">Дни недели</div><div id="m-days">${dayChips(x.days || [], 'm-day')}</div>`}
+  <div class="grid g2"><div><label class="fl" for="m-start">Начало</label><input class="in" type="time" id="m-start" value="${esc(x.start || '')}"></div><div><label class="fl" for="m-end">Конец</label><input class="in" type="time" id="m-end" value="${esc(x.end || '')}"></div></div>
+  <div class="grid g2"><div><label class="fl" for="m-type">Тип</label><select class="in" id="m-type">${opts(TYPES, x.type || 'activity')}</select></div><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(x.cat || 'other')}</select></div></div>
+  <div class="mu xs" style="margin-top:6px">«Занятость» — работа, учёба и другое время, которое нельзя занимать задачами. «Занятие» отмечается и учитывается в прогрессе. «Отдых» не отмечается.</div>
+  ${isEv ? '' : `<div class="grid g2"><div><label class="fl" for="m-from">Действует с</label><input class="in" type="date" id="m-from" value="${esc(x.from || '')}"></div><div><label class="fl" for="m-until">Действует до</label><input class="in" type="date" id="m-until" value="${esc(x.until || '')}"></div></div>`}
+  <label class="fl" for="m-note">Заметка</label><textarea class="in" id="m-note" maxlength="500">${esc(x.note || '')}</textarea>
+  ${errBox}<div class="acts"><button class="btn p" data-a="save-item">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
+}
+on({
+  'new-sched': () => schedForm({}, 'sched'),
+  'new-event': el => schedForm({ date: el.dataset.d || key(today()) }, 'event'),
+  'm-day': el => el.classList.toggle('on'),
+  'edit-item': el => {
+    const k = el.dataset.k, id = el.dataset.v;
+    if (k === 'task') return taskForm(findIn('tasks', id));
+    const x = findIn(k === 'event' ? 'events' : 'schedule', id); if (x) schedForm(x, k);
+  },
+  'save-item': () => {
+    const kind = val('m-kind'), id = val('m-id'), title = val('m-title'), start = val('m-start'), end = val('m-end');
+    if (!title) return err('Введите название.');
+    if (start && !isTime(start) || end && !isTime(end)) return err('Время указано неверно.');
+    if (end && !start) return err('Укажите время начала.');
+    if (start && end && mins(end) <= mins(start)) return err('Конец должен быть позже начала.');
+    const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note') };
+    if (kind === 'event') {
+      const date = val('m-date'); if (!isKey(date)) return err('Укажите дату.');
+      const x = id && findIn('events', id); if (x) Object.assign(x, base, { date }); else S.cfg.events.push({ id: uid('e'), ...base, date });
+    } else {
+      const days = chosenDays(); if (!days.length) return err('Выберите хотя бы один день.');
+      const from = val('m-from'), until = val('m-until');
+      if (from && until && until < from) return err('Дата окончания раньше даты начала.');
+      const x = id && findIn('schedule', id); if (x) Object.assign(x, base, { days, from, until }); else S.cfg.schedule.push({ id: uid('s'), ...base, days, from, until });
+    }
+    save(); closeModal(); toast('Сохранено', 'ok'); rerender();
+  },
+  'del-item': el => {
+    const id = el.dataset.v, list = findIn('events', id) ? 'events' : 'schedule';
+    if (!ask('Удалить это дело? Отметки выполнения по нему останутся в истории.')) return;
+    S.cfg[list] = S.cfg[list].filter(x => x.id !== id); save(); closeModal(); toast('Удалено'); rerender();
+  },
+  'tog-item': el => {
+    const k = el.dataset.d, id = el.dataset.v;
+    if (el.dataset.k === 'task') { const t = findIn('tasks', id); if (t) { t.done = !t.done; t.doneAt = t.done ? Date.now() : 0; } }
+    else { const lg = dayLog(k, true), s = lg.s[id] || 0; if (s === 2) delete lg.s[id]; else lg.s[id] = s + 1; }
+    save(); refreshModalDay(); rerender();
+  },
+  'tog-habit': el => { const lg = dayLog(el.dataset.d, true), id = el.dataset.v; if (lg.h[id]) delete lg.h[id]; else lg.h[id] = 1; save(); refreshModalDay(); rerender(); }
+});
+
+/* ---------- окно дня ---------- */
+function refreshModalDay() { if (UI.modal && UI.modal.day) { const m = $('#modal .modal'); if (m) m.innerHTML = dayModal(UI.modal.day); } }
+on({
+  'open-day': el => { UI.modal = { day: el.dataset.d }; openModal(dayModal(el.dataset.d), true); UI.modal = { day: el.dataset.d }; },
+  'day-open-home': el => { UI.day = el.dataset.d; UI.tab = 'home'; closeModal(); rerender(); },
+  'day-prev': () => { UI.day = key(addDays(parseKey(UI.day), -1)); rerender(); },
+  'day-next': () => { UI.day = key(addDays(parseKey(UI.day), 1)); rerender(); },
+  'day-today': () => { UI.day = key(today()); rerender(); },
+  'wk-prev': () => { UI.weekOf = addDays(UI.weekOf, -7); rerender(); },
+  'wk-next': () => { UI.weekOf = addDays(UI.weekOf, 7); rerender(); },
+  'wk-now': () => { UI.weekOf = weekStart(today()); rerender(); },
+  'm-prev': () => { UI.month = new Date(UI.month.getFullYear(), UI.month.getMonth() - 1, 1); rerender(); },
+  'm-next': () => { UI.month = new Date(UI.month.getFullYear(), UI.month.getMonth() + 1, 1); rerender(); },
+  'm-now': () => { UI.month = new Date(today().getFullYear(), today().getMonth(), 1); rerender(); }
+});
+
+/* ---------- задачи ---------- */
+function taskForm(t = {}) {
+  const n = !t.id, goals = S.cfg.goals.map(g => `<option value="${esc(g.id)}"${g.id === t.goalId ? ' selected' : ''}>${esc(g.title)}</option>`).join('');
+  openModal(`${formHead(n ? 'Новая задача' : 'Задача', n ? '' : 'del-task', t.id)}<input type="hidden" id="m-id" value="${esc(t.id || '')}">
+  <label class="fl" for="m-title">Что сделать</label><input class="in" id="m-title" value="${esc(t.title || '')}" maxlength="160" autofocus>
+  <div class="grid g3"><div><label class="fl" for="m-pr">Приоритет</label><select class="in" id="m-pr">${opts(PRIORITY, t.priority || 2)}</select></div><div><label class="fl" for="m-dur">Длительность, мин</label><input class="in" type="number" min="5" max="600" step="5" id="m-dur" value="${t.duration || 30}"></div><div><label class="fl" for="m-due">Срок</label><input class="in" type="date" id="m-due" value="${esc(t.due || '')}"></div></div>
+  <div class="grid g2"><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(t.cat || 'other')}</select></div><div><label class="fl" for="m-goal">Цель</label><select class="in" id="m-goal"><option value="">— без цели —</option>${goals}</select></div></div>
+  <div class="prev-sec"><div class="row between"><b>Когда делать</b><span class="mu xs">необязательно — можно распланировать автоматически</span></div>
+  <div class="grid g2"><div><label class="fl" for="m-pd">День</label><input class="in" type="date" id="m-pd" value="${esc(t.plan ? t.plan.date : '')}"></div><div><label class="fl" for="m-ps">Время</label><input class="in" type="time" id="m-ps" value="${esc(t.plan ? t.plan.start : '')}"></div></div><div id="m-free" class="chips" style="margin-top:8px"></div></div>
+  ${errBox}<div class="acts"><button class="btn p" data-a="save-task">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
+  showFree();
+}
+function showFree() {
+  const box = $('#m-free'); if (!box) return;
+  const k = val('m-pd'), dur = +val('m-dur') || 30, id = val('m-id');
+  if (!isKey(k)) { box.innerHTML = ''; return; }
+  const fr = freeSlots(k, id).filter(([a, b]) => b - a >= dur);
+  box.innerHTML = fr.length ? '<span class="mu xs" style="width:100%">Свободно в этот день:</span>' + fr.map(([a, b]) => `<button type="button" class="chip" data-a="pick-time" data-v="${hhmm(a)}">${hhmm(a)}–${hhmm(b)}</button>`).join('') : '<span class="mu xs">В этот день нет свободного окна такой длины.</span>';
+}
+on({
+  'new-task': el => taskForm({ goalId: el.dataset.g || '' }),
+  'edit-task': el => { const t = findIn('tasks', el.dataset.v); if (t) taskForm(t); },
+  'pick-time': el => { $('#m-ps').value = el.dataset.v; },
+  'save-task': () => {
+    const id = val('m-id'), title = val('m-title'), dur = Math.round(+val('m-dur')), due = val('m-due'), pd = val('m-pd'), ps = val('m-ps');
+    if (!title) return err('Введите задачу.');
+    if (!(dur >= 5 && dur <= 600)) return err('Длительность — от 5 до 600 минут.');
+    if (ps && !pd) return err('Укажите день для выбранного времени.');
+    if (pd && due && pd > due) return err('День выполнения позже срока.');
+    if (pd && ps) {
+      const st = S.cfg.settings;
+      if (mins(ps) < mins(st.dayStart) || mins(ps) + dur > mins(st.dayEnd)) return err(`Время вне вашего дня (${st.dayStart}–${st.dayEnd}). Измените время или границы дня в настройках.`);
+      const c = conflict(pd, ps, dur, id); if (c) return err(`Пересекается с «${c.title}» (${c.start}${c.end ? '–' + c.end : ''}). Выберите свободное окно ниже.`);
+    }
+    const data = { title, priority: +val('m-pr'), duration: dur, due, cat: val('m-cat'), goalId: val('m-goal'), plan: pd ? { date: pd, start: ps } : null };
+    const t = id && findIn('tasks', id); if (t) Object.assign(t, data); else S.cfg.tasks.push({ id: uid('t'), ...data, done: false, doneAt: 0 });
+    save(); closeModal(); toast('Задача сохранена', 'ok'); rerender();
+  },
+  'del-task': el => { if (!ask('Удалить задачу?')) return; S.cfg.tasks = S.cfg.tasks.filter(t => t.id !== el.dataset.v); save(); closeModal(); rerender(); },
+  'tog-task': el => { const t = findIn('tasks', el.dataset.v); if (!t) return; t.done = !t.done; t.doneAt = t.done ? Date.now() : 0; save(); rerender(); },
+  'unplan': el => { const t = findIn('tasks', el.dataset.v); if (t) { t.plan = null; save(); rerender(); } },
+  'clear-done': () => { const n = S.cfg.tasks.filter(t => t.done).length; if (!ask(`Убрать ${n} выполненных задач из списка?`)) return; S.cfg.tasks = S.cfg.tasks.filter(t => !t.done); save(); rerender(); },
+  'show-done': () => { UI.showDone = true; rerender(); }
+});
+
+/* ---------- автопланирование: сначала предпросмотр, потом подтверждение ---------- */
+on({
+  'autoplan': () => {
+    const open = S.cfg.tasks.filter(t => !t.done && !t.plan);
+    if (!open.length) { toast('Нет задач без плана. Добавьте задачу или снимите существующую с плана.'); return; }
+    const r = autoPlan(14); UI.modal = { plan: r };
+    const st = S.cfg.settings;
+    openModal(`${formHead('Предложение планировщика')}
+    <div class="mu sm">Задачи ставятся только в свободные окна вашего дня (${st.dayStart}–${st.dayEnd}), с запасом ${st.bufferMin} мин между делами, не больше ${st.maxTaskHours} ч задач в день. Перегруженные дни пропускаются. Отметьте, что принять.</div>
+    ${r.res.length ? `<div class="items" style="margin-top:12px">${r.res.map((x, i) => `<label class="item"><input type="checkbox" class="ap" data-i="${i}" checked style="width:18px;height:18px"><div class="tm"><b>${esc(fmt(parseKey(x.plan.date), { day: 'numeric', month: 'short' }))}</b>${esc(x.plan.start)}–${hhmm(mins(x.plan.start) + x.task.duration)}</div><div class="grow"><div class="tt">${esc(x.task.title)}</div><div class="meta"><span>${PRIORITY[x.task.priority]} приоритет</span>${x.task.due ? `<span>срок ${esc(fmt(parseKey(x.task.due), { day: 'numeric', month: 'short' }))}</span>` : ''}</div></div></label>`).join('')}</div>` : '<div class="banner" style="margin-top:12px">Ни одну задачу не удалось разместить.</div>'}
+    ${r.skipped.length ? `<div class="prev-sec"><b>Не размещены</b>${r.skipped.map(x => `<div class="row between sm" style="padding:6px 0"><span>${esc(x.task.title)}</span><span class="tag warn">${esc(x.why)}</span></div>`).join('')}</div>` : ''}
+    <div class="acts">${r.res.length ? `<button class="btn p" data-a="autoplan-ok">${ic('check')} Принять выбранное</button>` : ''}<button class="btn ghost" data-a="close">Отмена</button></div>`, true);
+    UI.modal = { plan: r };
+  },
+  'autoplan-ok': () => {
+    const r = UI.modal && UI.modal.plan; if (!r) return;
+    let n = 0; $$('#modal .ap').forEach(c => { if (c.checked) { const x = r.res[+c.dataset.i]; x.task.plan = x.plan; n++; } });
+    save(); closeModal(); toast(`Запланировано задач: ${n}`, 'ok'); rerender();
+  }
+});
+
+/* ---------- цели ---------- */
+function goalForm(g = {}) {
+  const n = !g.id;
+  openModal(`${formHead(n ? 'Новая цель' : 'Цель', n ? '' : 'del-goal', g.id)}<input type="hidden" id="m-id" value="${esc(g.id || '')}">
+  <label class="fl" for="m-title">Цель</label><input class="in" id="m-title" value="${esc(g.title || '')}" maxlength="160" autofocus>
+  <div class="grid g3"><div><label class="fl" for="m-hz">Горизонт</label><select class="in" id="m-hz">${opts(HORIZONS, g.horizon || 'month')}</select></div><div><label class="fl" for="m-pr">Приоритет</label><select class="in" id="m-pr">${opts(PRIORITY, g.priority || 2)}</select></div><div><label class="fl" for="m-due">Срок</label><input class="in" type="date" id="m-due" value="${esc(g.due || '')}"></div></div>
+  <label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(g.cat || 'other')}</select>
+  <label class="fl" for="m-steps">Шаги — по одному в строке (прогресс посчитается по выполненным шагам)</label><textarea class="in" id="m-steps" rows="5">${esc((g.steps || []).map(s => s.t).join('\n'))}</textarea>
+  <label class="fl" for="m-note">Заметка</label><textarea class="in" id="m-note">${esc(g.note || '')}</textarea>
+  ${errBox}<div class="acts"><button class="btn p" data-a="save-goal">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
+}
+on({
+  'new-goal': () => goalForm(),
+  'edit-goal': el => { const g = findIn('goals', el.dataset.v); if (g) goalForm(g); },
+  'goal-filter': el => { UI.goalFilter = el.dataset.v; rerender(); },
+  'save-goal': () => {
+    const id = val('m-id'), title = val('m-title'); if (!title) return err('Введите цель.');
+    const g = id && findIn('goals', id), old = g ? g.steps : [];
+    const steps = val('m-steps').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 50).map(t => { const o = old.find(s => s.t === t); return o || { id: uid('st'), t, d: false }; });
+    const data = { title, horizon: val('m-hz'), priority: +val('m-pr'), due: val('m-due'), cat: val('m-cat'), steps, note: val('m-note') };
+    if (g) Object.assign(g, data); else S.cfg.goals.push({ id: uid('g'), ...data, progress: 0 });
+    save(); closeModal(); toast('Цель сохранена', 'ok'); rerender();
+  },
+  'del-goal': el => { if (!ask('Удалить цель? Задачи по ней останутся, но без привязки.')) return; const id = el.dataset.v; S.cfg.goals = S.cfg.goals.filter(g => g.id !== id); S.cfg.tasks.forEach(t => { if (t.goalId === id) t.goalId = ''; }); save(); closeModal(); rerender(); },
+  'tog-step': el => { const g = findIn('goals', el.dataset.g), s = g && g.steps.find(x => x.id === el.dataset.v); if (s) { s.d = !s.d; save(); rerender(); } }
+});
+
+/* ---------- привычки ---------- */
+function habitForm(h = {}) {
+  const n = !h.id;
+  openModal(`${formHead(n ? 'Новая привычка' : 'Привычка', n ? '' : 'del-habit', h.id)}<input type="hidden" id="m-id" value="${esc(h.id || '')}">
+  <label class="fl" for="m-title">Привычка</label><input class="in" id="m-title" value="${esc(h.title || '')}" maxlength="120" autofocus>
+  <div class="fl">Дни</div><div id="m-days">${dayChips(h.days || [0, 1, 2, 3, 4, 5, 6], 'm-day')}</div>
+  <label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(h.cat || 'other')}</select>
+  ${errBox}<div class="acts"><button class="btn p" data-a="save-habit">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
+}
+on({
+  'new-habit': () => habitForm(),
+  'edit-habit': el => { const h = findIn('habits', el.dataset.v); if (h) habitForm(h); },
+  'save-habit': () => {
+    const id = val('m-id'), title = val('m-title'), days = chosenDays();
+    if (!title) return err('Введите привычку.'); if (!days.length) return err('Выберите хотя бы один день.');
+    const h = id && findIn('habits', id); if (h) Object.assign(h, { title, days, cat: val('m-cat') }); else S.cfg.habits.push({ id: uid('h'), title, days, cat: val('m-cat') });
+    save(); closeModal(); toast('Сохранено', 'ok'); rerender();
+  },
+  'del-habit': el => { if (!ask('Удалить привычку? Отметки по ней останутся в истории.')) return; S.cfg.habits = S.cfg.habits.filter(h => h.id !== el.dataset.v); save(); closeModal(); rerender(); }
+});
+
+/* ---------- изменения через поля (data-c) ---------- */
+export const CHANGES = {
+  'show-free': el => { UI.showFree = el.checked; rerender(); },
+  'goal-progress': el => { const g = findIn('goals', el.dataset.v); if (g) { g.progress = +el.value; save(); rerender(); } },
+  'day-note': el => { const lg = dayLog(el.dataset.d, true); lg.note = el.value.slice(0, 1000); save(); toast('Заметка сохранена', 'ok'); },
+  'stat-dummy': () => {}
+};
+on({ 'stat-n': el => { UI.statN = +el.dataset.v; rerender(); } });
+document.addEventListener('change', e => { if (e.target && (e.target.id === 'm-pd' || e.target.id === 'm-dur')) showFree(); });

@@ -1,0 +1,200 @@
+// Хранилище: конфигурации пользователя, версия формата, проверка, сохранение (localStorage + копия в IndexedDB),
+// несколько конфигураций, резервные копии и восстановление. Все данные остаются только на устройстве.
+import { uid, key, today, addDays, isKey, isTime, clone } from './util.js';
+
+export const FORMAT = 'winter-arc';
+export const BACKUP_FORMAT = 'winter-arc-backup';
+export const VERSION = 1;
+const ROOT = 'wa3:root', PFX = 'wa3:p:', UNDO = 'wa3:undo:', AIKEY = 'wa3:aikey';
+
+// Базовые категории системы — нейтральные, без персональных данных.
+export const BASE_CATS = [
+  { id: 'work', name: 'Работа', color: '#7C9CF5' },
+  { id: 'study', name: 'Учёба', color: '#5CC8E8' },
+  { id: 'sport', name: 'Спорт', color: '#F08A5D' },
+  { id: 'health', name: 'Здоровье', color: '#F2637E' },
+  { id: 'growth', name: 'Саморазвитие', color: '#B98CF5' },
+  { id: 'personal', name: 'Личное', color: '#5ED6A6' },
+  { id: 'home', name: 'Быт', color: '#E8C35A' },
+  { id: 'rest', name: 'Отдых', color: '#9AA5B1' },
+  { id: 'other', name: 'Другое', color: '#C9B8DA' }
+];
+export const TYPES = { busy: 'Занятость', activity: 'Занятие', rest: 'Отдых' };
+export const HORIZONS = { week: 'На неделю', month: 'На месяц', season: 'На сезон' };
+export const PRIORITY = { 1: 'Высокий', 2: 'Средний', 3: 'Низкий' };
+
+export function emptyConfig(name = 'Моя конфигурация') {
+  const t = today();
+  return {
+    format: FORMAT, version: VERSION,
+    meta: { id: uid('c'), name, created: Date.now(), updated: Date.now(), lastBackup: 0 },
+    profile: { name: '' },
+    theme: { preset: 'cinematic', overrides: {}, description: '' },
+    settings: {
+      dayStart: '07:00', dayEnd: '23:00', maxTaskHours: 3, bufferMin: 15, overloadHours: 10,
+      season: { start: key(t), end: key(addDays(t, 89)) }
+    },
+    categories: clone(BASE_CATS),
+    schedule: [], events: [], goals: [], habits: [], tasks: [],
+    priorities: [], rules: [], notes: '',
+    log: {}
+  };
+}
+
+/* ---------- проверка и приведение к текущей версии ---------- */
+const arr = v => (Array.isArray(v) ? v : []);
+const str = (v, n = 200) => String(v ?? '').slice(0, n);
+const days = v => [...new Set(arr(v).map(Number).filter(d => d >= 0 && d <= 6))];
+
+export function normalize(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('Файл не похож на конфигурацию WINTER ARC.');
+  if (raw.format !== FORMAT) throw new Error('Это не конфигурация WINTER ARC.');
+  const v = Number(raw.version) || 0;
+  if (v > VERSION) throw new Error('Конфигурация создана в более новой версии приложения (' + v + '). Обновите страницу и попробуйте снова.');
+  const c = emptyConfig();
+  const m = raw.meta || {};
+  c.meta = { id: str(m.id, 40) || c.meta.id, name: str(m.name, 60) || 'Конфигурация', created: +m.created || Date.now(), updated: +m.updated || Date.now(), lastBackup: +m.lastBackup || 0 };
+  c.profile.name = str(raw.profile && raw.profile.name, 60);
+  const th = raw.theme || {};
+  c.theme = { preset: str(th.preset, 30) || 'cinematic', overrides: th.overrides && typeof th.overrides === 'object' ? th.overrides : {}, description: str(th.description, 2000) };
+  const s = raw.settings || {};
+  c.settings = {
+    dayStart: isTime(s.dayStart) ? s.dayStart : c.settings.dayStart,
+    dayEnd: isTime(s.dayEnd) ? s.dayEnd : c.settings.dayEnd,
+    maxTaskHours: Math.max(0, Math.min(16, +s.maxTaskHours || c.settings.maxTaskHours)),
+    bufferMin: Math.max(0, Math.min(120, s.bufferMin === 0 ? 0 : +s.bufferMin || c.settings.bufferMin)),
+    overloadHours: Math.max(1, Math.min(24, +s.overloadHours || c.settings.overloadHours)),
+    season: { start: isKey(s.season && s.season.start) ? s.season.start : c.settings.season.start, end: isKey(s.season && s.season.end) ? s.season.end : c.settings.season.end }
+  };
+  const cats = arr(raw.categories).filter(x => x && x.id && x.name).map(x => ({ id: str(x.id, 40), name: str(x.name, 40), color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#9AA5B1' }));
+  c.categories = cats.length ? cats : c.categories;
+  const item = x => ({ id: str(x.id, 60) || uid('s'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', type: TYPES[x.type] ? x.type : 'activity', start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', note: str(x.note, 500) });
+  c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '' }));
+  c.events = arr(raw.events).filter(x => x && x.title && isKey(x.date)).map(x => ({ ...item(x), date: x.date }));
+  c.goals = arr(raw.goals).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('g'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', horizon: HORIZONS[x.horizon] ? x.horizon : 'month', due: isKey(x.due) ? x.due : '', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, steps: arr(x.steps).filter(y => y && y.t).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })), progress: Math.max(0, Math.min(100, +x.progress || 0)), note: str(x.note, 500) }));
+  c.habits = arr(raw.habits).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('h'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', days: days(x.days).length ? days(x.days) : [0, 1, 2, 3, 4, 5, 6] }));
+  c.tasks = arr(raw.tasks).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('t'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, duration: Math.max(5, Math.min(600, +x.duration || 30)), due: isKey(x.due) ? x.due : '', goalId: str(x.goalId, 60), plan: x.plan && isKey(x.plan.date) ? { date: x.plan.date, start: isTime(x.plan.start) ? x.plan.start : '' } : null, done: !!x.done, doneAt: +x.doneAt || 0 }));
+  c.priorities = arr(raw.priorities).map(x => str(x, 200)).filter(Boolean);
+  c.rules = arr(raw.rules).map(x => str(x, 300)).filter(Boolean);
+  c.notes = str(raw.notes, 5000);
+  c.log = {};
+  Object.keys(raw.log && typeof raw.log === 'object' ? raw.log : {}).forEach(k => {
+    if (!isKey(k)) return; const d = raw.log[k] || {}; const o = { s: {}, h: {} };
+    Object.keys(d.s || {}).forEach(i => { if (d.s[i] === 1 || d.s[i] === 2) o.s[i] = d.s[i]; });
+    Object.keys(d.h || {}).forEach(i => { if (d.h[i] === 1) o.h[i] = 1; });
+    if (d.note) o.note = str(d.note, 1000);
+    c.log[k] = o;
+  });
+  c.version = VERSION;
+  return c;
+}
+
+/* ---------- IndexedDB: вторая копия, если браузер очистит localStorage ---------- */
+let dbp = null;
+function idb() {
+  if (!dbp) dbp = new Promise(res => {
+    try { const r = indexedDB.open('winter_arc_pro', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); }
+  });
+  return dbp;
+}
+async function idbSet(k, v) { const d = await idb(); if (!d) return; try { const tx = d.transaction('kv', 'readwrite'); v === null ? tx.objectStore('kv').delete(k) : tx.objectStore('kv').put(v, k); } catch (e) {} }
+async function idbAll() {
+  const d = await idb(); if (!d) return {};
+  return new Promise(res => { try { const out = {}; const st = d.transaction('kv').objectStore('kv'); const rq = st.openCursor(); rq.onsuccess = () => { const c = rq.result; if (c) { out[c.key] = c.value; c.continue(); } else res(out); }; rq.onerror = () => res({}); } catch (e) { res({}); } });
+}
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+
+/* ---------- состояние ---------- */
+export const S = { root: { active: '', list: [] }, cfg: null, storageOk: true, listeners: [] };
+export const onChange = fn => S.listeners.push(fn);
+
+function writeRoot() { const j = JSON.stringify(S.root); S.storageOk = lsSet(ROOT, j) && S.storageOk; idbSet(ROOT, j); }
+function writeCfg(c) { const j = JSON.stringify(c); S.storageOk = lsSet(PFX + c.meta.id, j); idbSet(PFX + c.meta.id, j); }
+
+export function save() {
+  const c = S.cfg; c.meta.updated = Date.now();
+  writeCfg(c);
+  const e = S.root.list.find(x => x.id === c.meta.id);
+  if (e) { e.name = c.meta.name; e.updated = c.meta.updated; } else S.root.list.push({ id: c.meta.id, name: c.meta.name, updated: c.meta.updated });
+  S.root.active = c.meta.id; writeRoot();
+  S.listeners.forEach(f => f('save'));
+}
+
+function readCfg(id) { try { return normalize(JSON.parse(lsGet(PFX + id))); } catch (e) { return null; } }
+
+export async function boot() {
+  try { S.storageOk = lsSet('wa3:t', '1') && lsGet('wa3:t') === '1'; lsSet('wa3:t', null); } catch (e) { S.storageOk = false; }
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  // Если localStorage очищен, а копия в IndexedDB осталась — возвращаем всё оттуда.
+  let restored = false;
+  if (!lsGet(ROOT)) {
+    const all = await idbAll();
+    if (all[ROOT]) { Object.keys(all).forEach(k => { if (k.startsWith('wa3:')) lsSet(k, all[k]); }); restored = true; }
+  }
+  try { const r = JSON.parse(lsGet(ROOT)); if (r && Array.isArray(r.list)) S.root = r; } catch (e) {}
+  S.root.list = S.root.list.filter(x => x && x.id && lsGet(PFX + x.id));
+  S.cfg = (S.root.active && readCfg(S.root.active)) || (S.root.list[0] && readCfg(S.root.list[0].id)) || null;
+  if (!S.cfg) { S.cfg = emptyConfig(); save(); }
+  else S.root.active = S.cfg.meta.id;
+  return { restored };
+}
+
+/* ---------- несколько конфигураций ---------- */
+export function switchTo(id) { const c = readCfg(id); if (!c) throw new Error('Конфигурация не найдена.'); S.cfg = c; S.root.active = id; writeRoot(); S.listeners.forEach(f => f('switch')); }
+export function createConfig(name, from = null) {
+  const c = from ? normalize(clone(from)) : emptyConfig(name);
+  c.meta.id = uid('c'); c.meta.name = name; c.meta.created = Date.now(); c.meta.lastBackup = 0;
+  S.cfg = c; save(); S.listeners.forEach(f => f('switch'));
+  return c;
+}
+export function deleteConfig(id) {
+  lsSet(PFX + id, null); idbSet(PFX + id, null); lsSet(UNDO + id, null);
+  S.root.list = S.root.list.filter(x => x.id !== id);
+  if (S.cfg.meta.id === id) { const n = S.root.list[0]; if (n) switchTo(n.id); else { S.cfg = emptyConfig(); save(); } }
+  writeRoot(); S.listeners.forEach(f => f('switch'));
+}
+
+/* ---------- точка отката перед применением персонализации ---------- */
+export function snapshot() { lsSet(UNDO + S.cfg.meta.id, JSON.stringify(S.cfg)); }
+export const hasSnapshot = () => !!lsGet(UNDO + S.cfg.meta.id);
+export function undoSnapshot() { const j = lsGet(UNDO + S.cfg.meta.id); if (!j) return false; S.cfg = normalize(JSON.parse(j)); lsSet(UNDO + S.cfg.meta.id, null); save(); S.listeners.forEach(f => f('switch')); return true; }
+
+/* ---------- резервные копии ---------- */
+export function backupOne() { S.cfg.meta.lastBackup = Date.now(); save(); return JSON.stringify(S.cfg, null, 1); }
+export function backupAll() {
+  S.cfg.meta.lastBackup = Date.now(); save();
+  const profiles = S.root.list.map(x => readCfg(x.id)).filter(Boolean);
+  return JSON.stringify({ format: BACKUP_FORMAT, version: VERSION, created: Date.now(), active: S.root.active, profiles }, null, 1);
+}
+// Разбор файла копии: одна конфигурация или полный архив. Возвращает список конфигураций.
+export function readBackup(text) {
+  let o; try { o = JSON.parse(text); } catch (e) { throw new Error('Файл повреждён: это не JSON.'); }
+  if (o && o.format === BACKUP_FORMAT) {
+    if ((+o.version || 0) > VERSION) throw new Error('Копия создана в более новой версии приложения.');
+    const list = (Array.isArray(o.profiles) ? o.profiles : []).map(p => { try { return normalize(p); } catch (e) { return null; } }).filter(Boolean);
+    if (!list.length) throw new Error('В архиве нет ни одной целой конфигурации.');
+    return { list, active: o.active };
+  }
+  if (o && o.format === FORMAT) return { list: [normalize(o)], active: o.meta && o.meta.id };
+  return null; // не копия WINTER ARC — пусть разбирает модуль персонализации
+}
+// Восстановление: replace — заменить текущую; add — добавить как новые конфигурации (или обновить с тем же id).
+export function restore(res, mode) {
+  if (mode === 'replace' && res.list.length === 1) {
+    const c = res.list[0]; c.meta.id = S.cfg.meta.id; S.cfg = c; save(); S.listeners.forEach(f => f('switch')); return 1;
+  }
+  res.list.forEach(c => { writeCfg(c); const e = S.root.list.find(x => x.id === c.meta.id); if (e) { e.name = c.meta.name; e.updated = c.meta.updated; } else S.root.list.push({ id: c.meta.id, name: c.meta.name, updated: c.meta.updated }); });
+  const act = res.list.find(c => c.meta.id === res.active) || res.list[0];
+  S.cfg = act; S.root.active = act.meta.id; writeRoot(); S.listeners.forEach(f => f('switch'));
+  return res.list.length;
+}
+
+/* ---------- ключ ИИ хранится отдельно и никогда не попадает в резервные копии ---------- */
+export const aiKey = { get: () => lsGet(AIKEY) || '', set: v => lsSet(AIKEY, v ? v.trim() : null) };
+
+/* ---------- вспомогательные ---------- */
+export const cat = id => S.cfg.categories.find(c => c.id === id) || S.cfg.categories.find(c => c.id === 'other') || { id: 'other', name: 'Другое', color: '#9AA5B1' };
+export function dayLog(k, create) { if (!S.cfg.log[k] && create) S.cfg.log[k] = { s: {}, h: {} }; return S.cfg.log[k] || { s: {}, h: {} }; }
+export function hasPersonalData() { const c = S.cfg; return !!(c.schedule.length || c.events.length || c.goals.length || c.habits.length || c.tasks.length || c.priorities.length || Object.keys(c.log).length); }
+export const legacyData = () => lsGet('wa_dash_v2');

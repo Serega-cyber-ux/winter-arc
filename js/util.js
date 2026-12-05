@@ -1,0 +1,70 @@
+// Общие помощники: DOM, экранирование, даты, идентификаторы, уведомления.
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+export function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+export const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+export const pct = (n, m) => (m ? Math.round((n / m) * 100) : 0);
+export const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ---------- даты: ключ дня всегда YYYY-MM-DD в местном времени ---------- */
+export const pad = n => String(n).padStart(2, '0');
+export const key = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+export function parseKey(k) { const [y, m, d] = String(k).split('-').map(Number); return new Date(y, m - 1, d); }
+export const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+export const weekStart = d => addDays(d, -((d.getDay() + 6) % 7));
+export const isKey = k => /^\d{4}-\d{2}-\d{2}$/.test(k || '');
+export const isTime = t => /^\d{1,2}:\d{2}$/.test(t || '');
+export function mins(t) { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : -1; }
+export const hhmm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+export const fmt = (d, o) => d.toLocaleDateString('ru-RU', o);
+export const WD_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+export const WD_LONG = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+export const WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
+export function daysText(days) {
+  if (!days || !days.length) return 'дни не выбраны';
+  const s = [...days].sort((a, b) => WD_ORDER.indexOf(a) - WD_ORDER.indexOf(b));
+  if (s.length === 7) return 'каждый день';
+  if (s.join() === '1,2,3,4,5') return 'по будням';
+  if (s.join() === '6,0') return 'по выходным';
+  return s.map(d => WD_SHORT[d].toLowerCase()).join(', ');
+}
+export function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100, b = a % 10;
+  return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many;
+}
+
+/* ---------- уведомления ---------- */
+export function toast(text, kind = '') {
+  const box = $('#toasts'); if (!box) return;
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind; el.setAttribute('role', 'status'); el.textContent = text;
+  box.appendChild(el); setTimeout(() => el.remove(), 3200);
+}
+
+/* ---------- скачивание файла (в просмотрщике Claude — через его разрешение, иначе обычной ссылкой) ---------- */
+export async function downloadFile(name, text, type = 'application/json') {
+  try {
+    if (window.claude && typeof window.claude.use === 'function') {
+      const dl = await window.claude.use('downloads');
+      if (dl) { await dl.save({ filename: name, data: text }); return true; }
+    }
+  } catch (e) { return false; }
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return true;
+}
+
+export function readFileText(file) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsText(file); });
+}
+export function readFileBuffer(file) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsArrayBuffer(file); });
+}
+export const safeUrl = u => (/^https:\/\/[^\s"'<>]+$/i.test(u || '') ? u : '');

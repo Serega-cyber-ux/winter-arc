@@ -1,259 +1,30 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-mode="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#080808">
+<meta name="theme-color" content="#07080B">
+<meta name="description" content="WINTER ARC — персональная система дисциплины, планирования и контроля прогресса.">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" type="image/png" href="icon-192.png">
-<meta name="apple-mobile-web-app-title" content="Winter Arc">
+<meta name="apple-mobile-web-app-title" content="WINTER ARC">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Winter Arc 2026–2027</title>
-<style>
-:root{--bg:#080808;--cd:#141414;--ac:#B51F2B;--tx:#fff;--mu:#8a8a8a;--bd:#242424;--g:#2e9e5b;--y:#d4a72c;color-scheme:dark}
-*{box-sizing:border-box}html,body{margin:0;height:auto}
-body{background:var(--bg);color:var(--tx);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
-.w{max-width:640px;margin:0 auto;padding:16px 14px;animation:f .3s}
-@keyframes f{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-h1{font-size:13px;letter-spacing:.28em;margin:0;color:var(--ac);font-weight:700}
-h2{font-size:22px;margin:4px 0 2px;letter-spacing:.02em;text-transform:capitalize}
-.mu{color:var(--mu);font-size:13px}
-.cd{background:var(--cd);border:1px solid var(--bd);border-radius:18px;padding:14px;margin-bottom:12px}
-.bar{height:8px;background:#232323;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac);border-radius:6px;transition:width .5s}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
-.tl2{background:#0e0e0e;border:1px solid var(--bd);border-radius:14px;padding:10px 6px;text-align:center}
-.tl2 b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.tl2 small{color:var(--mu);font-size:11px}
-.nav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
-.nav button,.b{background:var(--cd);color:var(--tx);border:1px solid var(--bd);border-radius:12px;height:42px;min-width:42px;font:inherit;padding:0 12px;cursor:pointer}
-.nav .m{flex:1;text-align:center;line-height:1.2}.nav .m b{display:block;text-transform:capitalize}
-.b.r{background:var(--ac);border-color:var(--ac);font-weight:600}
-.b.on{border-color:var(--ac);color:#fff;background:#2a0f12}
-.row{display:flex;gap:10px;margin-bottom:8px;align-items:stretch}
-.tm{width:62px;flex:none;font-size:11px;color:var(--mu);padding-top:13px;text-align:right;font-variant-numeric:tabular-nums}
-.it{flex:1;display:flex;align-items:center;gap:10px;background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:11px 12px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .2s;user-select:none}
-.it.fx{background:none;border-style:dashed;cursor:default;color:var(--mu)}
-.it.d1{border-color:var(--ac)}.it.d2{opacity:.5}
-.it.now{box-shadow:0 0 0 2px var(--y) inset}
-.now-l{color:var(--y);font-size:10px;font-weight:700;letter-spacing:.08em;margin-left:6px}
-.it .t{flex:1}.it .t div{font-size:14px}.it .t small{color:var(--mu);font-size:11px;letter-spacing:.05em;text-transform:uppercase}
-.it.d1 .t div{color:#bbb;text-decoration:line-through}
-.st{width:26px;height:26px;border-radius:50%;border:2px solid #3a3a3a;display:grid;place-items:center;font-size:14px;flex:none}
-.d1 .st{background:var(--ac);border-color:var(--ac)}.d2 .st{border-color:var(--mu);color:var(--mu)}
-.x{background:none;border:0;color:var(--mu);font-size:16px;padding:4px 8px;cursor:pointer}
-.nv{position:fixed;left:0;right:0;bottom:0;background:rgba(12,12,12,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--bd);display:flex;justify-content:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:5}
-.nv button{flex:1;max-width:120px;background:none;border:0;color:var(--mu);font:inherit;font-size:11px;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
-.nv button span{font-size:18px}.nv .on{color:var(--tx)}.nv .on span{color:var(--ac)}
-.wr{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer}.wr .bar{flex:1}.wr b{width:42px;text-align:right}.wr span{width:26px;color:var(--mu)}
-.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mh{margin:14px 0 6px;text-transform:capitalize;font-weight:600}
-.hm{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
-.hm div{aspect-ratio:1;border-radius:9px;display:grid;place-items:center;font-size:12px;background:#1b1b1b;color:#777}
-.hm .k{cursor:pointer;color:#fff}.hm .n{outline:2px solid #fff}.hm .e{background:none}.hm .wh{background:none;aspect-ratio:auto;color:var(--mu);font-size:10px}
-.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mu)}.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
-.ch{display:flex;align-items:flex-end;gap:4px;height:80px}.ch i{flex:1;background:var(--ac);border-radius:4px 4px 0 0;min-height:2px;opacity:.9}
-.cr{margin:10px 0}.cr div:first-child{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
-input[type=text],input[type=time],textarea{width:100%;background:#0e0e0e;color:var(--tx);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px}
-input[type=time]{width:auto}
-textarea{height:90px;font-size:11px}
-.gi{display:flex;align-items:center;gap:8px;margin:6px 0}.gi input[type=text]{flex:1;padding:8px 10px}
-.gi .st{cursor:pointer}
-.wd{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.wd .b{height:36px;min-width:40px;padding:0 8px;font-size:13px}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;border:1px solid var(--bd);padding:8px 14px;border-radius:12px;font-size:13px;z-index:9;animation:f .2s}
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;align-items:flex-end;justify-content:center;animation:f .2s}
-.sh{background:var(--cd);border:1px solid var(--bd);border-radius:22px 22px 0 0;width:100%;max-width:640px;max-height:88vh;overflow:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
-.sh .ln{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin:5px 0}.sh .ln span:last-child{color:var(--mu);white-space:nowrap}
-.cp .row{margin-bottom:5px}.cp .it{padding:8px 11px}.cp .tm{padding-top:9px}.cp .it .t div{font-size:13.5px}
-</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+<title>WINTER ARC</title>
 </head>
 <body>
-<div class="w" id="app"></div>
-<div class="nv" id="nv"></div>
-<input type="file" id="impf" accept=".json,.ics,application/json,text/calendar" style="display:none">
-<script>
-var S=new Date(2026,10,1),ED=new Date(2027,2,1),KEY='wa_dash_v2',DB,tab='t',cur,wkOf,confirmRst=0,io='',IMP=null,confirmStd=0,confirmRep=0;
-var CAT={D:'Дисциплина',E:'Образование',F:'Финансы',T:'TikTok',P:'Физическая форма',A:'Внешность',S:'Социум',W:'Работа',C:'Свои привычки'};
-/* Расписание по дням недели (0 = воскресенье). Школа и домашка убраны — вместо них блок «Работа», настраивается во вкладке «Статистика». */
-var X={
-1:[['09:00–11:00','py','Самообучение: Python','E'],['11:15–11:45','eng','Английский','E'],['17:15–18:00','bio','Биология (самообучение)','E'],['18:30–21:00','sp','Баскетбол','P'],['21:15','ti','TikTok: найти идею','T','o']],
-2:[['09:00–09:30','eng','Английский','E'],['10:00–11:00','chem','Химия (самообучение)','E'],['11:15–12:15','py','Самообучение: Python','E'],['17:30–18:15','fin','Финансы: бюджет и накопления','F'],['18:30–20:00','sp','Карате','P'],['20:15','ti','TikTok: найти идею','T'],['20:30–21:10','tm','TikTok: смонтировать видео','T'],['21:15','tp','TikTok: опубликовать видео','T']],
-3:[['09:00–11:00','py','Самообучение: Python','E'],['11:15–11:45','eng','Английский','E'],['17:00–18:00','sp','Бассейн','P'],['18:15','en','Энергетическая тренировка (если есть силы)','P','o'],['18:45','ti','TikTok: найти идею','T'],['19:00–19:45','fin','Финансы: способы заработка','F'],['20:00–20:45','tm','TikTok: смонтировать видео','T'],['21:00','tp','TikTok: опубликовать видео','T']],
-4:[['09:00–11:00','py','Самообучение: Python','E'],['11:15–11:45','eng','Английский','E'],['17:15–18:00','bio','Биология (самообучение)','E'],['18:30–20:00','sp','Карате','P'],['20:15','ts','TikTok: анализ статистики','T','o'],['20:30','ti','TikTok: найти идею','T','o'],['20:45','fin','Финансы / идея проекта','F','o']],
-5:[['09:30–11:30','mp','Математика и физика','E'],['11:45–12:15','eng','Английский','E'],['17:15–18:00','bio','Биология (самообучение)','E'],['18:30–21:00','sp','Баскетбол','P'],['21:05','ti','TikTok: найти идею','T','o'],['21:15','tm','TikTok: смонтировать видео','T','o'],['21:30','tp','TikTok: опубликовать видео','T','o']],
-6:[['10:00–11:30','pg','Занятие по программированию','E'],['11:45–12:45','py','Проект на Python','E'],['13:00–15:30','sp','Карате','P'],['16:00–17:00','fi','Работа над своей идеей / проектом','F'],['17:15','ti','TikTok: найти идею','T'],['17:30–18:30','tm','TikTok: смонтировать видео','T'],['18:35','tp','TikTok: опубликовать видео','T'],['19:00','so','Социальная активность','S','o']],
-0:[['10:00–10:30','eng','Английский','E'],['10:45–12:00','sch','Углублённое самообучение: повторение недели','E'],['12:30–13:15','fin','Финансы: способы заработка','F'],['14:00–16:00','so','Социальная активность / прогулка','S'],['16:30','ti','TikTok: найти идею','T'],['16:45–17:45','tm','TikTok: смонтировать видео','T'],['17:50','tp','TikTok: опубликовать видео','T'],['18:00','ts','TikTok: анализ статистики','T','o'],['18:30','rv','Недельный разбор и план недели','D'],['19:30','talk','Общение с друзьями / семьёй','S','o']]};
-var G0={10:['Наладить сон: подъём 08:00, отбой 22:30','Вести трекер каждый день','Определить ритм обучения рядом с работой','Запустить регулярный уход за собой','Стабилизировать график TikTok (4–5 видео в неделю)'],11:['Закрепить привычки','Продолжать обучение: Python и английский','Начать первые собственные проекты','Регулярно анализировать результаты'],0:['Углубить знания Python','Продолжить работу над проектами','Проверить финансовую идею на практике','Улучшить качество контента'],1:['Завершить начатые проекты','Оценить прогресс по всем направлениям','Определить сильные стороны и что улучшить']};
-CAT.H='Здоровье';CAT.O='Другое';CAT.M='Личное';CAT.N='Танцы';
-function cn(c){return CAT[c]||(DB&&DB.cats&&DB.cats[c])||'Другое'}
-var BASE=[['08:00','wake','Подъём в 08:00','D'],['08:10','care','Уход: кожа и волосы (15–20 мин)','A'],['21:45','plan','Планирование завтрашнего дня','D'],['22:30','sleep','Отбой в 22:30','D']];
-var WD=[[1,'Пн'],[2,'Вт'],[3,'Ср'],[4,'Чт'],[5,'Пт'],[6,'Сб'],[0,'Вс']];
-function g0(){var o={};for(var k in G0)o[k]=G0[k].map(function(t){return{t:t,d:0}});return o}
-function norm(){if(!DB||typeof DB!=='object'||!DB.days)DB={days:{},custom:[],goals:null,proj:0,pri:{}};DB.pri=DB.pri||{};DB.custom=DB.custom||[];DB.goals=DB.goals||g0();DB.proj=DB.proj||0;if(!DB.work||!DB.work.on)DB.work={on:[1,2,3,4,5],from:'12:20',to:'16:20'}}
-function load(){try{DB=JSON.parse(localStorage.getItem(KEY))}catch(e){DB=null}norm()}
-function save(){DB.saved=Date.now();var j=JSON.stringify(DB);try{localStorage.setItem(KEY,j);if(localStorage.getItem(KEY)===null)throw 0;STOK=1}catch(e){if(STOK)toast('Не удалось сохранить: память браузера недоступна');STOK=0}idbPut(j);setStat()}
-/* Все данные хранятся ТОЛЬКО на устройстве клиента: localStorage + копия в IndexedDB (если одно хранилище очистится, данные поднимутся из другого). Никуда не отправляются. */
-var IDB=null;function idb(cb){if(IDB)return cb(IDB);try{var r=indexedDB.open('winter_arc',1);r.onupgradeneeded=function(){r.result.createObjectStore('kv')};r.onsuccess=function(){IDB=r.result;cb(IDB)};r.onerror=function(){}}catch(e){}}
-function idbPut(j){idb(function(d){try{d.transaction('kv','readwrite').objectStore('kv').put(j,KEY)}catch(e){}})}
-function idbRestore(){idb(function(d){try{var q=d.transaction('kv').objectStore('kv').get(KEY);q.onsuccess=function(){if(!q.result)return;var r;try{r=JSON.parse(q.result)}catch(e){return}if(r&&r.days&&(r.saved||0)>(DB.saved||0)){DB=r;norm();try{localStorage.setItem(KEY,q.result)}catch(e){}if(!busyInput())render();toast('Данные восстановлены')}}}catch(e){}})}
-function busyInput(){var a=document.activeElement;return a&&a.matches&&a.matches('input,textarea')}
-function hasData(){return Object.keys(DB.days).length>0||Object.keys(DB.pri).length>0||DB.custom.length>0||!!DB.sched}
-function statText(){return STOK?['💾 Сохраняется только на этом устройстве'+(DB.saved?' · '+new Date(DB.saved).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):''),'var(--mu)']:['✕ Данные не сохраняются','var(--ac)']}
-function backupCard(){var day=864e5;if(!hasData())return'<div class="cd" style="margin-top:12px"><b>Есть резервная копия?</b><div class="mu" style="margin:4px 0 8px">Если данные пропали, загрузи файл копии — всё вернётся. Можно загрузить и другое расписание: копию «Мій план» или календарь .ics.</div><button class="b r" data-a="impf">Загрузить из файла</button></div>';
-if(!DB.bk||Date.now()-DB.bk>3*day)return'<div class="cd" style="margin-top:12px;border-color:var(--y)"><b>Сделай резервную копию</b><div class="mu" style="margin:4px 0 8px">'+(DB.bk?'Последняя копия: '+fm(new Date(DB.bk),{day:'numeric',month:'long'})+'.':'Копии ещё нет.')+' Файл сохранится на телефон — с ним данные можно вернуть, даже если браузер всё сотрёт.</div><button class="b r" data-a="expf">Скачать копию</button></div>';return''}
-function setStat(){var el=document.getElementById('stat');if(!el)return;var s=statText();el.textContent=s[0];el.style.color=s[1]}
-var STOK=1;function stCheck(){try{localStorage.setItem('wa_t','1');STOK=localStorage.getItem('wa_t')==='1'?1:0;localStorage.removeItem('wa_t')}catch(e){STOK=0}try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
-function warn(){var fileMode=!/^https?:$/.test(location.protocol),touch='ontouchstart' in window||navigator.maxTouchPoints>0;
-if(!STOK)return'<div class="cd" style="border-color:var(--ac);background:#2a0f12;margin-top:12px"><b>Данные не сохраняются</b><div class="mu" style="color:#ddd">Браузер запретил хранение: открыт приватный режим, встроенный просмотрщик (Telegram, WhatsApp, «Файлы») или выключены cookies. Открой трекер в обычном Chrome/Safari.</div></div>';
-if(fileMode&&touch)return'<div class="cd" style="border-color:var(--y);margin-top:12px"><b>Трекер открыт как файл</b><div class="mu" style="color:#ddd">На телефоне браузер может считать каждое открытие файла новым сайтом, и отметки пропадут. Открывай трекер всегда по одной и той же ссылке и добавь его на главный экран.</div></div>';return''}
-function toast(t){var o=document.createElement('div');o.className='toast';o.textContent=t;document.body.appendChild(o);setTimeout(function(){o.remove()},2200)}
-function buzz(){try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}}
-function getp(d){return DB.pri[dk(d)]||[{t:'',d:0},{t:'',d:0},{t:'',d:0}]}
-function setp(k){if(!DB.pri[k])DB.pri[k]=[{t:'',d:0},{t:'',d:0},{t:'',d:0}];return DB.pri[k]}
-function prs(){var n=0,m=0;Object.keys(DB.pri).forEach(function(k){if(pd(k)>td())return;DB.pri[k].forEach(function(x){if(x.t){m++;if(x.d===1)n++}})});return n+' из '+m+(m?' · '+R(n/m*100)+'%':'')}
-function wpri(w){var n=0;for(var i=0;i<7;i++)getp(ad(w,i)).forEach(function(x){if(x.t&&x.d===1)n++});return n}
-function priCard(d,nx){var P=getp(d),k=dk(d),ok=P.filter(function(x){return x.d===1}).length,h='<div class="cd" style="border-color:'+(nx?'var(--bd)':'var(--ac)')+'"><div style="display:flex;justify-content:space-between"><b>'+(nx?'План на завтра · 3 главных дела':'3 главных дела дня')+'</b><span class="mu">'+(nx?fm(d,{day:'numeric',month:'short'}):ok+'/3')+'</span></div><div class="mu" style="margin:4px 0 6px">'+(nx?'Запиши вечером: завтра они сами появятся наверху.':'Утром запиши. Вечером нажми на кружок: ✓ получилось, ✕ нет.')+'</div>';P.forEach(function(x,i){h+='<div class="gi"><span class="st" '+(nx?'':'data-a="pt" data-k="'+k+'" data-i="'+i+'"')+' style="'+(x.d===1?'background:var(--ac);border-color:var(--ac)':x.d===2?'color:var(--mu);border-color:var(--mu)':'')+'">'+(nx?i+1:x.d===1?'✓':x.d===2?'✕':'')+'</span><input type="text" data-a="pe" data-k="'+k+'" data-i="'+i+'" value="'+esc(x.t)+'" placeholder="Дело '+(i+1)+'"></div>'});return h+'</div>'}
-function d0(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate())}
-function ad(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x}
-function dk(d){return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
-function td(){return d0(new Date())}
-function cl(d){return d<S?new Date(S):d>ED?new Date(ED):d}
-function ws(d){return ad(d0(d),-((d.getDay()+6)%7))}
-function R(x){return Math.round(x)}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function fm(d,o){return d.toLocaleDateString('ru-RU',o)}
-function mins(t){var m=/^(\d{1,2}):(\d{2})/.exec(t||'');return m?+m[1]*60+ +m[2]:-1}
-function ymd(d){return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}function pad2(n){return(n<10?'0':'')+n}
-function inR(x,d){var k=ymd(d);return(!x[5]||k>=x[5])&&(!x[6]||k<=x[6])}
-function plan(d){var L=(DB.sched?(DB.sched[d.getDay()]||[]).filter(function(x){return inR(x,d)}):BASE.concat(X[d.getDay()])).concat((DB.once&&DB.once[dk(d)])||[]),w=DB.work;
-if(w&&w.on.indexOf(d.getDay())>=0&&w.from&&w.to)L.push([w.from+'–'+w.to,'job','Работа','W','f']);
-L.sort(function(a,b){return mins(a[0])-mins(b[0])});DB.custom.forEach(function(c){L.push(['','c_'+c.id,c.t,'C'])});return L}
-function sv(d,id){return(DB.days[dk(d)]||{})[id]||0}
-function sc(L){return L.filter(function(x){return x[4]!=='f'&&x[4]!=='o'})}
-function dd(d){var L=plan(d),s=sc(L),n=0;s.forEach(function(x){if(sv(d,x[1])===1)n++});return{n:n,m:s.length,p:s.length?n/s.length:0}}
-function pct(d){return dd(d).p}
-function alld(){var a=[],d=new Date(S),t=td();while(d<=ED&&d<=t){a.push(new Date(d));d=ad(d,1)}return a}
-function wkp(w){var s=0,c=0;for(var i=0;i<7;i++){var d=ad(w,i);if(d>=S&&d<=ED&&d<=td()){s+=pct(d);c++}}return c?s/c:0}
-function cnt(w,f){var n=0;for(var i=0;i<7;i++){var d=ad(w,i);plan(d).forEach(function(x){if(f(x)&&sv(d,x[1])===1)n++})}return n}
-function streak(){var a=alld(),i=a.length-1,s=0,b=0,r=0;if(i>=0&&pct(a[i])<.6)i--;for(;i>=0&&pct(a[i])>=.6;i--)s++;a.forEach(function(d){if(pct(d)>=.6){r++;if(r>b)b=r}else r=0});return[s,b]}
-function nav(){var T=[['t','◉','Сегодня'],['w','▤','Неделя'],['c','▦','Календарь'],['s','◔','Статистика'],['g','⚑','Цели']];document.getElementById('nv').innerHTML=T.map(function(x){return'<button data-a="tab" data-v="'+x[0]+'" class="'+(tab===x[0]?'on':'')+'"><span>'+x[1]+'</span>'+x[2]+'</button>'}).join('')}
-function head(){var t=td(),tot=Math.round((ED-S)/864e5)+1,pass=Math.max(0,Math.min(tot,Math.round((t-S)/864e5)+1)),a=alld(),n=0,m=0;a.forEach(function(d){var q=dd(d);n+=q.n;m+=q.m});var tq=dd(t),st=streak();
-return'<h1>WINTER ARC 2026–2027</h1>'+warn()+'<div id="stat" class="mu" style="font-size:12px;margin-top:4px;color:'+statText()[1]+'">'+statText()[0]+'</div>'+backupCard()+'<h2>'+fm(t,{weekday:'long',day:'numeric',month:'long'})+'</h2><div class="mu">01.11.2026 — 01.03.2027 · прошло '+pass+' · осталось '+Math.max(0,tot-pass)+' дн.</div><div class="cd" style="margin-top:12px"><div class="bar"><i style="width:'+R(pass/tot*100)+'%"></i></div><div class="mu" style="margin-top:6px">Путь Winter Arc: '+R(pass/tot*100)+'%</div><div class="tiles"><div class="tl2"><b>'+(m?R(n/m*100):0)+'%</b><small>Всего</small></div><div class="tl2"><b>'+R(wkp(ws(t))*100)+'%</b><small>Неделя</small></div><div class="tl2"><b>'+tq.n+'/'+tq.m+'</b><small>Сегодня</small></div><div class="tl2"><b>'+st[0]+'🔥</b><small>Серия</small></div></div></div>'}
-function viewT(){var d=cur,L=plan(d),q=dd(d),h=head(),isT=dk(d)===dk(td()),nw=-1;
-if(isT){var n=new Date(),nm=n.getHours()*60+n.getMinutes();L.forEach(function(x,i){var s=mins(x[0]);if(s>=0&&s<=nm)nw=i})}
-h+='<div class="nav"><button data-a="pv" aria-label="Предыдущий день">‹</button><div class="m"><b>'+fm(d,{weekday:'long',day:'numeric',month:'long'})+'</b><span class="mu">'+q.n+' из '+q.m+' · '+R(q.p*100)+'%</span></div><button data-a="nx" aria-label="Следующий день">›</button></div>';
-if(dk(d)!==dk(cl(td())))h+='<div style="text-align:center;margin-bottom:12px"><button class="b" data-a="now">Сегодня</button></div>';
-h+=priCard(d,0);h+='<div'+(L.length>16?' class="cp"':'')+'>';L.forEach(function(x,i){var s=sv(d,x[1]),fx=x[4]==='f';h+='<div class="row"><div class="tm">'+(x[0]||'весь день')+'</div><div class="it'+(fx?' fx':s?' d'+s:'')+(i===nw?' now':'')+'" '+(fx?'':'data-a="tog" data-v="'+x[1]+'"')+'><div class="t"><div>'+esc(x[2])+(i===nw?'<span class="now-l">СЕЙЧАС</span>':'')+'</div><small>'+esc(cn(x[3]))+(x[4]==='o'?' · бонус':'')+(fx?' · по графику':'')+'</small></div>'+(fx?'':'<span class="st">'+(s===1?'✓':s===2?'✕':'')+'</span>')+(x[3]==='C'?'<button class="x" data-a="delc" data-v="'+x[1].slice(2)+'" aria-label="Удалить">🗑</button>':'')+'</div></div>'});
-h+='</div>';if(d<ED)h+=priCard(ad(d,1),1);h+='<div class="mu" style="margin:4px 0 12px">Нажми: выполнено → пропущено → снова запланировано. Бонусные задачи и работа не влияют на процент.</div><div class="cd"><div class="mu" style="margin-bottom:8px">Своя привычка (на каждый день)</div><div style="display:flex;gap:8px"><input type="text" id="ci" placeholder="Например: чтение 20 минут"><button class="b r" data-a="cadd">+</button></div></div>';return h}
-function viewW(){var w=wkOf,h='<h1>НЕДЕЛЯ</h1><div class="nav" style="margin-top:8px"><button data-a="wp">‹</button><div class="m"><b>'+fm(w,{day:'numeric',month:'short'})+' — '+fm(ad(w,6),{day:'numeric',month:'short'})+'</b><span class="mu">выполнение '+R(wkp(w)*100)+'%</span></div><button data-a="wn">›</button></div><div class="cd">';
-for(var i=0;i<7;i++){var d=ad(w,i),ok=d>=S&&d<=ED,p=ok?R(pct(d)*100):0;h+='<div class="wr" '+(ok?'data-a="open" data-v="'+dk(d)+'"':'')+'><span>'+fm(d,{weekday:'short'})+'</span><div class="bar"><i style="width:'+p+'%"></i></div><b>'+(ok?p+'%':'—')+'</b></div>'}
-var CS={},hasTp=0;for(var j=0;j<7;j++)plan(ad(w,j)).forEach(function(x){if(x[4]!=='f'&&x[3]!=='W')CS[x[3]]=1;if(x[1]==='tp')hasTp=1});var TL=[];if(hasTp)TL.push(['TikTok опубликовано',cnt(w,function(x){return x[1]==='tp'}),'цель 4–5']);Object.keys(CS).forEach(function(c){TL.push([cn(c)+': выполнено',cnt(w,function(x){return x[3]===c&&x[4]!=='f'})])});TL.push(['Главные дела: получилось',wpri(w)]);
-h+='</div><div class="g2">'+TL.map(function(x){return'<div class="cd" style="margin:0"><div style="font-size:26px;font-weight:700">'+x[1]+'</div><div class="mu">'+esc(x[0])+(x[2]?' · '+x[2]:'')+'</div></div>'}).join('')+'</div>';return h}
-function viewC(){var h='<h1>КАЛЕНДАРЬ</h1><div class="lg" style="margin:8px 0"><span><i style="background:var(--g)"></i>хорошо (75%+)</span><span><i style="background:var(--y)"></i>частично</span><span><i style="background:var(--ac)"></i>низко</span><span><i style="background:#1b1b1b"></i>пусто</span></div>',d=new Date(S),mm=-1,t=td();
-while(d<=ED){if(d.getMonth()!==mm){if(mm>=0)h+='</div>';mm=d.getMonth();h+='<div class="mh">'+fm(d,{month:'long',year:'numeric'})+'</div><div class="hm">'+WD.map(function(x){return'<div class="wh">'+x[1]+'</div>'}).join('');for(var j=0;j<(d.getDay()+6)%7;j++)h+='<div class="e"></div>'}
-var has=d<=t&&Object.keys(DB.days[dk(d)]||{}).length>0,p=pct(d),bg=has?(p>=.75?'var(--g)':p>=.4?'var(--y)':'var(--ac)'):'';h+='<div class="k'+(dk(d)===dk(t)?' n':'')+'" data-a="open" data-v="'+dk(d)+'" style="'+(bg?'background:'+bg:'')+'">'+d.getDate()+'</div>';d=ad(d,1)}
-return h+'</div><div class="mu" style="margin-top:12px">Нажми на день, чтобы открыть его подробности.</div>'}
-function viewS(){var a=alld(),cs={},n=0,m=0,tp=0,best=0,hasTp=!DB.sched;a.forEach(function(d){var L=plan(d),q=dd(d);n+=q.n;m+=q.m;if(q.p>best)best=q.p;L.forEach(function(x){var c=x[3];if(x[4]!=='f'&&x[4]!=='o'){cs[c]=cs[c]||[0,0];cs[c][1]++;if(sv(d,x[1])===1){cs[c][0]++}}if(x[1]==='tp'){hasTp=1;if(sv(d,x[1])===1)tp++}})});var g60=a.filter(function(d){return pct(d)>=.6}).length;
-var h='<h1>СТАТИСТИКА</h1><div class="g2" style="margin-top:8px"><div class="cd" style="margin:0"><div style="font-size:26px;font-weight:700">'+(m?R(n/m*100):0)+'%</div><div class="mu">общий прогресс</div></div><div class="cd" style="margin:0"><div style="font-size:26px;font-weight:700">'+n+'</div><div class="mu">выполнено задач</div></div><div class="cd" style="margin:0"><div style="font-size:26px;font-weight:700">'+(hasTp?tp:g60)+'</div><div class="mu">'+(hasTp?'видео в TikTok':'дней с результатом 60%+')+'</div></div><div class="cd" style="margin:0"><div style="font-size:26px;font-weight:700">'+R(best*100)+'%</div><div class="mu">лучший день · рекорд серии '+streak()[1]+'</div></div></div><div class="cd" style="margin-top:12px"><div class="mu">Завершённые проекты</div><div style="display:flex;align-items:center;gap:14px;margin-top:6px"><button class="b" data-a="pm">−</button><b style="font-size:24px">'+DB.proj+'</b><button class="b" data-a="pp">+</button><span class="mu">цель: 2–3</span></div></div><div class="cd"><div class="mu">Главные 3 дела: получилось</div><div style="font-size:24px;font-weight:700;margin-top:4px">'+prs()+'</div></div><div class="cd"><div class="mu">По категориям</div>';
-Object.keys(cs).forEach(function(c){var p=cs[c][1]?R(cs[c][0]/cs[c][1]*100):0;h+='<div class="cr"><div><span>'+esc(cn(c))+'</span><b>'+p+'%</b></div><div class="bar"><i style="width:'+p+'%"></i></div></div>'});
-var l=a.slice(-14);h+='</div><div class="cd"><div class="mu" style="margin-bottom:8px">Последние 14 дней</div><div class="ch">'+l.map(function(d){return'<i style="height:'+Math.max(2,R(pct(d)*100))+'%" title="'+fm(d,{day:'numeric',month:'short'})+' · '+R(pct(d)*100)+'%"></i>'}).join('')+'</div></div>';
-var ms=[10,11,0,1].map(function(k){var arr=a.filter(function(d){return d.getMonth()===k}),s=0;arr.forEach(function(d){s+=pct(d)});return fm(new Date(2026,k,1),{month:'long'})+': '+(arr.length?R(s/arr.length*100):0)+'%'});
-h+='<div class="cd"><div class="mu">По месяцам</div><div style="margin-top:6px;text-transform:capitalize">'+ms.join('<br>')+'</div></div>';
-var W=DB.work;h+='<div class="cd"><div class="mu">Рабочий график</div><div class="wd">'+WD.map(function(x){return'<button class="b'+(W.on.indexOf(x[0])>=0?' on':'')+'" data-a="wd" data-v="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div><div style="display:flex;gap:8px;align-items:center"><input type="time" data-a="wf" value="'+esc(W.from)+'"><span class="mu">—</span><input type="time" data-a="wt" value="'+esc(W.to)+'"></div><div class="mu" style="margin-top:6px">Работа показывается в плане дня пунктирным блоком и не влияет на процент.</div></div>';
-h+='<div class="cd"><div class="mu" style="margin-bottom:8px">Загрузить можно: копию Winter Arc, копию «Мій план» или календарь .ics (Google, Apple) — расписание подстроится.</div><div class="mu" style="margin-bottom:8px">Данные (хранятся только в этом браузере)'+(DB.saved?' · сохранено '+new Date(DB.saved).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="b r" data-a="expf">Скачать копию</button><button class="b" data-a="impf">Загрузить из файла</button>'+(DB.sched?'<button class="b" data-a="std">'+(confirmStd?'Точно вернуть стандартное?':'Вернуть стандартное расписание')+'</button>':'')+'<button class="b" data-a="exp">Экспорт текстом</button><button class="b" data-a="imp">Импорт текстом</button>'+(confirmRst?'<button class="b r" data-a="rst2">Да, сбросить всё</button><button class="b" data-a="rn">Отмена</button>':'<button class="b" data-a="rst">Сбросить</button>')+'</div>'+(io?'<textarea id="io" style="margin-top:8px">'+esc(io==='imp'?'':io)+'</textarea>'+(io==='imp'?'<button class="b r" style="margin-top:8px" data-a="imp2">Загрузить данные</button>':'<div class="mu">Скопируй текст и сохрани в заметки.</div>'):'')+'</div>';return h}
-function viewG(){var h='<h1>ЦЕЛИ ПО МЕСЯЦАМ</h1>',N={10:'Ноябрь — фундамент',11:'Декабрь — стабильность',0:'Январь — развитие',1:'Февраль — закрепление результатов'};
-[10,11,0,1].forEach(function(k){var g=DB.goals[k]||(DB.goals[k]=[]),n=g.filter(function(x){return x.d}).length,p=g.length?R(n/g.length*100):0;h+='<div class="cd" style="margin-top:12px"><div style="display:flex;justify-content:space-between"><b>'+N[k]+'</b><b>'+p+'%</b></div><div class="bar" style="margin:8px 0"><i style="width:'+p+'%"></i></div>';
-g.forEach(function(x,i){h+='<div class="gi"><span class="st" data-a="gt" data-m="'+k+'" data-i="'+i+'" style="'+(x.d?'background:var(--ac);border-color:var(--ac)':'')+'">'+(x.d?'✓':'')+'</span><input type="text" data-a="ge" data-m="'+k+'" data-i="'+i+'" value="'+esc(x.t)+'"><button class="x" data-a="gd" data-m="'+k+'" data-i="'+i+'" aria-label="Удалить">🗑</button></div>'});
-h+='<div class="gi"><input type="text" id="gn'+k+'" placeholder="Новая цель"><button class="b r" data-a="ga" data-m="'+k+'">+</button></div></div>'});return h}
-
-/* ---------- импорт расписания: копия Winter Arc, копия «Мій план», календарь .ics ---------- */
-var pad=pad2,key=ymd,uid=function(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,7)};
-function guessCat(t){t=(t||'').toLowerCase();if(/стомат|лікар|врач|офтальм|терапевт|аналіз|анализ|клінік|клиник|лікарн|больниц/.test(t))return'health';if(/космет|манік|маник|педик|перукар|парикм|брів|бров|вії|ресниц|масаж|массаж|салон|nails/.test(t))return'beauty';if(/танц|dance/.test(t))return'dance';if(/team|робот|работ|\bwork|зустріч|встреч|meeting|офіс|офис/.test(t))return'work';return'other'}
-function icsDate(v){const m=/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})\d{0,2}(Z)?)?/.exec(v||'');if(!m)return null;if(!m[4])return{d:new Date(+m[1],+m[2]-1,+m[3]),allday:true};return{d:m[6]?new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5])):new Date(+m[1],+m[2]-1,+m[3],+m[4],+m[5]),allday:false}}
-function fromICS(txt){const lines=txt.replace(/\r?\n[ \t]/g,'').split(/\r?\n/),out=[],BD={SU:0,MO:1,TU:2,WE:3,TH:4,FR:5,SA:6};let c=null;
-const un=v=>String(v||'').replace(/\\n/gi,' ').replace(/\\([,;\\])/g,'$1').trim();const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
-lines.forEach(l=>{if(/^BEGIN:VEVENT/i.test(l)){c={};return}if(/^END:VEVENT/i.test(l)){if(c&&c.DTSTART&&!/CANCELLED/i.test(c.STATUS||''))out.push(c);c=null;return}if(!c)return;const i=l.indexOf(':');if(i<0)return;const n=l.slice(0,i).split(';')[0].toUpperCase();if(!(n in c))c[n]=l.slice(i+1)});
-return out.map(c=>{const a=icsDate(c.DTSTART);if(!a)return null;const b=c.DTEND?icsDate(c.DTEND):null,t=un(c.SUMMARY)||'Без назви',desc=un(c.DESCRIPTION),loc=un(c.LOCATION),lm=/https:\/\/[^\s"'<>]+/.exec(un(c.URL)+' '+loc+' '+desc);
-const e={id:uid('ics_'),t:t.slice(0,80),cat:guessCat(t+' '+desc),note:(loc&&!/^https:/.test(loc)?loc:'').slice(0,300),link:lm?lm[0]:'',cnt:true,s:a.allday?'':hm(a.d),f:a.allday||!b||b.allday?'':hm(b.d)};if(e.f&&mins(e.f)<=mins(e.s))e.f='';
-const r=c.RRULE||'',fq=/FREQ=(\w+)/.exec(r);if(fq&&(fq[1]==='WEEKLY'||fq[1]==='DAILY')){const bd=/BYDAY=([^;]+)/.exec(r),u=/UNTIL=(\d{8}(?:T\d{4,6}Z?)?)/.exec(r);let days=fq[1]==='DAILY'?[0,1,2,3,4,5,6]:bd?bd[1].split(',').map(x=>BD[x.replace(/[^A-Z]/g,'')]).filter(x=>x!=null):[a.d.getDay()];if(!days.length)days=[a.d.getDay()];const ud=u&&icsDate(u[1].slice(0,8));Object.assign(e,{rep:true,days,from:key(a.d)});if(ud)e.until=key(ud.d)}else{e.rep=false;e.date=key(a.d)}return e}).filter(Boolean)}
-
-var PCAT={dance:'N',work:'W',health:'H',beauty:'A',me:'M',other:'O'};
-function unpad(K){var p=K.split('-');return +p[0]+'-'+(+p[1])+'-'+(+p[2])}
-function evToWA(ev,st,cats,kind){var sched={0:[],1:[],2:[],3:[],4:[],5:[],6:[]},once={},days={},cn2={},ids={},cnt2=0;
-(cats||[]).forEach(function(c){if(c&&c.id)cn2[c.id]=c.n});
-ev.forEach(function(e){if(!e||!e.t)return;var c=e.cat||'other',code=PCAT[c]||(/^wa[A-Z]$/.test(c)?c.slice(2):'x_'+String(c).replace(/[^\w-]/g,''));if(!CAT[code]&&!cn2[c])code='O';var nm=CAT[code]?'':(cn2[c]||'Другое');
-var tm=e.s?(e.f?e.s+'–'+e.f:e.s):'',id=String(e.id||uid('i')).replace(/[^\w@-]/g,'_');ids[e.id]=id;
-var tu=[tm,id,String(e.t).slice(0,80),code,e.cnt===false?'f':(e.note==='Бонус'?'o':'')];if(nm)cn2['__'+code]=nm;
-if(e.rep&&Array.isArray(e.days)){tu.push(e.from||'',e.until||'');e.days.forEach(function(w){if(sched[w])sched[w].push(tu)})}else if(e.date){var K=unpad(e.date);(once[K]=once[K]||[]).push(tu)}else return;cnt2++});
-Object.keys(st||{}).forEach(function(k){var i=k.lastIndexOf('@'),id=ids[k.slice(0,i)],v=st[k];if(!id||(v!==1&&v!==2))return;var K=unpad(k.slice(i+1));(days[K]=days[K]||{})[id]=v});
-var ec={};Object.keys(cn2).forEach(function(k){if(k.indexOf('__')===0)ec[k.slice(2)]=cn2[k]});
-return{kind:kind,sched:sched,once:once,days:days,cats:ec,n:cnt2,marks:Object.keys(st||{}).length}}
-function parseAny(txt){if(/BEGIN:VCALENDAR/i.test(txt))return evToWA(fromICS(txt),{},[],'Календарь (.ics) — Google, Apple или другой');
-var o=JSON.parse(txt);if(o&&Array.isArray(o.ev))return evToWA(o.ev,o.st,o.cats,'Копия «Мій план»');
-if(o&&typeof o==='object'&&o.days)return{kind:'Копия Winter Arc',full:o};throw 0}
-function stdSched(){var s={};for(var w=0;w<7;w++)s[w]=BASE.concat(X[w]).map(function(x){return x.slice()});return s}
-function impView(){var I=IMP,h='<div class="ov" data-a="ic"><div class="sh"><b style="font-size:18px">Загрузка расписания</b><div class="mu" style="margin:2px 0 12px">'+esc(I.kind)+'</div>';
-if(I.full){var o=I.full;h+='<div class="mu">В копии отметок за '+Object.keys(o.days||{}).length+' дн.'+(o.sched?', своё расписание':'')+' Текущие данные будут заменены этой копией.</div><div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="b r" data-a="ifull">Загрузить копию</button><button class="b" data-a="ic">Отмена</button></div></div></div>';return h}
-var nr=0,L=[];for(var w=0;w<7;w++)I.sched[w].forEach(function(x){if(L.indexOf(x[1])<0){L.push(x[1]);nr++}});var no=0;Object.keys(I.once).forEach(function(k){no+=I.once[k].length});
-h+='<div class="g2"><div class="cd" style="margin:0;background:#0e0e0e"><div style="font-size:24px;font-weight:700">'+nr+'</div><div class="mu">повторяющихся дел</div></div><div class="cd" style="margin:0;background:#0e0e0e"><div style="font-size:24px;font-weight:700">'+no+'</div><div class="mu">дел на дату</div></div></div>';
-if(I.marks)h+='<div class="mu" style="margin-top:8px">Также '+I.marks+' отметок «выполнено / пропущено» — попадут в статистику.</div>';
-var pv=[],WN=['вс','пн','вт','ср','чт','пт','сб'];for(var w2=0;w2<7&&pv.length<6;w2++)I.sched[(w2+1)%7].forEach(function(x){if(pv.length<6&&!pv.some(function(p){return p[1]===x[1]}))pv.push([x[2],x[1],WN[(w2+1)%7]+(x[0]?' · '+x[0]:'')])});Object.keys(I.once).forEach(function(k){I.once[k].forEach(function(x){if(pv.length<6)pv.push([x[2],x[1],fm(pd(k),{day:'numeric',month:'short'})+(x[0]?' · '+x[0]:'')])})});
-h+='<div class="cd" style="background:#0e0e0e;margin:12px 0 0">'+pv.map(function(p){return'<div class="ln"><span>'+esc(p[0])+'</span><span>'+esc(p[2])+'</span></div>'}).join('')+(nr+no>pv.length?'<div class="mu">и ещё '+(nr+no-pv.length)+'…</div>':'')+'</div>';
-h+='<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="b r" data-a="iadd">Добавить к расписанию</button><button class="b" data-a="irep">'+(confirmRep?'Точно заменить?':'Заменить расписание')+'</button><button class="b" data-a="ic">Отмена</button></div><div class="mu" style="margin-top:8px">«Добавить» оставит текущее расписание и допишет новое (одинаковые дела пропустит). «Заменить» поставит вместо него новое; отметки и цели сохранятся.</div></div></div>';return h}
-function impApply(mode){var I=IMP,n=0;if(I.full){applyImport(I.full);IMP=null;return}
-DB.cats=DB.cats||{};Object.keys(I.cats).forEach(function(c){DB.cats[c]=I.cats[c]});
-if(mode==='rep'){DB.sched=I.sched;DB.once=I.once;DB.work.on=[];n=-1}else{if(!DB.sched)DB.sched=stdSched();DB.once=DB.once||{};var sig=function(x){return x[0]+'|'+x[2]};var tl={},rn={};for(var w0=0;w0<7;w0++)DB.sched[w0].forEach(function(x){tl[x[1]]=x[2]});Object.keys(DB.once).forEach(function(k){DB.once[k].forEach(function(x){tl[x[1]]=x[2]})});DB.custom.forEach(function(c){tl['c_'+c.id]=c.t});tl.job='Работа';var fix=function(x){if(tl[x[1]]!==undefined&&tl[x[1]]!==x[2]){rn[x[1]]=rn[x[1]]||x[1]+'_'+Date.now().toString(36).slice(-4);x[1]=rn[x[1]]}};for(var w1=0;w1<7;w1++)I.sched[w1].forEach(fix);Object.keys(I.once).forEach(function(k){I.once[k].forEach(fix)});Object.keys(I.days).forEach(function(k){Object.keys(I.days[k]).forEach(function(id){if(rn[id]){I.days[k][rn[id]]=I.days[k][id];delete I.days[k][id]}})});
-for(var w=0;w<7;w++){var have=DB.sched[w]=DB.sched[w]||[];I.sched[w].forEach(function(x){if(!have.some(function(y){return sig(y)===sig(x)})){have.push(x);n++}})}
-Object.keys(I.once).forEach(function(k){var have=DB.once[k]=DB.once[k]||[];I.once[k].forEach(function(x){if(!have.some(function(y){return sig(y)===sig(x)})){have.push(x);n++}})})}
-Object.keys(I.days).forEach(function(k){var d=DB.days[k]=DB.days[k]||{};Object.keys(I.days[k]).forEach(function(id){if(!d[id])d[id]=I.days[k][id]})});
-IMP=null;confirmRep=0;save();tab='t';cur=cl(td());toast(n<0?'Расписание заменено':n?'Добавлено: '+n:'Новых дел нет — всё уже есть')}
-function impFile(txt){try{IMP=parseAny(String(txt));if(!IMP.full&&!IMP.n)throw 0;confirmRep=0}catch(e){IMP=null;toast('Не удалось прочитать файл. Подходят: копия Winter Arc, копия «Мій план», календарь .ics')}render()}
-
-function render(){nav();var v={t:viewT,w:viewW,c:viewC,s:viewS,g:viewG}[tab]();document.getElementById('app').innerHTML=v+(IMP?impView():'')}
-function pd(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
-function applyImport(o){if(!o||typeof o!=='object'||!o.days)throw 0;DB=o;norm();save();io='';cur=cl(td());toast('Данные загружены')}
-document.addEventListener('click',function(e){var t=e.target.closest('[data-a]');if(!t)return;var a=t.dataset.a,v=t.dataset.v,y=window.scrollY,m=t.dataset.m,i=+t.dataset.i;
-if(a==='tab'){tab=v;render();window.scrollTo(0,0);return}
-if(a==='pv')cur=cl(ad(cur,-1));else if(a==='nx')cur=cl(ad(cur,1));else if(a==='now')cur=cl(td());
-else if(a==='wp')wkOf=ad(wkOf,-7);else if(a==='wn')wkOf=ad(wkOf,7);
-else if(a==='open'){cur=pd(v);tab='t';render();window.scrollTo(0,0);return}
-else if(a==='tog'){var k=dk(cur);DB.days[k]=DB.days[k]||{};var s=((DB.days[k][v]||0)+1)%3;if(s)DB.days[k][v]=s;else delete DB.days[k][v];buzz();save()}
-else if(a==='pt'){var P=setp(t.dataset.k);P[i].d=(P[i].d+1)%3;buzz();save()}
-else if(a==='cadd'){var el=document.getElementById('ci'),x=el.value.trim();if(!x)return;DB.custom.push({id:Date.now().toString(36),t:x});save()}
-else if(a==='delc'){e.stopPropagation();if(window._delC!==v){window._delC=v;toast('Нажми 🗑 ещё раз, чтобы удалить');setTimeout(function(){window._delC=''},3000);return}window._delC='';DB.custom=DB.custom.filter(function(c){return c.id!==v});save()}
-else if(a==='pp'){DB.proj++;save()}else if(a==='pm'){DB.proj=Math.max(0,DB.proj-1);save()}
-else if(a==='gt'){DB.goals[m][i].d=DB.goals[m][i].d?0:1;save()}
-else if(a==='gd'){DB.goals[m].splice(i,1);save()}
-else if(a==='ga'){var el2=document.getElementById('gn'+m),z=el2.value.trim();if(!z)return;DB.goals[m].push({t:z,d:0});save()}
-else if(a==='wd'){var dv=+v,on=DB.work.on,ix=on.indexOf(dv);if(ix>=0)on.splice(ix,1);else on.push(dv);save()}
-else if(a==='expf'){DB.bk=Date.now();save();var bl=new Blob([JSON.stringify(DB)],{type:'application/json'}),u=URL.createObjectURL(bl),ln=document.createElement('a');ln.href=u;ln.download='winter-arc-'+dk(td())+'.json';document.body.appendChild(ln);ln.click();ln.remove();setTimeout(function(){URL.revokeObjectURL(u)},1000);toast('Копия скачана');render();window.scrollTo(0,y);return}
-else if(a==='impf'){document.getElementById('impf').click();return}
-else if(a==='ic'){if(t.classList.contains('ov')&&e.target!==t)return;IMP=null;confirmRep=0}
-else if(a==='iadd'){impApply('add')}
-else if(a==='ifull'){impApply('full')}
-else if(a==='irep'){if(!confirmRep){confirmRep=1}else impApply('rep')}
-else if(a==='std'){if(!confirmStd){confirmStd=1;setTimeout(function(){confirmStd=0},4000)}else{delete DB.sched;delete DB.once;confirmStd=0;save();toast('Стандартное расписание возвращено')}}
-else if(a==='exp'){io=JSON.stringify(DB)}
-else if(a==='imp'){io='imp'}
-else if(a==='imp2'){io='';impFile(document.getElementById('io').value);return}
-else if(a==='rst'){confirmRst=1}else if(a==='rn'){confirmRst=0}
-else if(a==='rst2'){DB=null;try{localStorage.removeItem(KEY)}catch(er){}load();confirmRst=0;io=''}
-else return;
-render();window.scrollTo(0,y)});
-document.addEventListener('change',function(e){var t=e.target,a=t.dataset&&t.dataset.a;
-if(t.id==='impf'&&t.files&&t.files[0]){var r=new FileReader();r.onload=function(){impFile(r.result);t.value=''};r.readAsText(t.files[0]);return}
-if(a==='pe'){var P=setp(t.dataset.k);P[+t.dataset.i].t=t.value.trim();save();return}
-if(a==='ge'){var x=t.value.trim();if(x){DB.goals[t.dataset.m][+t.dataset.i].t=x;save()}return}
-if((a==='wf'||a==='wt')&&t.value){DB.work[a==='wf'?'from':'to']=t.value;save();return}});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&IMP){IMP=null;render();return}if(e.key!=='Enter')return;var t=e.target;if(t.id==='ci')document.querySelector('[data-a="cadd"]').click();else if(t.id&&t.id.indexOf('gn')===0)t.nextElementSibling.click()});
-document.addEventListener('visibilitychange',function(){if(document.hidden)return;if(tab==='t'&&!busyInput()&&!IMP)render()});
-/* Текст сохраняется сразу при вводе, а не только при уходе с поля: на телефоне поле часто не теряет фокус перед закрытием */
-document.addEventListener('input',function(e){var t=e.target,a=t.dataset&&t.dataset.a;
-if(a==='pe'){setp(t.dataset.k)[+t.dataset.i].t=t.value.trim();save()}
-else if(a==='ge'){var x=t.value.trim();if(x){DB.goals[t.dataset.m][+t.dataset.i].t=x;save()}}});
-window.addEventListener('pagehide',function(){var f=document.activeElement;if(f&&f.dispatchEvent)f.dispatchEvent(new Event('input',{bubbles:true}));save()});
-stCheck();load();cur=cl(td());wkOf=ws(cur);render();idbRestore();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(function(){});
-</script>
+<div class="app">
+  <aside class="side" id="side" aria-label="Разделы"></aside>
+  <main id="main"><div class="empty">Загрузка…</div></main>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="Разделы"></nav>
+<div id="modal"></div>
+<div id="toasts" aria-live="polite"></div>
+<input type="file" id="f-backup" accept=".json,application/json" hidden>
+<input type="file" id="f-person" multiple accept=".txt,.md,.csv,.json,.ics,.docx,.pdf,text/plain,application/json,text/calendar,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+<noscript><div class="empty">Для работы WINTER ARC нужен включённый JavaScript.</div></noscript>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
