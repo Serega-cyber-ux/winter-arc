@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { fakeBrowser, decrypt } from './helpers.js';
-import { encrypt, vapidAuth, generateVapid, b64u, normSubject, checkVapid } from '../src/webpush.js';
+import { encrypt, vapidAuth, generateVapid, b64u, normSubject, checkVapid, readPrivate } from '../src/webpush.js';
 
 test('b64u: туда и обратно, любые длины', () => {
   for (let n = 0; n < 40; n++) { const a = randomBytes(n); assert.deepEqual(Buffer.from(b64u.dec(b64u.enc(a))), a); }
@@ -61,8 +61,33 @@ test('checkVapid: находит типичные ошибки настройк�
   const a = await generateVapid(), b = await generateVapid();
   assert.deepEqual((await checkVapid({ VAPID_PUBLIC: a.publicKey, VAPID_PRIVATE: a.privateJwk, VAPID_SUBJECT: 'mailto:me@gmail.com' })).problems, []);
   const mixed = await checkVapid({ VAPID_PUBLIC: a.publicKey, VAPID_PRIVATE: b.privateJwk, VAPID_SUBJECT: 'mailto:me@gmail.com' });
-  assert.match(mixed.problems.join(' '), /разных пар/);
-  const cut = await checkVapid({ VAPID_PUBLIC: a.publicKey, VAPID_PRIVATE: a.privateJwk.slice(0, -1), VAPID_SUBJECT: 'x' });
-  assert.match(cut.problems.join(' '), /не JSON/); assert.match(cut.problems.join(' '), /SUBJECT/);
+  assert.match(mixed.problems.join(' '), /не подходят друг к другу/);
+  const mixedShort = await checkVapid({ VAPID_PUBLIC: a.publicKey, VAPID_PRIVATE: b.privateKey, VAPID_SUBJECT: 'mailto:me@gmail.com' });
+  assert.match(mixedShort.problems.join(' '), /не подходят друг к другу/);
+  const cut = await checkVapid({ VAPID_PUBLIC: a.publicKey, VAPID_PRIVATE: a.privateKey.slice(0, 20), VAPID_SUBJECT: 'x' });
+  assert.match(cut.problems.join(' '), /не полностью/); assert.match(cut.problems.join(' '), /SUBJECT/);
+  assert.match((await checkVapid({ VAPID_PUBLIC: a.publicKey, VAPID_SUBJECT: 'mailto:me@gmail.com' })).problems.join(' '), /не задан/);
   assert.match((await checkVapid({})).problems.join(' '), /VAPID_PUBLIC/);
+});
+
+test('readPrivate: ключ читается в любом виде, в каком его могли вставить', async () => {
+  const v = await generateVapid(), j = JSON.parse(v.privateJwk);
+  const forms = [
+    v.privateKey, ' ' + v.privateKey + '\n', '"' + v.privateKey + '"',
+    v.privateJwk, JSON.stringify(j, null, 2),
+    v.privateJwk.replace(/"/g, ''),           // PowerShell съел кавычки
+    v.privateJwk.replace(/"/g, '\\"'),        // кавычки экранированы
+  ];
+  for (const f of forms) {
+    const k = readPrivate(f, v.publicKey);
+    assert.ok(k, f); assert.equal(k.d, j.d); assert.equal(k.x, j.x); assert.equal(k.y, j.y);
+    assert.deepEqual((await checkVapid({ VAPID_PUBLIC: v.publicKey, VAPID_PRIVATE: f, VAPID_SUBJECT: 'mailto:me@gmail.com' })).problems, [], f);
+    const h = await vapidAuth('https://web.push.apple.com/x', { publicKey: v.publicKey, privateJwk: f, subject: 'mailto:me@gmail.com' });
+    const m = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=/.exec(h);
+    const pub = await crypto.subtle.importKey('raw', b64u.dec(v.publicKey), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    assert.equal(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, b64u.dec(m[3]), new TextEncoder().encode(m[1] + '.' + m[2])), true);
+  }
+  assert.equal(readPrivate('{oops', v.publicKey), null);
+  assert.equal(readPrivate('', v.publicKey), null);
+  assert.equal(readPrivate(j.d, ''), null);
 });
