@@ -90,3 +90,32 @@ test('ALLOWED_ORIGIN: чужой сайт получает 403', async () => {
   const ok = await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [] }, 'https://me.github.io');
   assert.equal(ok.status, 200); assert.equal(ok.headers.get('Access-Control-Allow-Origin'), 'https://me.github.io');
 });
+
+test('/health показывает проблемы настройки', async () => {
+  const good = await setup();
+  assert.deepEqual(await (await call(good, 'GET', '/health')).json(), { ok: true, subject: 'mailto:t@example.com', problems: [] });
+  const bad = await setup({ VAPID_PRIVATE: '{oops', VAPID_SUBJECT: '' });
+  const r = await (await call(bad, 'GET', '/health')).json();
+  assert.equal(r.ok, false); assert.equal(r.problems.length, 2);
+});
+
+test('/status: ожидающие напоминания и результат последней отправки (в т.ч. отказ Apple)', async () => {
+  const env = await setup(), br = fakeBrowser(), now = Date.now();
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 'a', at: now, title: 'A', body: '' }, { id: 'b', at: now + 600e3, title: 'B', body: '' }] });
+  let st = await (await call(env, 'GET', '/status?device=' + DEV)).json();
+  assert.equal(st.known, true); assert.equal(st.pending, 2); assert.equal(st.last, null);
+  const apple = async () => new Response('{"reason":"BadJwtToken"}', { status: 403 });
+  assert.equal((await dispatch(env, now, apple)).dropped, 1);
+  st = await (await call(env, 'GET', '/status?device=' + DEV)).json();
+  assert.equal(st.pending, 1); assert.equal(st.last.status, 403); assert.match(st.last.info, /BadJwtToken/); assert.equal(st.last.rid, 'a');
+  assert.equal((await call(env, 'GET', '/status?device=bad')).status, 400);
+  assert.equal((await (await call(env, 'GET', '/status?device=' + 'c'.repeat(32))).json()).known, false);
+});
+
+test('ошибка на сервере (испорченный ключ) попадает в журнал и повторяется', async () => {
+  const env = await setup({ VAPID_PRIVATE: '{oops' }), br = fakeBrowser(), now = Date.now();
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 'a', at: now, title: 'A', body: '' }] });
+  assert.equal((await dispatch(env, now, pushService())).retry, 1);
+  const st = await (await call(env, 'GET', '/status?device=' + DEV)).json();
+  assert.equal(st.last.status, 0); assert.match(st.last.info, /Ошибка на сервере/);
+});

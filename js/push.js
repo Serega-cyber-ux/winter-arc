@@ -97,6 +97,25 @@ export async function pushDisconnect() {
 // Напоминание выключили в приложении — пусть сервер не присылает его ещё раз.
 export function pushDone(id) { const c = pushCfg(); if (c) api(c.url, 'POST', '/done', { device: c.device, id }).catch(() => {}); }
 
+// Состояние на сервере: сколько напоминаний ждёт, чем закончилась последняя отправка.
+export async function pushStatus() { const c = pushCfg(); if (!c) return null; return api(c.url, 'GET', '/status?device=' + c.device); }
+// Понятное объяснение результата последней отправки.
+export function explainStatus(st) {
+  if (!st) return '';
+  const t = ms => new Date(ms).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const out = [];
+  if (!st.known) return 'Сервер не знает это устройство — нажмите «Синхронизировать сейчас» или подключите заново.';
+  out.push(st.pending ? `На сервере ждут отправки: ${st.pending}, ближайшее — ${t(st.next)}.` : 'На сервере нет ожидающих напоминаний.');
+  const l = st.last;
+  if (!l) out.push('Отправок ещё не было.');
+  else if (l.status >= 200 && l.status < 300) out.push(`Последнее уведомление (${t(l.at)}) принято сервисом push. Если оно не появилось на экране — проверьте, что уведомления для WINTER ARC разрешены в настройках телефона и не включён режим «Фокус» / «Не беспокоить».`);
+  else if (l.status === 403 || l.status === 401) out.push(`Сервис push отклонил подпись сервера (${l.status}${l.info ? ': ' + l.info : ''}). Откройте адрес сервера с /health — там будет написано, что исправить в ключах.`);
+  else if (l.status === 404 || l.status === 410) out.push('Подписка этого устройства устарела — нажмите «Отключить», затем подключите заново.');
+  else if (l.status === 0) out.push(`Ошибка на сервере при отправке (${t(l.at)}): ${l.info || 'без подробностей'}. Откройте адрес сервера с /health.`);
+  else out.push(`Сервис push ответил ${l.status}${l.info ? ': ' + l.info : ''} (${t(l.at)}).`);
+  return out.join(' ');
+}
+
 // Тестовое push-уведомление через минуту: закройте приложение и дождитесь его.
 export async function pushTest() { try { localStorage.setItem(TEST, String(Date.now() + 60e3)); } catch (e) {} return pushSync(true); }
 
