@@ -183,3 +183,19 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
   .hbar{grid-template-columns:90px 1fr 44px}
   .stat b{font-size:24px}
 }
+
+/* напоминания */
+.tag.bell{display:inline-flex;align-items:center;gap:3px}
+.tag .icon{width:12px;height:12px}
+#alarms{position:relative;z-index:80}
+.alarm-ov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:16px;animation:fade var(--dur) both}
+.alarm-box{width:min(460px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--surface);border:1px solid var(--accent);border-radius:var(--radius);padding:22px;box-shadow:0 0 0 4px var(--accent-soft),0 30px 80px -20px rgba(0,0,0,.8);text-align:center}
+[data-mode=dark] .alarm-box{background:color-mix(in srgb,var(--surface) 92%,#000)}
+.alarm-box h2{margin:6px 0 12px;font-family:var(--font-head);font-weight:var(--head-weight);letter-spacing:var(--head-spacing);text-transform:var(--head-case)}
+.alarm-bell{display:inline-flex;width:56px;height:56px;border-radius:50%;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent)}
+.alarm-bell .icon{width:30px;height:30px}
+[data-motion=on] .alarm-bell{animation:ring 1.6s ease-in-out infinite}
+.alarm-item{text-align:left;padding:12px 0;border-top:1px solid var(--border)}
+.alarm-item .tt{font-size:17px;font-weight:650;margin:2px 0}
+@keyframes ring{0%,40%,100%{transform:rotate(0)}5%,15%,25%{transform:rotate(14deg)}10%,20%,30%{transform:rotate(-14deg)}}
+@media (prefers-reduced-motion:reduce){.alarm-bell{animation:none!important}}

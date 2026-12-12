@@ -8,6 +8,7 @@ import { viewHome, viewSchedule, viewCalendar, viewGoals, viewHabits, viewTasks,
 import { CHANGES } from './forms.js';
 import { viewPerson, PCHANGES, addPersonFiles, legacyToDraft } from './personalize.js';
 import { viewSettings, SCHANGES, restoreDialog } from './settings.js';
+import { initAlarms } from './alarm.js';
 
 const TABS = [
   ['home', 'Главная', 'home', viewHome], ['schedule', 'Расписание', 'week', viewSchedule], ['calendar', 'Календарь', 'cal', viewCalendar],
@@ -88,6 +89,7 @@ onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = 
   applyTheme(S.cfg.theme);
   render();
   if (restored) toast('Данные восстановлены из резервного хранилища браузера.', 'ok');
+  initAlarms();
   // Перерисовка при смене дня, если вкладка открыта долго.
   let day = new Date().toDateString();
   setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; if (!$('#modal').innerHTML) render(); } }, 60000);

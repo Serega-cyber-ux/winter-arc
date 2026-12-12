@@ -1,6 +1,6 @@
 // Хранилище: конфигурации пользователя, версия формата, проверка, сохранение (localStorage + копия в IndexedDB),
 // несколько конфигураций, резервные копии и восстановление. Все данные остаются только на устройстве.
-import { uid, key, today, addDays, isKey, isTime, clone } from './util.js';
+import { uid, key, today, addDays, isKey, isTime, clone, normRemind } from './util.js';
 import { sanitizeOverrides } from './themes.js';
 
 export const FORMAT = 'winter-arc';
@@ -32,7 +32,7 @@ export function emptyConfig(name = 'Моя конфигурация') {
     profile: { name: '' },
     theme: { preset: 'cinematic', overrides: {}, description: '' },
     settings: {
-      dayStart: '07:00', dayEnd: '23:00', maxTaskHours: 3, bufferMin: 15, overloadHours: 10,
+      dayStart: '07:00', dayEnd: '23:00', maxTaskHours: 3, bufferMin: 15, overloadHours: 10, alarmSound: true,
       season: { start: key(t), end: key(addDays(t, 89)) }
     },
     categories: clone(BASE_CATS),
@@ -67,16 +67,17 @@ export function normalize(raw) {
     maxTaskHours: num(s.maxTaskHours, c.settings.maxTaskHours, 0, 16),
     bufferMin: num(s.bufferMin, c.settings.bufferMin, 0, 120),
     overloadHours: num(s.overloadHours, c.settings.overloadHours, 1, 24),
+    alarmSound: s.alarmSound !== false,
     season: { start: isKey(s.season && s.season.start) ? s.season.start : c.settings.season.start, end: isKey(s.season && s.season.end) ? s.season.end : c.settings.season.end }
   };
   const cats = arr(raw.categories).filter(x => x && x.id && x.name).map(x => ({ id: str(x.id, 40), name: str(x.name, 40), color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#9AA5B1' }));
   c.categories = cats.length ? cats : c.categories;
-  const item = x => ({ id: str(x.id, 60) || uid('s'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', type: TYPES[x.type] ? x.type : 'activity', start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', note: str(x.note, 500) });
+  const item = x => ({ id: str(x.id, 60) || uid('s'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', type: TYPES[x.type] ? x.type : 'activity', start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', note: str(x.note, 500), remind: normRemind(x.remind) });
   c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '' }));
   c.events = arr(raw.events).filter(x => x && x.title && isKey(x.date)).map(x => ({ ...item(x), date: x.date }));
   c.goals = arr(raw.goals).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('g'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', horizon: HORIZONS[x.horizon] ? x.horizon : 'month', due: isKey(x.due) ? x.due : '', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, steps: arr(x.steps).filter(y => y && y.t).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })), progress: Math.max(0, Math.min(100, +x.progress || 0)), note: str(x.note, 500) }));
   c.habits = arr(raw.habits).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('h'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', days: days(x.days).length ? days(x.days) : [0, 1, 2, 3, 4, 5, 6] }));
-  c.tasks = arr(raw.tasks).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('t'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, duration: Math.max(5, Math.min(600, +x.duration || 30)), due: isKey(x.due) ? x.due : '', goalId: str(x.goalId, 60), plan: x.plan && isKey(x.plan.date) ? { date: x.plan.date, start: isTime(x.plan.start) ? x.plan.start : '' } : null, done: !!x.done, doneAt: +x.doneAt || 0 }));
+  c.tasks = arr(raw.tasks).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('t'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, duration: Math.max(5, Math.min(600, +x.duration || 30)), due: isKey(x.due) ? x.due : '', goalId: str(x.goalId, 60), plan: x.plan && isKey(x.plan.date) ? { date: x.plan.date, start: isTime(x.plan.start) ? x.plan.start : '' } : null, done: !!x.done, doneAt: +x.doneAt || 0, remind: normRemind(x.remind) }));
   c.priorities = arr(raw.priorities).map(x => str(x, 200)).filter(Boolean);
   c.rules = arr(raw.rules).map(x => str(x, 300)).filter(Boolean);
   c.notes = str(raw.notes, 5000);

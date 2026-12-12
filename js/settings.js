@@ -5,6 +5,7 @@ import { S, save, switchTo, createConfig, deleteConfig, backupOne, backupAll, re
 import { PRESETS, FONT_NAMES, analyzeStyle, tokens, applyTheme } from './themes.js';
 import { UI, on, head, sw, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
+import { notifyState, setAlarmSound } from './alarm.js';
 
 const card = (t, body, sub = '') => `<div class="card"><div class="card-h"><div><h2>${t}</h2>${sub ? `<div class="mu xs" style="margin-top:3px">${sub}</div>` : ''}</div></div>${body}</div>`;
 const fileName = () => 'winter-arc-' + (S.cfg.meta.name || 'config').replace(/[^\p{L}\d]+/gu, '-').toLowerCase().slice(0, 30) + '-' + key(today()) + '.json';
@@ -44,6 +45,15 @@ export function viewSettings() {
   // Категории
   h += card('Категории', `${c.categories.map(k => `<div class="lrow"><input type="color" class="in" style="width:48px;padding:4px" value="${esc(k.color)}" data-c="s-cat" data-f="color" data-v="${esc(k.id)}" aria-label="Цвет"><input class="in grow" value="${esc(k.name)}" maxlength="40" data-c="s-cat" data-f="name" data-v="${esc(k.id)}">${k.id === 'other' ? '<span style="width:38px"></span>' : `<button class="ib" data-a="s-cat-del" data-v="${esc(k.id)}" aria-label="Удалить категорию">${ic('trash')}</button>`}</div>`).join('')}
     <button class="btn sm" style="margin-top:10px" data-a="s-cat-add">${ic('plus')} Категория</button>`);
+
+  // Напоминания
+  const ns = notifyState(), ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const nsText = { granted: '<span class="tag ok">системные уведомления включены</span>', denied: '<span class="tag bad">уведомления запрещены</span> <span class="mu xs">Разрешите их для этого сайта в настройках браузера.</span>', default: `<button class="btn sm p" data-a="al-perm">${ic('bell')} Разрешить уведомления</button>`, unsupported: '<span class="tag">браузер не поддерживает системные уведомления</span>' }[ns];
+  h += card('Напоминания', `<div class="mu sm">Напоминание включается в окне дела или задачи: «в момент начала», «за 10 минут» и т. д. Когда время приходит, появляется окно со звуком, которое не исчезает, пока вы не нажмёте «Выключить» или «Отложить», и системное уведомление.</div>
+    <div class="row wrap" style="margin-top:12px;gap:10px">${nsText}</div>
+    <div class="row wrap" style="margin-top:12px;gap:18px"><label class="row sm">${sw('s-alsound', c.settings.alarmSound, 's-alsound')} Звук сигнала</label><button class="btn sm" data-a="al-test">${ic('bell')} Проверить напоминание</button></div>
+    ${ios && !standalone ? '<div class="banner" style="margin-top:12px">На iPhone и iPad системные уведомления работают, только если добавить приложение на экран «Домой» (Поделиться → На экран «Домой») и открыть его оттуда.</div>' : ''}
+    <div class="mu xs" style="margin-top:10px">Важно: у приложения нет своего сервера, поэтому напоминания срабатывают, пока приложение открыто — во вкладке или как установленное приложение, можно свёрнутым. Если браузер полностью закрыт, напоминание придёт, только когда вы снова откроете приложение (в течение 2 часов после срока). В фоновой вкладке браузер может задержать сигнал до минуты.</div>`);
 
   // ИИ
   const k0 = aiKey.get();
@@ -136,6 +146,7 @@ on({
 
 /* ---------- изменения полей ---------- */
 export const SCHANGES = {
+  's-alsound': el => setAlarmSound(el.checked),
   's-name': el => { S.cfg.profile.name = el.value.trim().slice(0, 60); save(); },
   's-cfg': el => { S.cfg.meta.name = el.value.trim().slice(0, 60) || 'Конфигурация'; save(); UI.render(); },
   's-ov': el => {
