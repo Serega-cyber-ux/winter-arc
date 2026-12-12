@@ -1,0 +1,92 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { dispatch } from '../src/index.js';
+import { generateVapid } from '../src/webpush.js';
+import { makeD1 } from './d1mock.js';
+import { fakeBrowser, decrypt } from './helpers.js';
+
+const DEV = 'a'.repeat(32);
+async function setup(extra = {}) {
+  const v = await generateVapid();
+  return { DB: makeD1(), VAPID_PUBLIC: v.publicKey, VAPID_PRIVATE: v.privateJwk, VAPID_SUBJECT: 'mailto:t@example.com', ...extra };
+}
+const call = (env, method, path, body, origin) => worker.fetch(new Request('https://push.test' + path, { method, headers: { 'content-type': 'application/json', ...(origin ? { Origin: origin } : {}) }, body: body ? JSON.stringify(body) : undefined }), env);
+// Поддельный push-сервис: запоминает запросы и отвечает заданным статусом.
+const pushService = (status = 201) => { const got = []; const fn = async (url, init) => { got.push({ url, init }); return new Response(null, { status }); }; fn.got = got; return fn; };
+
+test('GET /vapid отдаёт публичный ключ, CORS разрешён', async () => {
+  const env = await setup();
+  const r = await call(env, 'GET', '/vapid');
+  assert.equal(r.status, 200); assert.equal((await r.json()).key, env.VAPID_PUBLIC);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal((await call(env, 'OPTIONS', '/sync')).status, 204);
+});
+
+test('sync → наступило время → уходит зашифрованный push, который браузер расшифрует', async () => {
+  const env = await setup(), br = fakeBrowser(), now = Date.now();
+  const r = await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, server: 'https://push.test', reminders: [
+    { id: 'a', at: now + 60e3, title: 'Тренировка', body: '19:00' }, { id: 'old', at: now - 3600e3, title: 'прошлое', body: '' }] });
+  assert.equal(r.status, 200); assert.equal((await r.json()).count, 1); // прошедшие не сохраняются
+  const ps = pushService();
+  assert.deepEqual(await dispatch(env, now, ps), { sent: 0, dropped: 0, gone: 0, retry: 0 }); // ещё рано
+  assert.deepEqual(await dispatch(env, now + 60e3, ps), { sent: 1, dropped: 0, gone: 0, retry: 0 });
+  assert.equal(ps.got.length, 1);
+  const req = ps.got[0];
+  assert.equal(req.url, br.sub.endpoint);
+  assert.equal(req.init.headers['Content-Encoding'], 'aes128gcm');
+  assert.match(req.init.headers.Authorization, /^vapid t=.+, k=/);
+  const msg = JSON.parse(decrypt(br, req.init.body));
+  assert.deepEqual(msg, { id: 'a', title: 'Тренировка', body: '19:00', device: DEV, server: 'https://push.test' });
+  assert.deepEqual(await dispatch(env, now + 120e3, ps), { sent: 0, dropped: 0, gone: 0, retry: 0 }); // второй раз не шлём
+});
+
+test('повторная синхронизация заменяет список, но сохраняет отложенные из уведомления', async () => {
+  const env = await setup(), br = fakeBrowser(), now = Date.now();
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 'a', at: now + 60e3, title: 'A', body: '' }] });
+  assert.equal((await call(env, 'POST', '/snooze', { device: DEV, id: 's', at: now + 600e3, title: 'Отложено', body: '' })).status, 200);
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 'b', at: now + 120e3, title: 'B', body: '' }] });
+  const rows = env.DB.raw.prepare('SELECT rid, snooze FROM reminders ORDER BY rid').all().map(r => [r.rid, r.snooze]);
+  assert.deepEqual(rows, [['b', 0], ['s', 1]]);
+});
+
+test('/done удаляет напоминание, /device — всё устройство', async () => {
+  const env = await setup(), br = fakeBrowser(), now = Date.now();
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 'a', at: now + 60e3, title: 'A', body: '' }, { id: 'b', at: now + 60e3, title: 'B', body: '' }] });
+  await call(env, 'POST', '/done', { device: DEV, id: 'a' });
+  assert.equal(env.DB.raw.prepare('SELECT count(*) n FROM reminders').get().n, 1);
+  await call(env, 'DELETE', '/device', { device: DEV });
+  assert.equal(env.DB.raw.prepare('SELECT count(*) n FROM reminders').get().n, 0);
+  assert.equal(env.DB.raw.prepare('SELECT count(*) n FROM devices').get().n, 0);
+});
+
+test('подписка больше не действует (410) — устройство удаляется', async () => {
+  const env = await setup(), br = fakeBrowser(), now = Date.now();
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 'a', at: now, title: 'A', body: '' }] });
+  assert.equal((await dispatch(env, now, pushService(410))).gone, 1);
+  assert.equal(env.DB.raw.prepare('SELECT count(*) n FROM devices').get().n, 0);
+});
+
+test('ошибка push-сервиса (503) — повтор через минуту; слишком старое — выбрасывается', async () => {
+  const env = await setup(), br = fakeBrowser(), now = Date.now();
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 'a', at: now, title: 'A', body: '' }] });
+  assert.equal((await dispatch(env, now, pushService(503))).retry, 1);
+  assert.equal((await dispatch(env, now + 60e3, pushService(201))).sent, 1);
+  await call(env, 'POST', '/snooze', { device: DEV, id: 'z', at: now + 60e3, title: 'Z', body: '' });
+  assert.equal((await dispatch(env, now + 3 * 3600e3, pushService(201))).dropped, 1);
+});
+
+test('проверка входных данных', async () => {
+  const env = await setup(), br = fakeBrowser();
+  assert.equal((await call(env, 'PUT', '/sync', { device: 'bad', sub: br.sub, reminders: [] })).status, 400);
+  assert.equal((await call(env, 'PUT', '/sync', { device: DEV, sub: { ...br.sub, endpoint: 'http://insecure' }, reminders: [] })).status, 400);
+  assert.equal((await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: new Array(601).fill({ id: 'x', at: 1 }) })).status, 400);
+  assert.equal((await call(env, 'POST', '/snooze', { device: 'b'.repeat(32), id: 'x', at: Date.now() + 1e3 })).status, 404);
+  assert.equal((await call(env, 'GET', '/nothing')).status, 400);
+});
+
+test('ALLOWED_ORIGIN: чужой сайт получает 403', async () => {
+  const env = await setup({ ALLOWED_ORIGIN: 'https://me.github.io' }), br = fakeBrowser();
+  assert.equal((await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [] }, 'https://evil.example')).status, 403);
+  const ok = await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [] }, 'https://me.github.io');
+  assert.equal(ok.status, 200); assert.equal(ok.headers.get('Access-Control-Allow-Origin'), 'https://me.github.io');
+});

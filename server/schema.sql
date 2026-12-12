@@ -1,0 +1,17 @@
+-- Хранилище push-сервера WINTER ARC (Cloudflare D1 / SQLite).
+CREATE TABLE IF NOT EXISTS devices (
+  id TEXT PRIMARY KEY,          -- случайный идентификатор устройства (32 hex), создаётся приложением
+  sub TEXT NOT NULL,            -- подписка браузера (JSON: endpoint и ключи)
+  server TEXT,                  -- адрес этого сервера, как его видит приложение (для кнопки «Отложить»)
+  updated INTEGER               -- время последней синхронизации, мс
+);
+CREATE TABLE IF NOT EXISTS reminders (
+  device TEXT NOT NULL,
+  rid TEXT NOT NULL,            -- id напоминания из приложения
+  at INTEGER NOT NULL,          -- когда отправить, мс UTC
+  title TEXT,
+  body TEXT,
+  snooze INTEGER DEFAULT 0,     -- 1 — отложено из уведомления, синхронизация его не стирает
+  PRIMARY KEY (device, rid)
+);
+CREATE INDEX IF NOT EXISTS idx_reminders_at ON reminders (at);

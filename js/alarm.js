@@ -7,6 +7,7 @@ import { dueReminders } from './remind.js';
 import { $, esc, key, today, fmt, parseKey, toast } from './util.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
+import { pushDone, scheduleSync } from './push.js';
 
 /* ---------- состояние: что уже выключено и что отложено (на устройстве, отдельно для каждой конфигурации) ---------- */
 const LS = () => 'wa3:alarms:' + S.cfg.meta.id;
@@ -114,22 +115,43 @@ function ring(list) {
   if (added) { soundOn(); flashOn(); }
   renderAlarms();
 }
-export function tick() {
+// Напоминания, которые выключили или отложили прямо в системном уведомлении, пока приложение было закрыто
+// (sw.js записывает их в IndexedDB «wa_sw»): переносим в «выключенные», чтобы не звенеть второй раз.
+function takeHandled() {
+  return new Promise(res => {
+    try {
+      const rq = indexedDB.open('wa_sw', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('handled');
+      rq.onerror = () => res({});
+      rq.onsuccess = () => {
+        const db = rq.result, out = {};
+        try {
+          const tx = db.transaction('handled', 'readwrite'), os = tx.objectStore('handled'), cur = os.openCursor();
+          cur.onsuccess = () => { const c = cur.result; if (c) { out[c.key] = c.value; c.continue(); } else os.clear(); };
+          tx.oncomplete = () => { db.close(); res(out); }; tx.onerror = () => { db.close(); res(out); };
+        } catch (e) { db.close(); res(out); }
+      };
+    } catch (e) { res({}); }
+  });
+}
+export async function tick() {
   if (!S.cfg) return;
+  const h = typeof indexedDB !== 'undefined' ? await takeHandled() : {};
+  if (Object.keys(h).length) { const st = load(); Object.assign(st.fired, h); st.snooze = st.snooze.filter(s => !h[s.id]); store(st); }
   const due = dueReminders(Date.now(), load());
   if (due.length || A.length) ring(due);
 }
 function after() { if (!A.length) { soundOff(); flashOff(); } renderAlarms(); }
 function off(id) {
   const i = A.findIndex(a => a.id === id); if (i >= 0) A.splice(i, 1);
-  if (!id.startsWith('test:')) { const st = load(); st.fired[id] = Date.now(); st.snooze = st.snooze.filter(s => s.id !== id); store(st); }
+  if (!id.startsWith('test:')) { const st = load(); st.fired[id] = Date.now(); st.snooze = st.snooze.filter(s => s.id !== id); store(st); pushDone(id); }
   sysClose(id); after();
 }
 function snooze(id, m) {
   const i = A.findIndex(a => a.id === id); if (i < 0) return;
   const r = A.splice(i, 1)[0];
   if (r.kind === 'test') { setTimeout(() => ring([{ ...r }]), m * 60e3); }
-  else { const st = load(); st.snooze = st.snooze.filter(s => s.id !== id); st.snooze.push({ ...r, at: Date.now() + m * 60e3 }); store(st); }
+  else { const st = load(); st.snooze = st.snooze.filter(s => s.id !== id); st.snooze.push({ ...r, at: Date.now() + m * 60e3 }); store(st); scheduleSync(); }
   sysClose(id); after();
 }
 export function testAlarm() {
