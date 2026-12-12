@@ -1,0 +1,16 @@
+{
+  "name": "winter-arc-push",
+  "private": true,
+  "type": "module",
+  "description": "Push-сервер напоминаний WINTER ARC (Cloudflare Workers + D1)",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "keys": "node scripts/vapid-keys.mjs",
+    "db:init": "npx wrangler d1 execute winter-arc-push --remote --file=schema.sql",
+    "deploy": "npx wrangler deploy"
+  },
+  "devDependencies": {
+    "http_ece": "1.2.1"
+  },
+  "engines": { "node": ">=22.13" }
+}

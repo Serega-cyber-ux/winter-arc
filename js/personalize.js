@@ -94,7 +94,7 @@ export function applyDraft(d, mode) {
   const fresh = (id, p) => (id && !ids.has(id)) ? id : uid(p);
   let skipped = 0, n = 0;
   d.schedule.filter(on).forEach(x => {
-    const base = { title: x.title.trim(), cat: x.cat, type: x.type, start: isTime(x.start) ? x.start : '', end: isTime(x.end) && isTime(x.start) && mins(x.end) > mins(x.start) ? x.end : '', note: x.note || '' };
+    const base = { title: x.title.trim(), cat: x.cat, type: x.type, start: isTime(x.start) ? x.start : '', end: isTime(x.end) && isTime(x.start) && mins(x.end) !== mins(x.start) ? x.end : '', note: x.note || '' };
     if (!base.title) { skipped++; return; }
     if (isKey(x.date)) { const id = fresh(x.id, 'e'); ids.add(id); c.events.push({ id, ...base, date: x.date }); n++; }
     else if (x.days.length) { const id = fresh(x.id, 's'); ids.add(id); c.schedule.push({ id, ...base, days: x.days, from: x.from || '', until: x.until || '' }); n++; }
@@ -158,7 +158,7 @@ export const PCHANGES = {
     const x = UI.draft[el.dataset.s][+el.dataset.i], f = el.dataset.f;
     if (f === 'include') { x.include = el.checked; el.closest('.prow,.lrow').classList.toggle('off', !el.checked); return; }
     x[f] = ['priority', 'duration'].includes(f) ? +el.value : el.value;
-    if (f === 'start' || f === 'end') x.warn = x.start && x.end && mins(x.end) <= mins(x.start) ? 'конец раньше начала — проверьте' : (x.warn && /конец/.test(x.warn) ? '' : x.warn);
+    if (f === 'start' || f === 'end') { const tw = /конец|полночь/; x.warn = x.start && x.end && mins(x.end) === mins(x.start) ? 'конец совпадает с началом — проверьте' : x.start && x.end && mins(x.end) < mins(x.start) ? 'через полночь — проверьте, что так и задумано' : (x.warn && tw.test(x.warn) ? '' : x.warn); }
   },
   'dr-name': el => { UI.draft.name = el.value.trim(); },
   'dr-notes': el => { UI.draft.notes = el.value; },

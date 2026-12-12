@@ -63,10 +63,32 @@ export function analyzeStyle(text) {
   return { preset, overrides: o, found };
 }
 
-// Итоговые токены темы: пресет + ручные изменения пользователя.
+// Проверка ручных изменений темы. Тема может прийти из чужой резервной копии, поэтому пропускаем
+// только известные токены с допустимыми значениями. В CSS-строки не допускаются url(), image-set(),
+// @import, кавычки и прочее, через что браузер мог бы обратиться к внешнему адресу.
+const COLOR_RE = /^(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*[\d.]+%?\s*(?:,\s*[\d.]+%?\s*)?\)|transparent)$/i;
+const SAFE_CSS = v => typeof v === 'string' && v.length <= 600 && /^[\w\s#.,%()\/+-]*$/.test(v) && !/url|image|var\s*\(|expression|attr\s*\(|src\s*\(/i.test(v);
+const numIn = (a, b) => v => typeof v === 'number' && Number.isFinite(v) && v >= a && v <= b;
+const OV_RULES = {
+  bg: v => COLOR_RE.test(v), surface: v => COLOR_RE.test(v), surface2: v => COLOR_RE.test(v), border: v => COLOR_RE.test(v),
+  text: v => COLOR_RE.test(v), muted: v => COLOR_RE.test(v), accent: v => COLOR_RE.test(v), accent2: v => COLOR_RE.test(v),
+  bg2: SAFE_CSS, shadow: SAFE_CSS,
+  radius: numIn(0, 40), blur: numIn(0, 40), headWeight: numIn(100, 900), motion: numIn(0, 2), glow: numIn(0, 1), stroke: numIn(.5, 4),
+  font: v => v in FONTS, headFont: v => v in FONTS,
+  headSpacing: v => typeof v === 'string' && /^-?(?:\d*\.)?\d+(?:em|px)?$/.test(v),
+  headCase: v => v === 'none' || v === 'uppercase'
+};
+export function sanitizeOverrides(o) {
+  const out = {};
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+  Object.keys(OV_RULES).forEach(k => { if (Object.prototype.hasOwnProperty.call(o, k) && OV_RULES[k](o[k])) out[k] = o[k]; });
+  return out;
+}
+
+// Итоговые токены темы: пресет + ручные изменения пользователя (только допустимые).
 export function tokens(theme) {
   const p = PRESETS[theme && theme.preset] || PRESETS.cinematic;
-  return { ...p.t, ...((theme && theme.overrides) || {}), dark: p.dark };
+  return { ...p.t, ...sanitizeOverrides(theme && theme.overrides), dark: p.dark };
 }
 
 function hexA(hex, a) { const m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return hex; const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }

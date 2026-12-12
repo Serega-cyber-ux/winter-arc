@@ -1,7 +1,8 @@
 // Основные разделы: главная, расписание, календарь, цели, привычки, задачи, статистика.
-import { esc, key, parseKey, today, addDays, weekStart, fmt, mins, hhmm, pct, daysText, plural, WD_SHORT, WD_LONG, WD_ORDER } from './util.js';
+import { esc, key, parseKey, today, addDays, weekStart, fmt, mins, hhmm, pct, daysText, plural, WD_SHORT, WD_LONG, WD_ORDER, normRemind } from './util.js';
+import { remindLabel } from './remind.js';
 import { S, cat, dayLog, hasPersonalData, legacyData, TYPES, HORIZONS, PRIORITY } from './store.js';
-import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, taskHours } from './schedule.js';
+import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, taskHours, itemRange } from './schedule.js';
 import { UI, catDot, head, emptyBox } from './ui.js';
 import { ic } from './icons.js';
 
@@ -18,7 +19,7 @@ export function itemRow(k, it, nowId = '') {
     <span class="bd" style="background:${esc(c.color)}"></span>
     <div class="grow" data-a="edit-item" data-k="${it.kind}" data-v="${esc(it.id)}" style="cursor:pointer">
       <div class="tt">${esc(it.title)}</div>
-      <div class="meta"><span>${esc(c.name)}</span>${it.type !== 'activity' ? `<span class="tag ${it.type === 'busy' ? 'busy' : ''}">${TYPES[it.type]}</span>` : ''}${kind ? `<span class="tag">${kind}</span>` : ''}${it.id === nowId ? '<span class="tag ok">сейчас</span>' : ''}</div>
+      <div class="meta"><span>${esc(c.name)}</span>${it.type !== 'activity' ? `<span class="tag ${it.type === 'busy' ? 'busy' : ''}">${TYPES[it.type]}</span>` : ''}${kind ? `<span class="tag">${kind}</span>` : ''}${normRemind(it.ref && it.ref.remind) !== null && it.start ? `<span class="tag bell" title="Напоминание">${ic('bell')}${remindLabel(it.ref.remind)}</span>` : ''}${it.id === nowId ? '<span class="tag ok">сейчас</span>' : ''}</div>
     </div>
     ${canCheck ? `<button class="ck s${s}" data-a="tog-item" data-k="${it.kind}" data-v="${esc(it.id)}" data-d="${k}" aria-label="Отметить">${s === 1 ? '✓' : s === 2 ? '✕' : ''}</button>` : ''}
   </div>`;
@@ -27,7 +28,7 @@ export function itemRow(k, it, nowId = '') {
 function dayPlan(k) {
   const L = dayItems(k), t = key(today()) === k, ld = dayLoad(k);
   let nowId = '';
-  if (t) { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); L.forEach(it => { if (it.start && mins(it.start) <= m && (!it.end || mins(it.end) > m)) nowId = it.id; }); }
+  if (t) { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); L.forEach(it => { if (!it.start) return; const [a, b] = itemRange(it); if (a <= m && (!it.end || b > m)) nowId = it.id; }); }
   const d = parseKey(k);
   return `<div class="card"><div class="card-h"><div class="row"><button class="ib" data-a="day-prev" aria-label="Предыдущий день">${ic('left')}</button><div><h2>${t ? 'Сегодня' : esc(fmt(d, { weekday: 'long' }))}</h2><div class="mu sm">${esc(fmt(d, { day: 'numeric', month: 'long' }))}</div></div><button class="ib" data-a="day-next" aria-label="Следующий день">${ic('right')}</button></div>
     <div class="row wrap">${ld.hours ? `<span class="tag ${ld.over ? 'bad' : ''}">${ld.over ? 'день перегружен · ' : 'занято '}${Math.round(ld.hours * 10) / 10} ч</span>` : ''}${t ? '' : '<button class="btn sm ghost" data-a="day-today">К сегодня</button>'}</div></div>
@@ -76,7 +77,8 @@ export function viewHome() {
 /* ---------- расписание: неделя ---------- */
 function layDay(L) {
   const T = L.filter(it => it.start).map(it => ({ it, s: mins(it.start), f: it.end ? mins(it.end) : -1 })).sort((a, b) => a.s - b.s);
-  T.forEach((x, i) => { if (x.f <= x.s) { const n = T.slice(i + 1).find(y => y.s > x.s); x.f = x.s + Math.min(30, n ? n.s - x.s : 30); } });
+  T.forEach((x, i) => { if (x.f >= 0 && x.f < x.s) { x.f = 1440; return; } // через полночь — до конца суток
+    if (x.f <= x.s) { const n = T.slice(i + 1).find(y => y.s > x.s); x.f = x.s + Math.min(30, n ? n.s - x.s : 30); } });
   return T;
 }
 export function viewSchedule() {
@@ -201,7 +203,7 @@ export function viewStats() {
   h += `<div class="grid g2" style="margin-top:14px"><div class="card" style="margin:0"><div class="card-h"><h2>По дням недели</h2></div>${WD_ORDER.map(w => { const v = wd[w] ? pct(wd[w][0], wd[w][1]) : 0; return `<div class="hbar"><span>${WD_LONG[w]}</span><div class="bar"><i style="width:${v}%"></i></div><b>${wd[w] ? v + '%' : '—'}</b></div>`; }).join('')}</div>`;
   // по категориям: выполнение занятий и плановые часы в неделю
   const cs = {}; list.forEach(x => dayItems(x.k).filter(counts).forEach(it => { const s = itemState(x.k, it); cs[it.cat] = cs[it.cat] || [0, 0]; if (x.k <= key(t)) { cs[it.cat][1]++; if (s === 1) cs[it.cat][0]++; } }));
-  const hrs = {}; for (let i = 0; i < 7; i++) dayItems(key(addDays(weekStart(t), i))).forEach(it => { if (it.start && it.end) hrs[it.cat] = (hrs[it.cat] || 0) + (mins(it.end) - mins(it.start)) / 60; });
+  const hrs = {}; for (let i = 0; i < 7; i++) dayItems(key(addDays(weekStart(t), i))).forEach(it => { if (it.start && it.end) { const [a, b] = itemRange(it); hrs[it.cat] = (hrs[it.cat] || 0) + (b - a) / 60; } });
   h += `<div class="card" style="margin:0"><div class="card-h"><h2>По категориям</h2><span class="mu sm">выполнение · часов в неделю</span></div>${Object.keys({ ...cs, ...hrs }).map(k => `<div class="hbar"><span class="row" style="gap:6px">${catDot(k)}${esc(cat(k).name)}</span><div class="bar"><i style="width:${cs[k] ? pct(cs[k][0], cs[k][1]) : 0}%"></i></div><b>${cs[k] && cs[k][1] ? pct(cs[k][0], cs[k][1]) + '%' : '—'}</b></div><div class="mu xs" style="margin:-4px 0 6px 130px">${hrs[k] ? Math.round(hrs[k] * 10) / 10 + ' ч в расписании на этой неделе' : ''}</div>`).join('') || '<div class="mu sm">Нет данных.</div>'}</div></div>`;
   if (c.habits.length) h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Привычки</h2></div>${c.habits.map(hb => { const s = habitStats(hb, n); return `<div class="hbar"><span>${esc(hb.title)}</span><div class="bar"><i style="width:${s.rate}%"></i></div><b>${s.rate}%</b></div>`; }).join('')}</div>`;
   return h;

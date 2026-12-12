@@ -1,0 +1,13 @@
+# Push-сервер WINTER ARC. Инструкция по развёртыванию — server/README.md.
+name = "winter-arc-push"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Проверка наступивших напоминаний раз в минуту.
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "winter-arc-push"
+database_id = "ВСТАВЬТЕ_ID_ИЗ_КОМАНДЫ_wrangler_d1_create"

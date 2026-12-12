@@ -1,6 +1,8 @@
 // Формы и окна: регулярные и разовые дела, задачи (с проверкой пересечений), цели, привычки,
 // окно дня, предпросмотр автопланирования. Все изменения проходят через save().
-import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKey, mins, hhmm, fmt, toast } from './util.js';
+import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKey, mins, hhmm, fmt, toast, normRemind } from './util.js';
+import { REMIND_OPTS } from './remind.js';
+import { notifyState } from './alarm.js';
 import { S, save, dayLog, TYPES, HORIZONS, PRIORITY } from './store.js';
 import { conflict, freeSlots, autoPlan } from './schedule.js';
 import { UI, on, catOptions, dayChips, openModal, closeModal } from './ui.js';
@@ -14,6 +16,9 @@ const chosenDays = () => $$('#m-days button.on').map(b => +b.dataset.v);
 const formHead = (title, delAct, id) => `<div class="card-h"><h2>${title}</h2><div class="row">${delAct ? `<button class="ib" data-a="${delAct}" data-v="${esc(id)}" aria-label="Удалить">${ic('trash')}</button>` : ''}<button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div></div>`;
 const errBox = '<div class="banner bad" id="m-err" hidden style="margin-top:12px"></div>';
 const ask = t => window.confirm(t);
+// Выбор напоминания + подсказка, если системные уведомления ещё не разрешены.
+const remSel = (v, label = 'Напоминание') => `<label class="fl" for="m-rem">${label}</label><select class="in" id="m-rem"><option value="">Без напоминания</option>${REMIND_OPTS.map(([m, n]) => `<option value="${m}"${v === m ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+const remHint = () => notifyState() === 'default' ? `<div class="row wrap mu xs" style="margin-top:6px;gap:8px">Напоминание прозвенит в открытом приложении. Чтобы получать и системные уведомления — <button type="button" class="btn sm ghost" data-a="al-perm">${ic('bell')} разрешите их</button></div>` : '';
 const findIn = (list, id) => S.cfg[list].find(x => x.id === id);
 const rerender = () => UI.render();
 
@@ -25,7 +30,7 @@ function schedForm(x, kind) {
   <label class="fl" for="m-title">Название</label><input class="in" id="m-title" value="${esc(x.title || '')}" maxlength="120" autofocus>
   ${isEv ? `<label class="fl" for="m-date">Дата</label><input class="in" type="date" id="m-date" value="${esc(x.date || key(today()))}">`
     : `<div class="fl">Дни недели</div><div id="m-days">${dayChips(x.days || [], 'm-day')}</div>`}
-  <div class="grid g2"><div><label class="fl" for="m-start">Начало</label><input class="in" type="time" id="m-start" value="${esc(x.start || '')}"></div><div><label class="fl" for="m-end">Конец</label><input class="in" type="time" id="m-end" value="${esc(x.end || '')}"></div></div>
+  <div class="grid g3"><div><label class="fl" for="m-start">Начало</label><input class="in" type="time" id="m-start" value="${esc(x.start || '')}"></div><div><label class="fl" for="m-end">Конец</label><input class="in" type="time" id="m-end" value="${esc(x.end || '')}"></div><div>${remSel(x.remind)}</div></div>${remHint()}
   <div class="grid g2"><div><label class="fl" for="m-type">Тип</label><select class="in" id="m-type">${opts(TYPES, x.type || 'activity')}</select></div><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(x.cat || 'other')}</select></div></div>
   <div class="mu xs" style="margin-top:6px">«Занятость» — работа, учёба и другое время, которое нельзя занимать задачами. «Занятие» отмечается и учитывается в прогрессе. «Отдых» не отмечается.</div>
   ${isEv ? '' : `<div class="grid g2"><div><label class="fl" for="m-from">Действует с</label><input class="in" type="date" id="m-from" value="${esc(x.from || '')}"></div><div><label class="fl" for="m-until">Действует до</label><input class="in" type="date" id="m-until" value="${esc(x.until || '')}"></div></div>`}
@@ -46,8 +51,10 @@ on({
     if (!title) return err('Введите название.');
     if (start && !isTime(start) || end && !isTime(end)) return err('Время указано неверно.');
     if (end && !start) return err('Укажите время начала.');
-    if (start && end && mins(end) <= mins(start)) return err('Конец должен быть позже начала.');
-    const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note') };
+    if (start && end && mins(end) === mins(start)) return err('Конец совпадает с началом. Если дело идёт через полночь (например, сон 23:00–07:00), просто укажите конец раньше начала.');
+    const remind = normRemind(val('m-rem'));
+    if (remind !== null && !start) return err('Для напоминания укажите время начала.');
+    const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note'), remind };
     if (kind === 'event') {
       const date = val('m-date'); if (!isKey(date)) return err('Укажите дату.');
       const x = id && findIn('events', id); if (x) Object.assign(x, base, { date }); else S.cfg.events.push({ id: uid('e'), ...base, date });
@@ -97,7 +104,7 @@ function taskForm(t = {}) {
   <div class="grid g3"><div><label class="fl" for="m-pr">Приоритет</label><select class="in" id="m-pr">${opts(PRIORITY, t.priority || 2)}</select></div><div><label class="fl" for="m-dur">Длительность, мин</label><input class="in" type="number" min="5" max="600" step="5" id="m-dur" value="${t.duration || 30}"></div><div><label class="fl" for="m-due">Срок</label><input class="in" type="date" id="m-due" value="${esc(t.due || '')}"></div></div>
   <div class="grid g2"><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(t.cat || 'other')}</select></div><div><label class="fl" for="m-goal">Цель</label><select class="in" id="m-goal"><option value="">— без цели —</option>${goals}</select></div></div>
   <div class="prev-sec"><div class="row between"><b>Когда делать</b><span class="mu xs">необязательно — можно распланировать автоматически</span></div>
-  <div class="grid g2"><div><label class="fl" for="m-pd">День</label><input class="in" type="date" id="m-pd" value="${esc(t.plan ? t.plan.date : '')}"></div><div><label class="fl" for="m-ps">Время</label><input class="in" type="time" id="m-ps" value="${esc(t.plan ? t.plan.start : '')}"></div></div><div id="m-free" class="chips" style="margin-top:8px"></div></div>
+  <div class="grid g3"><div><label class="fl" for="m-pd">День</label><input class="in" type="date" id="m-pd" value="${esc(t.plan ? t.plan.date : '')}"></div><div><label class="fl" for="m-ps">Время</label><input class="in" type="time" id="m-ps" value="${esc(t.plan ? t.plan.start : '')}"></div><div>${remSel(t.remind)}</div></div>${remHint()}<div id="m-free" class="chips" style="margin-top:8px"></div></div>
   ${errBox}<div class="acts"><button class="btn p" data-a="save-task">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
   showFree();
 }
@@ -118,12 +125,14 @@ on({
     if (!(dur >= 5 && dur <= 600)) return err('Длительность — от 5 до 600 минут.');
     if (ps && !pd) return err('Укажите день для выбранного времени.');
     if (pd && due && pd > due) return err('День выполнения позже срока.');
+    const remind = normRemind(val('m-rem'));
+    if (remind !== null && !(pd && ps)) return err('Для напоминания укажите день и время, когда делать задачу.');
     if (pd && ps) {
       const st = S.cfg.settings;
       if (mins(ps) < mins(st.dayStart) || mins(ps) + dur > mins(st.dayEnd)) return err(`Время вне вашего дня (${st.dayStart}–${st.dayEnd}). Измените время или границы дня в настройках.`);
-      const c = conflict(pd, ps, dur, id); if (c) return err(`Пересекается с «${c.title}» (${c.start}${c.end ? '–' + c.end : ''}). Выберите свободное окно ниже.`);
+      const c = conflict(pd, ps, dur, id); if (c) return err(`Пересекается с «${c.title}» (${c.start}${c.end ? '–' + c.end : ''}) с учётом запаса ${st.bufferMin} мин между делами. Выберите свободное окно ниже.`);
     }
-    const data = { title, priority: +val('m-pr'), duration: dur, due, cat: val('m-cat'), goalId: val('m-goal'), plan: pd ? { date: pd, start: ps } : null };
+    const data = { title, priority: +val('m-pr'), duration: dur, due, cat: val('m-cat'), goalId: val('m-goal'), plan: pd ? { date: pd, start: ps } : null, remind };
     const t = id && findIn('tasks', id); if (t) Object.assign(t, data); else S.cfg.tasks.push({ id: uid('t'), ...data, done: false, doneAt: 0 });
     save(); closeModal(); toast('Задача сохранена', 'ok'); rerender();
   },

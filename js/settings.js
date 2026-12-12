@@ -1,10 +1,13 @@
 // Настройки: профиль, оформление (пресеты, описание словами, ручная настройка), день и планировщик,
 // категории, ИИ, конфигурации, резервные копии и восстановление.
 import { $, esc, uid, key, today, isTime, isKey, fmt, toast, downloadFile, clone } from './util.js';
-import { S, save, switchTo, createConfig, deleteConfig, backupOne, backupAll, restore, aiKey, emptyConfig, hasSnapshot, snapshot } from './store.js';
+import { S, save, switchTo, createConfig, deleteConfig, backupOne, backupAll, restore, restoreClashes, aiKey, emptyConfig, hasSnapshot, snapshot } from './store.js';
 import { PRESETS, FONT_NAMES, analyzeStyle, tokens, applyTheme } from './themes.js';
 import { UI, on, head, sw, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
+import { notifyState, setAlarmSound } from './alarm.js';
+import { buildICS } from './calendar.js';
+import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect } from './push.js';
 
 const card = (t, body, sub = '') => `<div class="card"><div class="card-h"><div><h2>${t}</h2>${sub ? `<div class="mu xs" style="margin-top:3px">${sub}</div>` : ''}</div></div>${body}</div>`;
 const fileName = () => 'winter-arc-' + (S.cfg.meta.name || 'config').replace(/[^\p{L}\d]+/gu, '-').toLowerCase().slice(0, 30) + '-' + key(today()) + '.json';
@@ -45,10 +48,39 @@ export function viewSettings() {
   h += card('Категории', `${c.categories.map(k => `<div class="lrow"><input type="color" class="in" style="width:48px;padding:4px" value="${esc(k.color)}" data-c="s-cat" data-f="color" data-v="${esc(k.id)}" aria-label="Цвет"><input class="in grow" value="${esc(k.name)}" maxlength="40" data-c="s-cat" data-f="name" data-v="${esc(k.id)}">${k.id === 'other' ? '<span style="width:38px"></span>' : `<button class="ib" data-a="s-cat-del" data-v="${esc(k.id)}" aria-label="Удалить категорию">${ic('trash')}</button>`}</div>`).join('')}
     <button class="btn sm" style="margin-top:10px" data-a="s-cat-add">${ic('plus')} Категория</button>`);
 
+  // Напоминания
+  const ns = notifyState(), ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const nsText = { granted: '<span class="tag ok">системные уведомления включены</span>', denied: '<span class="tag bad">уведомления запрещены</span> <span class="mu xs">Разрешите их для этого сайта в настройках браузера.</span>', default: `<button class="btn sm p" data-a="al-perm">${ic('bell')} Разрешить уведомления</button>`, unsupported: '<span class="tag">браузер не поддерживает системные уведомления</span>' }[ns];
+  h += card('Напоминания', `<div class="mu sm">Напоминание включается в окне дела или задачи: «в момент начала», «за 10 минут» и т. д. Когда время приходит, появляется окно со звуком, которое не исчезает, пока вы не нажмёте «Выключить» или «Отложить», и системное уведомление.</div>
+    <div class="row wrap" style="margin-top:12px;gap:10px">${nsText}</div>
+    <div class="row wrap" style="margin-top:12px;gap:18px"><label class="row sm">${sw('s-alsound', c.settings.alarmSound, 's-alsound')} Звук сигнала</label><button class="btn sm" data-a="al-test">${ic('bell')} Проверить напоминание</button></div>
+    ${ios && !standalone ? '<div class="banner" style="margin-top:12px">На iPhone и iPad системные уведомления работают, только если добавить приложение на экран «Домой» (Поделиться → На экран «Домой») и открыть его оттуда.</div>' : ''}
+    <div class="mu xs" style="margin-top:10px">Важно: у приложения нет своего сервера, поэтому напоминания срабатывают, пока приложение открыто — во вкладке или как установленное приложение, можно свёрнутым. Если браузер полностью закрыт, напоминание придёт, только когда вы снова откроете приложение (в течение 2 часов после срока). В фоновой вкладке браузер может задержать сигнал до минуты.</div>`);
+
+  // Календарь телефона
+  h += card('Напоминания в календаре телефона', `<div class="mu sm">Скачайте файл и откройте его на телефоне: дела и задачи с напоминаниями попадут в календарь, и напоминать будет сам телефон — даже при закрытом приложении. Регулярные дела переносятся как повторяющиеся события.</div>
+    <label class="row sm" style="margin-top:12px"><input type="checkbox" id="cal-only" checked style="width:18px;height:18px"> Только дела и задачи с напоминаниями</label>
+    <div class="row wrap" style="margin-top:12px"><button class="btn p" data-a="cal-export">${ic('download')} Скачать для календаря (.ics)</button></div>
+    <div class="mu xs" style="margin-top:10px"><b>iPhone:</b> откройте файл → «Добавить все». <b>Android / Google Календарь:</b> calendar.google.com → Настройки → «Импорт и экспорт» → выберите файл; затем на телефоне включите синхронизацию этого календаря. Календарь не следит за изменениями в приложении: после правок скачайте файл заново. Чтобы события не задвоились, импортируйте в отдельный календарь и перед повторным импортом очищайте его.</div>`);
+
+  // Push-сервер
+  const pc = pushCfg(), ps = pushSupport();
+  h += card('Push-уведомления при закрытом приложении', `<div class="mu sm">Свой небольшой сервер присылает напоминания, даже когда браузер закрыт. Сервер разворачивается один раз бесплатно на Cloudflare — инструкция в <a href="https://github.com/Serega-cyber-ux/winter-arc/blob/main/server/README.md" target="_blank" rel="noopener">server/README.md</a>. На сервер передаются только названия и время напоминаний на 14 дней вперёд.</div>
+    ${ps === 'unsupported' ? '<div class="banner" style="margin-top:12px">Этот браузер не поддерживает push-уведомления. На iPhone откройте приложение с экрана «Домой».</div>'
+      : ps === 'https' ? '<div class="banner" style="margin-top:12px">Push работает, только когда приложение открыто по адресу https://.</div>'
+      : pc ? `<div class="row wrap" style="margin-top:12px;gap:10px"><span class="tag ok">подключено</span><span class="mu sm">${esc(pc.url)}</span></div>
+        <div class="mu xs" style="margin-top:6px">${pc.last ? 'Последняя синхронизация: ' + esc(new Date(pc.last).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : 'Ещё не синхронизировано'}</div>
+        ${pc.error ? `<div class="banner bad" style="margin-top:8px">${esc(pc.error)}</div>` : ''}
+        <div class="row wrap" style="margin-top:12px"><button class="btn sm" data-a="push-sync">Синхронизировать сейчас</button><button class="btn sm ghost" data-a="push-off">Отключить</button></div>`
+      : `<div class="row wrap" style="margin-top:12px"><input class="in grow" id="push-url" type="url" placeholder="https://winter-arc-push.ваше-имя.workers.dev" style="min-width:240px"><button class="btn p" data-a="push-on">${ic('bell')} Подключить</button></div>`}`);
+
   // ИИ
   const k0 = aiKey.get();
-  h += card('Анализ с помощью ИИ (необязательно)', `<div class="mu sm">Помогает разобрать сложные документы. Используется ваш ключ Claude API. Ключ хранится только на этом устройстве, не попадает в резервные копии, а текст файлов отправляется в Anthropic только когда вы нажимаете «Разобрать с ИИ».</div>
-    <div class="row wrap" style="margin-top:10px"><input class="in grow" type="password" id="s-key" autocomplete="off" placeholder="${k0 ? 'Ключ сохранён: ' + esc(k0.slice(0, 7)) + '…' + esc(k0.slice(-4)) : 'sk-ant-…'}" style="min-width:220px"><button class="btn" data-a="s-key">Сохранить ключ</button>${k0 ? '<button class="btn ghost" data-a="s-key-del">Удалить ключ</button>' : ''}</div>`);
+  const rem = aiKey.remembered();
+  h += card('Анализ с помощью ИИ (необязательно)', `<div class="mu sm">Помогает разобрать сложные документы. Используется ваш ключ Claude API. Ключ не попадает в резервные копии, а текст файлов отправляется в Anthropic только когда вы нажимаете «Разобрать с ИИ».</div>
+    <div class="row wrap" style="margin-top:10px"><input class="in grow" type="password" id="s-key" autocomplete="off" placeholder="${k0 ? 'Ключ ' + (rem ? 'сохранён' : 'до закрытия вкладки') + ': ' + esc(k0.slice(0, 7)) + '…' + esc(k0.slice(-4)) : 'sk-ant-…'}" style="min-width:220px"><button class="btn" data-a="s-key">Сохранить ключ</button>${k0 ? '<button class="btn ghost" data-a="s-key-del">Удалить ключ</button>' : ''}</div>
+    <label class="row sm" style="margin-top:10px"><input type="checkbox" id="s-key-rem" ${rem ? 'checked' : ''} style="width:18px;height:18px"> Запомнить ключ на этом устройстве</label>
+    <div class="mu xs" style="margin-top:6px">Без галочки ключ хранится только до закрытия вкладки. С галочкой — в памяти браузера открытым текстом: его может прочитать любой скрипт на этой странице, в том числе расширения браузера. Запрос к API идёт прямо из браузера. Используйте отдельный ключ с лимитом расходов и не включайте запоминание на чужих и общих устройствах.</div>`);
 
   // Конфигурации
   h += card('Конфигурации', `<div class="items">${S.root.list.map(x => `<div class="item"><span class="bd" style="background:${x.id === c.meta.id ? 'var(--accent)' : 'var(--border)'}"></span><div class="grow"><div class="tt">${esc(x.name)}</div><div class="meta"><span>изменена ${esc(new Date(x.updated).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span>${x.id === c.meta.id ? '<span class="tag ok">активна</span>' : ''}</div></div>${x.id === c.meta.id ? '' : `<button class="btn sm" data-a="s-switch" data-v="${esc(x.id)}">Открыть</button>`}<button class="ib" data-a="s-del" data-v="${esc(x.id)}" aria-label="Удалить конфигурацию">${ic('trash')}</button></div>`).join('')}</div>
@@ -64,18 +96,31 @@ export function viewSettings() {
 
 /* ---------- восстановление из копии ---------- */
 export function restoreDialog(res) {
-  const one = res.list.length === 1, x = res.list[0];
+  const one = res.list.length === 1, x = res.list[0], clash = restoreClashes(res);
   UI.modal = { restore: res };
   openModal(`<div class="card-h"><h2>Восстановление</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
     <div class="mu sm">${one ? `Конфигурация «${esc(x.meta.name)}»: занятий ${x.schedule.length}, разовых ${x.events.length}, целей ${x.goals.length}, привычек ${x.habits.length}, задач ${x.tasks.length}, дней с отметками ${Object.keys(x.log).length}. Оформление: ${esc((PRESETS[x.theme.preset] || PRESETS.cinematic).name)}.` : `Архив из ${res.list.length} конфигураций: ${res.list.map(c => '«' + esc(c.meta.name) + '»').join(', ')}.`}</div>
     <div class="acts">${one ? `<button class="btn p" data-a="rs-replace">Заменить текущую</button>` : ''}<button class="btn ${one ? '' : 'p'}" data-a="rs-add">${one ? 'Добавить как отдельную' : 'Загрузить все'}</button><button class="btn ghost" data-a="close">Отмена</button></div>
-    <div class="mu xs" style="margin-top:10px">${one ? '«Заменить» перезапишет текущую конфигурацию. «Добавить» оставит текущую и создаст ещё одну (или обновит ту же, если это копия этой же конфигурации).' : 'Конфигурации с теми же идентификаторами будут обновлены, остальные добавятся.'}</div>`);
+    <div class="mu xs" style="margin-top:10px">${one ? '«Заменить» перезапишет текущую конфигурацию. «Добавить» оставит текущую и создаст ещё одну.' : 'Все конфигурации из архива добавятся к существующим.'} ${clash ? `Уже есть на устройстве: ${clash} — они не будут перезаписаны, загруженные добавятся копиями с пометкой «(из копии)».` : ''}</div>`);
   UI.modal = { restore: res };
 }
 on({
+  'cal-export': async () => {
+    const only = !!($('#cal-only') && $('#cal-only').checked), r = buildICS(S.cfg, { only });
+    if (!r.count) { toast(only ? 'Нет дел и задач с напоминаниями. Снимите галочку, чтобы выгрузить всё.' : 'Нечего выгружать: нет будущих дел и задач.', 'bad'); return; }
+    await downloadFile('winter-arc-' + key(today()) + '.ics', r.text, 'text/calendar'); toast(`В файле событий: ${r.count}`, 'ok');
+  },
+  'push-on': async el => {
+    const url = $('#push-url') ? $('#push-url').value : ''; el.disabled = true; el.textContent = 'Подключаю…';
+    try { const n = await pushConnect(url); toast(`Push подключён. Напоминаний на сервере: ${n}`, 'ok'); }
+    catch (e) { toast(e.message || String(e), 'bad'); }
+    UI.render();
+  },
+  'push-sync': async () => { try { const n = await pushSync(true); toast(`Синхронизировано: ${n}`, 'ok'); } catch (e) { toast(e.message || String(e), 'bad'); } UI.render(); },
+  'push-off': async () => { if (!window.confirm('Отключить push-уведомления на этом устройстве?')) return; await pushDisconnect(); toast('Push отключён'); UI.render(); },
   'restore': () => $('#f-backup').click(),
   'rs-replace': () => { if (!window.confirm('Перезаписать текущую конфигурацию данными из файла?')) return; restore(UI.modal.restore, 'replace'); closeModal(); toast('Восстановлено', 'ok'); UI.tab = 'home'; UI.render(); },
-  'rs-add': () => { const n = restore(UI.modal.restore, 'add'); closeModal(); toast(`Загружено конфигураций: ${n}`, 'ok'); UI.tab = 'home'; UI.render(); },
+  'rs-add': () => { const r = restore(UI.modal.restore, 'add'); closeModal(); toast(`Загружено конфигураций: ${r.n}${r.copies ? `, из них копиями (такие уже были): ${r.copies}` : ''}`, 'ok'); UI.tab = 'home'; UI.render(); },
   'backup-one': async () => { await downloadFile(fileName(), backupOne()); toast('Резервная копия сохранена', 'ok'); UI.render(); },
   'backup-all': async () => { await downloadFile('winter-arc-all-' + key(today()) + '.json', backupAll()); toast('Все конфигурации сохранены', 'ok'); UI.render(); }
 });
@@ -108,7 +153,7 @@ on({
 
 /* ---------- ИИ ---------- */
 on({
-  's-key': () => { const v = $('#s-key').value.trim(); if (!/^sk-ant-/.test(v)) { toast('Ключ Claude API начинается с «sk-ant-».', 'bad'); return; } aiKey.set(v); toast('Ключ сохранён на этом устройстве', 'ok'); UI.render(); },
+  's-key': () => { const v = $('#s-key').value.trim(); if (!/^sk-ant-/.test(v)) { toast('Ключ Claude API начинается с «sk-ant-».', 'bad'); return; } const rem = !!($('#s-key-rem') && $('#s-key-rem').checked); if (!aiKey.set(v, rem)) { toast('Браузер не разрешил сохранить ключ.', 'bad'); return; } toast(rem ? 'Ключ сохранён на этом устройстве' : 'Ключ сохранён до закрытия вкладки', 'ok'); UI.render(); },
   's-key-del': () => { aiKey.set(''); toast('Ключ удалён'); UI.render(); }
 });
 
@@ -133,6 +178,7 @@ on({
 
 /* ---------- изменения полей ---------- */
 export const SCHANGES = {
+  's-alsound': el => setAlarmSound(el.checked),
   's-name': el => { S.cfg.profile.name = el.value.trim().slice(0, 60); save(); },
   's-cfg': el => { S.cfg.meta.name = el.value.trim().slice(0, 60) || 'Конфигурация'; save(); UI.render(); },
   's-ov': el => {

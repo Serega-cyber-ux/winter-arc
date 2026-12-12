@@ -1,0 +1,11 @@
+{
+  "name": "winter-arc",
+  "private": true,
+  "description": "WINTER ARC — персональная система дисциплины, планирования и контроля прогресса (статическое PWA)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "serve": "python3 -m http.server 8080"
+  },
+  "engines": { "node": ">=20" }
+}

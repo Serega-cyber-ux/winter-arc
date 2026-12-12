@@ -5,6 +5,8 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+export function b64uToBytes(s) { const t = String(s).replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(t + '='.repeat((4 - t.length % 4) % 4)), c => c.charCodeAt(0)); }
+export const randomHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 export const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const pct = (n, m) => (m ? Math.round((n / m) * 100) : 0);
@@ -20,6 +22,11 @@ export const weekStart = d => addDays(d, -((d.getDay() + 6) % 7));
 export const isKey = k => /^\d{4}-\d{2}-\d{2}$/.test(k || '');
 export const isTime = t => /^\d{1,2}:\d{2}$/.test(t || '');
 export function mins(t) { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : -1; }
+// Напоминание: за сколько минут до начала (0–1440, целое) или null — без напоминания.
+export function normRemind(v) {
+  if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+  const n = +v; return Number.isInteger(n) && n >= 0 && n <= 1440 ? n : null;
+}
 export const hhmm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 export const fmt = (d, o) => d.toLocaleDateString('ru-RU', o);
 export const WD_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];

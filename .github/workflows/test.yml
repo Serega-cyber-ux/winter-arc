@@ -1,0 +1,34 @@
+name: Тесты
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  app:
+    name: Приложение
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Проверка синтаксиса модулей
+        run: for f in js/*.js sw.js; do node --check "$f"; done
+      - name: Юнит-тесты
+        run: npm test
+
+  server:
+    name: Push-сервер
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Тесты сервера
+        run: npm test
