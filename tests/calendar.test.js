@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh, sched } from './helpers.js';
 import { buildICS, fold, shift } from '../js/calendar.js';
-import { pushPayload, pushBody } from '../js/push.js';
+import { pushPayload, pushBody, explainStatus } from '../js/push.js';
 
 const NOW = new Date(2027, 0, 13, 9, 0).getTime(); // среда
 const lines = t => t.replace(/\r\n /g, '').split('\r\n');
@@ -87,4 +87,13 @@ test('pushPayload: тестовое push добавляется первым, п
   fresh();
   assert.equal(pushPayload(NOW, [], NOW + 60e3)[0].id, 'test:push');
   assert.equal(pushPayload(NOW, [], NOW - 1).length, 0);
+});
+
+test('explainStatus: понятные объяснения результата отправки', () => {
+  assert.match(explainStatus({ known: false }), /не знает/);
+  assert.match(explainStatus({ known: true, pending: 0, last: null }), /Отправок ещё не было/);
+  assert.match(explainStatus({ known: true, pending: 0, last: { status: 201, at: NOW } }), /принято/);
+  assert.match(explainStatus({ known: true, pending: 1, next: NOW, last: { status: 403, info: 'BadJwtToken', at: NOW } }), /отклонил подпись.*BadJwtToken.*health/);
+  assert.match(explainStatus({ known: true, pending: 1, next: NOW, last: { status: 410, at: NOW } }), /устарела/);
+  assert.match(explainStatus({ known: true, pending: 1, next: NOW, last: { status: 0, info: 'Ошибка на сервере: x', at: NOW } }), /Ошибка на сервере/);
 });

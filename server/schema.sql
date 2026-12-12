@@ -15,3 +15,5 @@ CREATE TABLE IF NOT EXISTS reminders (
   PRIMARY KEY (device, rid)
 );
 CREATE INDEX IF NOT EXISTS idx_reminders_at ON reminders (at);
+-- Результат последней отправки на устройство (для диагностики). Сервер создаёт таблицу и сам.
+CREATE TABLE IF NOT EXISTS delivery (device TEXT PRIMARY KEY, status INTEGER, info TEXT, at INTEGER, rid TEXT);

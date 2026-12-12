@@ -7,7 +7,7 @@ import { UI, on, head, sw, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
 import { notifyState, setAlarmSound } from './alarm.js';
 import { buildICS } from './calendar.js';
-import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect, pushTest } from './push.js';
+import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect, pushTest, pushStatus, explainStatus } from './push.js';
 
 const card = (t, body, sub = '') => `<div class="card"><div class="card-h"><div><h2>${t}</h2>${sub ? `<div class="mu xs" style="margin-top:3px">${sub}</div>` : ''}</div></div>${body}</div>`;
 const fileName = () => 'winter-arc-' + (S.cfg.meta.name || 'config').replace(/[^\p{L}\d]+/gu, '-').toLowerCase().slice(0, 30) + '-' + key(today()) + '.json';
@@ -71,9 +71,13 @@ export function viewSettings() {
       : pc ? `<div class="row wrap" style="margin-top:12px;gap:10px"><span class="tag ok">подключено</span><span class="mu sm">${esc(pc.url)}</span></div>
         <div class="mu xs" style="margin-top:6px">${pc.last ? 'Последняя синхронизация: ' + esc(new Date(pc.last).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : 'Ещё не синхронизировано'}</div>
         ${pc.error ? `<div class="banner bad" style="margin-top:8px">${esc(pc.error)}</div>` : ''}
+        <div class="banner" id="push-st" style="margin-top:8px">Проверяю состояние на сервере…</div>
         <div class="row wrap" style="margin-top:12px"><button class="btn sm p" data-a="push-test">${ic('bell')} Проверить push</button><button class="btn sm" data-a="push-sync">Синхронизировать сейчас</button><button class="btn sm ghost" data-a="push-off">Отключить</button></div>
         <div class="mu xs" style="margin-top:8px">«Проверить push»: через минуту сервер пришлёт тестовое уведомление. Сразу закройте приложение и заблокируйте телефон — если уведомление пришло, всё работает.</div>`
       : `<div class="row wrap" style="margin-top:12px"><input class="in grow" id="push-url" type="url" placeholder="https://winter-arc-push.ваше-имя.workers.dev" style="min-width:240px"><button class="btn p" data-a="push-on">${ic('bell')} Подключить</button></div>`}`);
+
+  // Состояние push подгружается с сервера после показа раздела.
+  if (pc && ps === 'ok') setTimeout(async () => { const el = $('#push-st'); if (!el) return; try { el.textContent = explainStatus(await pushStatus()); } catch (e) { el.textContent = 'Не удалось получить состояние с сервера: ' + (e.message || e); el.classList.add('bad'); } }, 0);
 
   // ИИ
   const k0 = aiKey.get();

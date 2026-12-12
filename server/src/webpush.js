@@ -33,24 +33,55 @@ export async function encrypt(sub, payload, opts = {}) {
   return cat(head, asPub, ct);
 }
 
-// Подпись VAPID: JWT ES256 для origin push-сервиса браузера.
+// sub в VAPID обязан быть «mailto:…» или «https://…» — Apple отклоняет всё остальное (403 BadJwtToken).
+// Частая ошибка — ввести просто почту или с пробелами; исправляем автоматически.
+export function normSubject(s) {
+  const v = String(s || '').trim().replace(/\s+/g, '');
+  if (/^mailto:[^@]+@[^@]+$/i.test(v)) return 'mailto:' + v.slice(7);
+  if (/^https:\/\//i.test(v)) return v;
+  if (/^[^@:]+@[^@]+$/.test(v)) return 'mailto:' + v;
+  return 'mailto:admin@example.com';
+}
+// Подпись VAPID: JWT ES256 для origin push-сервиса браузера. Срок — 1 час: подпись создаётся заново
+// на каждую отправку, а короткий срок подходит всем push-сервисам, включая Apple.
 export async function vapidAuth(endpoint, vapid, now = Date.now()) {
   const aud = new URL(endpoint).origin;
   const h = b64u.enc(te.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
-  const p = b64u.enc(te.encode(JSON.stringify({ aud, exp: Math.floor(now / 1000) + 12 * 3600, sub: vapid.subject })));
+  const p = b64u.enc(te.encode(JSON.stringify({ aud, exp: Math.floor(now / 1000) + 3600, sub: normSubject(vapid.subject) })));
   const key = await crypto.subtle.importKey('jwk', typeof vapid.privateJwk === 'string' ? JSON.parse(vapid.privateJwk) : vapid.privateJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, te.encode(h + '.' + p));
   return `vapid t=${h}.${p}.${b64u.enc(sig)}, k=${vapid.publicKey}`;
 }
 
-// Отправка. Возвращает статус ответа push-сервиса (201 — принято, 404/410 — подписки больше нет).
+// Отправка. Возвращает { status, text }: статус ответа push-сервиса (201 — принято, 404/410 — подписки
+// больше нет, 403 — отклонена подпись VAPID) и начало текста ответа — там push-сервис пишет причину.
 export async function sendPush(sub, payload, vapid, { ttl = 3600, fetchFn = fetch } = {}) {
   const body = await encrypt(sub, payload);
   const r = await fetchFn(sub.endpoint, {
     method: 'POST', body,
     headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(ttl), Urgency: 'high', Authorization: await vapidAuth(sub.endpoint, vapid) }
   });
-  return r.status;
+  let text = ''; try { text = (await r.text()).slice(0, 300); } catch (e) {}
+  return { status: r.status, text };
+}
+
+// Проверка настроек VAPID: ключи на месте, приватный подходит к публичному, sub в правильном виде.
+export async function checkVapid(env) {
+  const problems = [];
+  let pub = null;
+  try { pub = b64u.dec(env.VAPID_PUBLIC || ''); } catch (e) {}
+  if (!pub || pub.length !== 65 || pub[0] !== 4) problems.push('VAPID_PUBLIC не похож на публичный ключ (нужна строка, начинающаяся на «B», из npm run keys).');
+  let jwk = null;
+  try { jwk = JSON.parse(env.VAPID_PRIVATE || ''); } catch (e) { problems.push('VAPID_PRIVATE — не JSON. Вставьте приватный ключ целиком, от «{» до «}».'); }
+  if (jwk) {
+    try { await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']); }
+    catch (e) { problems.push('VAPID_PRIVATE не читается как ключ P-256.'); jwk = null; }
+  }
+  if (jwk && pub && pub.length === 65 && (b64u.enc(pub.slice(1, 33)) !== jwk.x || b64u.enc(pub.slice(33)) !== jwk.y)) problems.push('VAPID_PUBLIC и VAPID_PRIVATE из разных пар. Сохраните оба ключа из одного запуска npm run keys.');
+  const raw = String(env.VAPID_SUBJECT || '').trim(), subj = normSubject(raw);
+  if (!raw) problems.push('VAPID_SUBJECT не задан. Сохраните «mailto:ваша@почта».');
+  else if (subj === 'mailto:admin@example.com' && !/admin@example\.com/.test(raw)) problems.push('VAPID_SUBJECT в неверном виде. Нужно «mailto:ваша@почта».');
+  return { ok: !problems.length, subject: subj, problems };
 }
 
 // Новая пара ключей VAPID: publicKey — для браузера, privateJwk — секрет сервера.

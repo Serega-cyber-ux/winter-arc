@@ -5,7 +5,7 @@
 //
 // Переменные окружения (wrangler secret put …): VAPID_PUBLIC, VAPID_PRIVATE (JWK), VAPID_SUBJECT (mailto:…).
 // Необязательно: ALLOWED_ORIGIN — адрес приложения (например https://user.github.io), чтобы принимать запросы только с него.
-import { sendPush } from './webpush.js';
+import { sendPush, checkVapid } from './webpush.js';
 
 const GRACE = 2 * 3600e3;          // старше — уже не отправляем
 const MAX_REM = 600;               // напоминаний на устройство за один раз
@@ -15,6 +15,17 @@ const str = (v, n) => String(v ?? '').slice(0, n);
 function cors(env, req) {
   const o = req.headers.get('Origin') || '', allow = env.ALLOWED_ORIGIN || '*';
   return { 'Access-Control-Allow-Origin': allow === '*' ? '*' : (o === allow ? o : allow), 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+}
+// Журнал последней отправки на устройство — для диагностики («Настройки → Push» в приложении и GET /status).
+// Таблица создаётся сама, отдельная команда для базы не нужна.
+const journalReady = new WeakSet();
+async function ensureJournal(db) {
+  if (journalReady.has(db)) return;
+  await db.prepare('CREATE TABLE IF NOT EXISTS delivery (device TEXT PRIMARY KEY, status INTEGER, info TEXT, at INTEGER, rid TEXT)').run();
+  journalReady.add(db);
+}
+async function journal(db, device, status, info, rid, now) {
+  try { await ensureJournal(db); await db.prepare('INSERT INTO delivery (device, status, info, at, rid) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(device) DO UPDATE SET status = ?2, info = ?3, at = ?4, rid = ?5').bind(device, status, String(info || '').slice(0, 300), now, rid).run(); } catch (e) {}
 }
 const json = (o, status, h) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...h } });
 
@@ -34,6 +45,22 @@ async function handle(req, env) {
   const { pathname } = new URL(req.url), now = Date.now();
   if (req.method === 'GET' && pathname === '/vapid') return json({ key: env.VAPID_PUBLIC || '' }, 200, h);
   if (req.method === 'GET' && pathname === '/') return json({ ok: true, service: 'winter-arc-push' }, 200, h);
+  // Проверка настроек сервера: откройте /health в браузере.
+  if (req.method === 'GET' && pathname === '/health') {
+    const v = await checkVapid(env);
+    let db = true; try { await env.DB.prepare('SELECT 1 FROM devices LIMIT 1').all(); } catch (e) { db = false; v.problems.push('База не подключена или нет таблиц: выполните npm run db:init.'); }
+    return json({ ok: v.ok && db, subject: v.subject, problems: v.problems }, 200, h);
+  }
+  // Состояние устройства: сколько напоминаний ждёт отправки и чем закончилась последняя отправка.
+  if (req.method === 'GET' && pathname === '/status') {
+    const device = new URL(req.url).searchParams.get('device');
+    if (!isDevice(device)) return json({ error: 'device' }, 400, h);
+    await ensureJournal(env.DB);
+    const dev = await env.DB.prepare('SELECT updated FROM devices WHERE id = ?1').bind(device).first();
+    const pend = await env.DB.prepare('SELECT count(*) AS n, min(at) AS next FROM reminders WHERE device = ?1').bind(device).first();
+    const last = await env.DB.prepare('SELECT status, info, at, rid FROM delivery WHERE device = ?1').bind(device).first();
+    return json({ known: !!dev, updated: dev ? dev.updated : 0, pending: pend ? pend.n : 0, next: pend && pend.next || 0, last: last || null, now }, 200, h);
+  }
 
   let b = {}; if (req.method !== 'GET') { try { b = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); } }
   if (!isDevice(b.device)) return json({ error: 'device' }, 400, h);
@@ -81,11 +108,15 @@ export async function dispatch(env, now = Date.now(), fetchFn = fetch) {
   const del = r => db.prepare('DELETE FROM reminders WHERE device = ?1 AND rid = ?2').bind(r.device, r.rid).run();
   for (const r of results) {
     if (r.at < now - GRACE) { await del(r); out.dropped++; continue; }
-    let status = 0;
+    let status = 0, info = '';
     try {
       const payload = JSON.stringify({ id: r.rid, title: r.title, body: r.body, device: r.device, server: r.server || '' });
-      status = await sendPush(JSON.parse(r.sub), payload, vapid, { fetchFn });
-    } catch (e) { status = 0; }
+      const res = await sendPush(JSON.parse(r.sub), payload, vapid, { fetchFn });
+      status = res.status; info = res.text;
+    } catch (e) { status = 0; info = 'Ошибка на сервере: ' + (e && e.message || e); }
+    let host = ''; try { host = new URL(JSON.parse(r.sub).endpoint).host; } catch (e) {}
+    console.log(JSON.stringify({ push: r.rid, to: host, status, info }));
+    await journal(db, r.device, status, info, r.rid, now);
     if (status === 404 || status === 410) { // подписка больше не действует
       await db.batch([db.prepare('DELETE FROM reminders WHERE device = ?1').bind(r.device), db.prepare('DELETE FROM devices WHERE id = ?1').bind(r.device)]); out.gone++;
     } else if (status === 429 || status >= 500 || status === 0) out.retry++; // попробуем через минуту
