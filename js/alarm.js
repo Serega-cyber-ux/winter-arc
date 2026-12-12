@@ -104,7 +104,7 @@ export function renderAlarms() {
     ${A.map(r => `<div class="alarm-item"><div class="mu xs">${KIND[r.kind] || ''}</div><div class="tt">${esc(r.title)}</div><div class="mu sm">${esc(whenText(r, now))}</div>
       <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn p" data-a="al-off" data-v="${esc(r.id)}">${ic('check')} Выключить</button><button class="btn" data-a="al-snooze" data-v="${esc(r.id)}" data-m="5">Отложить 5 мин</button><button class="btn" data-a="al-snooze" data-v="${esc(r.id)}" data-m="10">10 мин</button></div></div>`).join('')}
     ${A.length > 1 ? `<button class="btn ghost" style="margin-top:12px" data-a="al-off-all">Выключить все</button>` : ''}
-    ${soundBlocked() ? '<div class="banner" style="margin-top:12px">Браузер не дал включить звук без нажатия на страницу. Нажмите в любом месте этого окна — звук пойдёт.</div>' : ''}
+    ${soundBlocked() ? `<button class="btn p" style="margin-top:14px;width:100%" data-a="al-sound">🔊 Включить звук</button><div class="mu xs" style="margin-top:6px">Браузер включает звук только после нажатия на экран.</div>` : ''}
   </div></div>`;
 }
 
@@ -170,7 +170,8 @@ on({
     else if (r === 'unsupported') toast('Этот браузер не поддерживает системные уведомления. Напоминания будут приходить окном со звуком.', 'bad');
     UI.render();
   },
-  'al-test': () => { unlockAudio(); testAlarm(); }
+  'al-test': () => { unlockAudio(); testAlarm(); },
+  'al-sound': () => { unlockAudio(); soundOff(); soundOn(); renderAlarms(); }
 });
 export function setAlarmSound(v) { S.cfg.settings.alarmSound = !!v; save(); if (!v) soundOff(); else if (A.length) soundOn(); renderAlarms(); }
 

@@ -82,3 +82,9 @@ test('pushBody', () => {
   assert.equal(pushBody({ start: '19:00', end: '', remind: 0 }), '19:00 · начинается сейчас');
   assert.equal(pushBody({ start: '19:00', end: '', remind: 120 }), '19:00 · начнётся через 2 ч');
 });
+
+test('pushPayload: тестовое push добавляется первым, прошедшее — нет', () => {
+  fresh();
+  assert.equal(pushPayload(NOW, [], NOW + 60e3)[0].id, 'test:push');
+  assert.equal(pushPayload(NOW, [], NOW - 1).length, 0);
+});
