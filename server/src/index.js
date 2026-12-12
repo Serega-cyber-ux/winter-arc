@@ -3,7 +3,7 @@
 // а сервер раз в минуту (Cron Trigger) отправляет наступившие напоминания как push-уведомления —
 // они приходят и при закрытом браузере. Хранилище — Cloudflare D1 (SQLite), схема в schema.sql.
 //
-// Переменные окружения (wrangler secret put …): VAPID_PUBLIC, VAPID_PRIVATE (JWK), VAPID_SUBJECT (mailto:…).
+// Переменные окружения (wrangler secret put …): VAPID_PUBLIC, VAPID_PRIVATE (строка из npm run keys или JWK), VAPID_SUBJECT (mailto:…).
 // Необязательно: ALLOWED_ORIGIN — адрес приложения (например https://user.github.io), чтобы принимать запросы только с него.
 import { sendPush, checkVapid } from './webpush.js';
 
