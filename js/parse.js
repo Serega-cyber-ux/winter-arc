@@ -42,12 +42,13 @@ async function docxText(buf) {
   throw new Error('В DOCX не найден текст документа.');
 }
 
-// PDF — через pdf.js (загружается из сети при первом использовании).
+// PDF — через pdf.js 4.10.38, который лежит в самом репозитории (vendor/pdfjs): без внешних CDN,
+// загружается только при первом PDF и затем доступен офлайн.
 async function pdfText(buf) {
   let lib;
-  try { lib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs'); }
-  catch (e) { throw new Error('Для чтения PDF нужен интернет (загружается модуль чтения PDF). Проверьте соединение или сохраните файл как TXT.'); }
-  lib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  try { lib = await import('../vendor/pdfjs/pdf.min.mjs'); }
+  catch (e) { throw new Error('Не удалось загрузить модуль чтения PDF. Обновите страницу или сохраните файл как TXT.'); }
+  lib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
   const doc = await lib.getDocument({ data: new Uint8Array(buf) }).promise; let out = '';
   for (let i = 1; i <= Math.min(doc.numPages, 60); i++) {
     const tc = await (await doc.getPage(i)).getTextContent(); let line = '';
@@ -189,7 +190,8 @@ export function parseText(text, d = emptyDraft()) {
 function schedItem(title, days, tm, date) {
   const it = { title, days: [...new Set(days)], start: tm.start || '', end: tm.end || '', date: date || '', type: guessType(title), cat: guessCat(title), include: true, warn: '' };
   if (!it.date && !it.days.length) it.warn = 'не указан день — выберите';
-  if (it.start && it.end && mins(it.end) <= mins(it.start)) it.warn = 'конец раньше начала — проверьте';
+  if (it.start && it.end && mins(it.end) === mins(it.start)) it.warn = 'конец совпадает с началом — проверьте';
+  else if (it.start && it.end && mins(it.end) < mins(it.start)) it.warn = 'через полночь — проверьте, что так и задумано';
   return it;
 }
 // Временные ограничения из правил дня.

@@ -1,6 +1,7 @@
 // Хранилище: конфигурации пользователя, версия формата, проверка, сохранение (localStorage + копия в IndexedDB),
 // несколько конфигураций, резервные копии и восстановление. Все данные остаются только на устройстве.
 import { uid, key, today, addDays, isKey, isTime, clone } from './util.js';
+import { sanitizeOverrides } from './themes.js';
 
 export const FORMAT = 'winter-arc';
 export const BACKUP_FORMAT = 'winter-arc-backup';
@@ -45,6 +46,8 @@ export function emptyConfig(name = 'Моя конфигурация') {
 const arr = v => (Array.isArray(v) ? v : []);
 const str = (v, n = 200) => String(v ?? '').slice(0, n);
 const days = v => [...new Set(arr(v).map(Number).filter(d => d >= 0 && d <= 6))];
+// Число в пределах [lo, hi]; 0 — допустимое значение, а не «пусто». Пустое или нечисловое — значение по умолчанию.
+const num = (v, def, lo, hi) => { const n = v === '' || v === null || v === undefined || typeof v === 'boolean' ? NaN : +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
 
 export function normalize(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('Файл не похож на конфигурацию WINTER ARC.');
@@ -56,14 +59,14 @@ export function normalize(raw) {
   c.meta = { id: str(m.id, 40) || c.meta.id, name: str(m.name, 60) || 'Конфигурация', created: +m.created || Date.now(), updated: +m.updated || Date.now(), lastBackup: +m.lastBackup || 0 };
   c.profile.name = str(raw.profile && raw.profile.name, 60);
   const th = raw.theme || {};
-  c.theme = { preset: str(th.preset, 30) || 'cinematic', overrides: th.overrides && typeof th.overrides === 'object' ? th.overrides : {}, description: str(th.description, 2000) };
+  c.theme = { preset: str(th.preset, 30) || 'cinematic', overrides: sanitizeOverrides(th.overrides), description: str(th.description, 2000) };
   const s = raw.settings || {};
   c.settings = {
     dayStart: isTime(s.dayStart) ? s.dayStart : c.settings.dayStart,
     dayEnd: isTime(s.dayEnd) ? s.dayEnd : c.settings.dayEnd,
-    maxTaskHours: Math.max(0, Math.min(16, +s.maxTaskHours || c.settings.maxTaskHours)),
-    bufferMin: Math.max(0, Math.min(120, s.bufferMin === 0 ? 0 : +s.bufferMin || c.settings.bufferMin)),
-    overloadHours: Math.max(1, Math.min(24, +s.overloadHours || c.settings.overloadHours)),
+    maxTaskHours: num(s.maxTaskHours, c.settings.maxTaskHours, 0, 16),
+    bufferMin: num(s.bufferMin, c.settings.bufferMin, 0, 120),
+    overloadHours: num(s.overloadHours, c.settings.overloadHours, 1, 24),
     season: { start: isKey(s.season && s.season.start) ? s.season.start : c.settings.season.start, end: isKey(s.season && s.season.end) ? s.season.end : c.settings.season.end }
   };
   const cats = arr(raw.categories).filter(x => x && x.id && x.name).map(x => ({ id: str(x.id, 40), name: str(x.name, 40), color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#9AA5B1' }));
@@ -104,20 +107,25 @@ async function idbAll() {
 }
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function ssGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+function ssSet(k, v) { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); return true; } catch (e) { return false; } }
 
 /* ---------- состояние ---------- */
 export const S = { root: { active: '', list: [] }, cfg: null, storageOk: true, listeners: [] };
 export const onChange = fn => S.listeners.push(fn);
 
-function writeRoot() { const j = JSON.stringify(S.root); S.storageOk = lsSet(ROOT, j) && S.storageOk; idbSet(ROOT, j); }
-function writeCfg(c) { const j = JSON.stringify(c); S.storageOk = lsSet(PFX + c.meta.id, j); idbSet(PFX + c.meta.id, j); }
+// Функции записи возвращают успех; S.storageOk всегда отражает результат последнего сохранения целиком:
+// если хоть одна запись в localStorage не удалась, флаг остаётся false до следующего полностью удачного сохранения.
+function writeRoot() { const j = JSON.stringify(S.root); idbSet(ROOT, j); return lsSet(ROOT, j); }
+function writeCfg(c) { const j = JSON.stringify(c); idbSet(PFX + c.meta.id, j); return lsSet(PFX + c.meta.id, j); }
 
 export function save() {
   const c = S.cfg; c.meta.updated = Date.now();
-  writeCfg(c);
+  const okCfg = writeCfg(c);
   const e = S.root.list.find(x => x.id === c.meta.id);
   if (e) { e.name = c.meta.name; e.updated = c.meta.updated; } else S.root.list.push({ id: c.meta.id, name: c.meta.name, updated: c.meta.updated });
-  S.root.active = c.meta.id; writeRoot();
+  S.root.active = c.meta.id;
+  S.storageOk = writeRoot() && okCfg;
   S.listeners.forEach(f => f('save'));
 }
 
@@ -141,7 +149,7 @@ export async function boot() {
 }
 
 /* ---------- несколько конфигураций ---------- */
-export function switchTo(id) { const c = readCfg(id); if (!c) throw new Error('Конфигурация не найдена.'); S.cfg = c; S.root.active = id; writeRoot(); S.listeners.forEach(f => f('switch')); }
+export function switchTo(id) { const c = readCfg(id); if (!c) throw new Error('Конфигурация не найдена.'); S.cfg = c; S.root.active = id; S.storageOk = writeRoot(); S.listeners.forEach(f => f('switch')); }
 export function createConfig(name, from = null) {
   const c = from ? normalize(clone(from)) : emptyConfig(name);
   c.meta.id = uid('c'); c.meta.name = name; c.meta.created = Date.now(); c.meta.lastBackup = 0;
@@ -152,7 +160,7 @@ export function deleteConfig(id) {
   lsSet(PFX + id, null); idbSet(PFX + id, null); lsSet(UNDO + id, null);
   S.root.list = S.root.list.filter(x => x.id !== id);
   if (S.cfg.meta.id === id) { const n = S.root.list[0]; if (n) switchTo(n.id); else { S.cfg = emptyConfig(); save(); } }
-  writeRoot(); S.listeners.forEach(f => f('switch'));
+  S.storageOk = writeRoot() && S.storageOk; S.listeners.forEach(f => f('switch'));
 }
 
 /* ---------- точка отката перед применением персонализации ---------- */
@@ -179,19 +187,36 @@ export function readBackup(text) {
   if (o && o.format === FORMAT) return { list: [normalize(o)], active: o.meta && o.meta.id };
   return null; // не копия WINTER ARC — пусть разбирает модуль персонализации
 }
-// Восстановление: replace — заменить текущую; add — добавить как новые конфигурации (или обновить с тем же id).
+// Сколько конфигураций из копии совпадают по id с уже существующими на устройстве.
+export const restoreClashes = res => res.list.filter(c => S.root.list.some(x => x.id === c.meta.id)).length;
+// Восстановление: replace — заменить текущую; add — добавить как новые конфигурации.
+// В режиме add ничего не перезаписывается молча: если конфигурация с таким id уже есть,
+// загруженная добавляется копией с новым id и пометкой «(из копии)».
+// Возвращает { n — загружено, copies — сколько добавлено копиями из-за совпадения id }.
 export function restore(res, mode) {
   if (mode === 'replace' && res.list.length === 1) {
-    const c = res.list[0]; c.meta.id = S.cfg.meta.id; S.cfg = c; save(); S.listeners.forEach(f => f('switch')); return 1;
+    const c = res.list[0]; c.meta.id = S.cfg.meta.id; S.cfg = c; save(); S.listeners.forEach(f => f('switch')); return { n: 1, copies: 0 };
   }
-  res.list.forEach(c => { writeCfg(c); const e = S.root.list.find(x => x.id === c.meta.id); if (e) { e.name = c.meta.name; e.updated = c.meta.updated; } else S.root.list.push({ id: c.meta.id, name: c.meta.name, updated: c.meta.updated }); });
-  const act = res.list.find(c => c.meta.id === res.active) || res.list[0];
-  S.cfg = act; S.root.active = act.meta.id; writeRoot(); S.listeners.forEach(f => f('switch'));
-  return res.list.length;
+  let copies = 0, ok = true, act = null;
+  res.list.forEach(c => {
+    const wasActive = c.meta.id === res.active;
+    if (S.root.list.some(x => x.id === c.meta.id)) { c.meta.id = uid('c'); c.meta.name = (c.meta.name + ' (из копии)').slice(0, 60); copies++; }
+    ok = writeCfg(c) && ok; S.root.list.push({ id: c.meta.id, name: c.meta.name, updated: c.meta.updated });
+    if (wasActive && !act) act = c;
+  });
+  act = act || res.list[0];
+  S.cfg = act; S.root.active = act.meta.id; S.storageOk = writeRoot() && ok; S.listeners.forEach(f => f('switch'));
+  return { n: res.list.length, copies };
 }
 
-/* ---------- ключ ИИ хранится отдельно и никогда не попадает в резервные копии ---------- */
-export const aiKey = { get: () => lsGet(AIKEY) || '', set: v => lsSet(AIKEY, v ? v.trim() : null) };
+/* ---------- ключ ИИ хранится отдельно и никогда не попадает в резервные копии и в IndexedDB ----------
+   По умолчанию — только до закрытия вкладки (sessionStorage). «Запомнить» кладёт его в localStorage:
+   там он лежит открытым текстом и доступен любому скрипту на этой странице (например, расширениям браузера). */
+export const aiKey = {
+  get: () => lsGet(AIKEY) || ssGet(AIKEY) || '',
+  remembered: () => !!lsGet(AIKEY),
+  set: (v, remember = false) => { v = v ? v.trim() : ''; lsSet(AIKEY, null); ssSet(AIKEY, null); if (!v) return true; return remember ? lsSet(AIKEY, v) : ssSet(AIKEY, v); }
+};
 
 /* ---------- вспомогательные ---------- */
 export const cat = id => S.cfg.categories.find(c => c.id === id) || S.cfg.categories.find(c => c.id === 'other') || { id: 'other', name: 'Другое', color: '#9AA5B1' };

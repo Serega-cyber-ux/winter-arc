@@ -46,7 +46,7 @@ on({
     if (!title) return err('Введите название.');
     if (start && !isTime(start) || end && !isTime(end)) return err('Время указано неверно.');
     if (end && !start) return err('Укажите время начала.');
-    if (start && end && mins(end) <= mins(start)) return err('Конец должен быть позже начала.');
+    if (start && end && mins(end) === mins(start)) return err('Конец совпадает с началом. Если дело идёт через полночь (например, сон 23:00–07:00), просто укажите конец раньше начала.');
     const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note') };
     if (kind === 'event') {
       const date = val('m-date'); if (!isKey(date)) return err('Укажите дату.');
@@ -121,7 +121,7 @@ on({
     if (pd && ps) {
       const st = S.cfg.settings;
       if (mins(ps) < mins(st.dayStart) || mins(ps) + dur > mins(st.dayEnd)) return err(`Время вне вашего дня (${st.dayStart}–${st.dayEnd}). Измените время или границы дня в настройках.`);
-      const c = conflict(pd, ps, dur, id); if (c) return err(`Пересекается с «${c.title}» (${c.start}${c.end ? '–' + c.end : ''}). Выберите свободное окно ниже.`);
+      const c = conflict(pd, ps, dur, id); if (c) return err(`Пересекается с «${c.title}» (${c.start}${c.end ? '–' + c.end : ''}) с учётом запаса ${st.bufferMin} мин между делами. Выберите свободное окно ниже.`);
     }
     const data = { title, priority: +val('m-pr'), duration: dur, due, cat: val('m-cat'), goalId: val('m-goal'), plan: pd ? { date: pd, start: ps } : null };
     const t = id && findIn('tasks', id); if (t) Object.assign(t, data); else S.cfg.tasks.push({ id: uid('t'), ...data, done: false, doneAt: 0 });

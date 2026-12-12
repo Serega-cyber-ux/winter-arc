@@ -1,7 +1,7 @@
 // Настройки: профиль, оформление (пресеты, описание словами, ручная настройка), день и планировщик,
 // категории, ИИ, конфигурации, резервные копии и восстановление.
 import { $, esc, uid, key, today, isTime, isKey, fmt, toast, downloadFile, clone } from './util.js';
-import { S, save, switchTo, createConfig, deleteConfig, backupOne, backupAll, restore, aiKey, emptyConfig, hasSnapshot, snapshot } from './store.js';
+import { S, save, switchTo, createConfig, deleteConfig, backupOne, backupAll, restore, restoreClashes, aiKey, emptyConfig, hasSnapshot, snapshot } from './store.js';
 import { PRESETS, FONT_NAMES, analyzeStyle, tokens, applyTheme } from './themes.js';
 import { UI, on, head, sw, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
@@ -47,8 +47,11 @@ export function viewSettings() {
 
   // ИИ
   const k0 = aiKey.get();
-  h += card('Анализ с помощью ИИ (необязательно)', `<div class="mu sm">Помогает разобрать сложные документы. Используется ваш ключ Claude API. Ключ хранится только на этом устройстве, не попадает в резервные копии, а текст файлов отправляется в Anthropic только когда вы нажимаете «Разобрать с ИИ».</div>
-    <div class="row wrap" style="margin-top:10px"><input class="in grow" type="password" id="s-key" autocomplete="off" placeholder="${k0 ? 'Ключ сохранён: ' + esc(k0.slice(0, 7)) + '…' + esc(k0.slice(-4)) : 'sk-ant-…'}" style="min-width:220px"><button class="btn" data-a="s-key">Сохранить ключ</button>${k0 ? '<button class="btn ghost" data-a="s-key-del">Удалить ключ</button>' : ''}</div>`);
+  const rem = aiKey.remembered();
+  h += card('Анализ с помощью ИИ (необязательно)', `<div class="mu sm">Помогает разобрать сложные документы. Используется ваш ключ Claude API. Ключ не попадает в резервные копии, а текст файлов отправляется в Anthropic только когда вы нажимаете «Разобрать с ИИ».</div>
+    <div class="row wrap" style="margin-top:10px"><input class="in grow" type="password" id="s-key" autocomplete="off" placeholder="${k0 ? 'Ключ ' + (rem ? 'сохранён' : 'до закрытия вкладки') + ': ' + esc(k0.slice(0, 7)) + '…' + esc(k0.slice(-4)) : 'sk-ant-…'}" style="min-width:220px"><button class="btn" data-a="s-key">Сохранить ключ</button>${k0 ? '<button class="btn ghost" data-a="s-key-del">Удалить ключ</button>' : ''}</div>
+    <label class="row sm" style="margin-top:10px"><input type="checkbox" id="s-key-rem" ${rem ? 'checked' : ''} style="width:18px;height:18px"> Запомнить ключ на этом устройстве</label>
+    <div class="mu xs" style="margin-top:6px">Без галочки ключ хранится только до закрытия вкладки. С галочкой — в памяти браузера открытым текстом: его может прочитать любой скрипт на этой странице, в том числе расширения браузера. Запрос к API идёт прямо из браузера. Используйте отдельный ключ с лимитом расходов и не включайте запоминание на чужих и общих устройствах.</div>`);
 
   // Конфигурации
   h += card('Конфигурации', `<div class="items">${S.root.list.map(x => `<div class="item"><span class="bd" style="background:${x.id === c.meta.id ? 'var(--accent)' : 'var(--border)'}"></span><div class="grow"><div class="tt">${esc(x.name)}</div><div class="meta"><span>изменена ${esc(new Date(x.updated).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span>${x.id === c.meta.id ? '<span class="tag ok">активна</span>' : ''}</div></div>${x.id === c.meta.id ? '' : `<button class="btn sm" data-a="s-switch" data-v="${esc(x.id)}">Открыть</button>`}<button class="ib" data-a="s-del" data-v="${esc(x.id)}" aria-label="Удалить конфигурацию">${ic('trash')}</button></div>`).join('')}</div>
@@ -64,18 +67,18 @@ export function viewSettings() {
 
 /* ---------- восстановление из копии ---------- */
 export function restoreDialog(res) {
-  const one = res.list.length === 1, x = res.list[0];
+  const one = res.list.length === 1, x = res.list[0], clash = restoreClashes(res);
   UI.modal = { restore: res };
   openModal(`<div class="card-h"><h2>Восстановление</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
     <div class="mu sm">${one ? `Конфигурация «${esc(x.meta.name)}»: занятий ${x.schedule.length}, разовых ${x.events.length}, целей ${x.goals.length}, привычек ${x.habits.length}, задач ${x.tasks.length}, дней с отметками ${Object.keys(x.log).length}. Оформление: ${esc((PRESETS[x.theme.preset] || PRESETS.cinematic).name)}.` : `Архив из ${res.list.length} конфигураций: ${res.list.map(c => '«' + esc(c.meta.name) + '»').join(', ')}.`}</div>
     <div class="acts">${one ? `<button class="btn p" data-a="rs-replace">Заменить текущую</button>` : ''}<button class="btn ${one ? '' : 'p'}" data-a="rs-add">${one ? 'Добавить как отдельную' : 'Загрузить все'}</button><button class="btn ghost" data-a="close">Отмена</button></div>
-    <div class="mu xs" style="margin-top:10px">${one ? '«Заменить» перезапишет текущую конфигурацию. «Добавить» оставит текущую и создаст ещё одну (или обновит ту же, если это копия этой же конфигурации).' : 'Конфигурации с теми же идентификаторами будут обновлены, остальные добавятся.'}</div>`);
+    <div class="mu xs" style="margin-top:10px">${one ? '«Заменить» перезапишет текущую конфигурацию. «Добавить» оставит текущую и создаст ещё одну.' : 'Все конфигурации из архива добавятся к существующим.'} ${clash ? `Уже есть на устройстве: ${clash} — они не будут перезаписаны, загруженные добавятся копиями с пометкой «(из копии)».` : ''}</div>`);
   UI.modal = { restore: res };
 }
 on({
   'restore': () => $('#f-backup').click(),
   'rs-replace': () => { if (!window.confirm('Перезаписать текущую конфигурацию данными из файла?')) return; restore(UI.modal.restore, 'replace'); closeModal(); toast('Восстановлено', 'ok'); UI.tab = 'home'; UI.render(); },
-  'rs-add': () => { const n = restore(UI.modal.restore, 'add'); closeModal(); toast(`Загружено конфигураций: ${n}`, 'ok'); UI.tab = 'home'; UI.render(); },
+  'rs-add': () => { const r = restore(UI.modal.restore, 'add'); closeModal(); toast(`Загружено конфигураций: ${r.n}${r.copies ? `, из них копиями (такие уже были): ${r.copies}` : ''}`, 'ok'); UI.tab = 'home'; UI.render(); },
   'backup-one': async () => { await downloadFile(fileName(), backupOne()); toast('Резервная копия сохранена', 'ok'); UI.render(); },
   'backup-all': async () => { await downloadFile('winter-arc-all-' + key(today()) + '.json', backupAll()); toast('Все конфигурации сохранены', 'ok'); UI.render(); }
 });
@@ -108,7 +111,7 @@ on({
 
 /* ---------- ИИ ---------- */
 on({
-  's-key': () => { const v = $('#s-key').value.trim(); if (!/^sk-ant-/.test(v)) { toast('Ключ Claude API начинается с «sk-ant-».', 'bad'); return; } aiKey.set(v); toast('Ключ сохранён на этом устройстве', 'ok'); UI.render(); },
+  's-key': () => { const v = $('#s-key').value.trim(); if (!/^sk-ant-/.test(v)) { toast('Ключ Claude API начинается с «sk-ant-».', 'bad'); return; } const rem = !!($('#s-key-rem') && $('#s-key-rem').checked); if (!aiKey.set(v, rem)) { toast('Браузер не разрешил сохранить ключ.', 'bad'); return; } toast(rem ? 'Ключ сохранён на этом устройстве' : 'Ключ сохранён до закрытия вкладки', 'ok'); UI.render(); },
   's-key-del': () => { aiKey.set(''); toast('Ключ удалён'); UI.render(); }
 });
 

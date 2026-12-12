@@ -32,13 +32,25 @@ export function dayProgress(k) {
   return { done, total, p: total ? done / total : 0, hasMarks: !!(c.log[k] && (Object.keys(c.log[k].s).length || Object.keys(c.log[k].h).length)) };
 }
 
+// Отрезок пункта в минутах от начала его дня. Если конец раньше начала (сон 23:00–07:00),
+// дело идёт через полночь: конец переносится на следующие сутки (> 1440).
+export function itemRange(it) {
+  const s = mins(it.start), e0 = it.end ? mins(it.end) : s + 30;
+  return [s, e0 < s ? e0 + 1440 : e0];
+}
+// Все отрезки, занимающие день k: пункты самого дня (обрезанные полуночью)
+// и «хвосты» дел предыдущего дня, которые перешли через полночь.
+export function timedSpans(k, ignoreId = '') {
+  const out = [];
+  dayItems(k).forEach(it => { if (!it.start || it.id === ignoreId) return; const [s, e] = itemRange(it); out.push({ it, s, e: Math.min(e, 1440) }); });
+  dayItems(key(addDays(parseKey(k), -1))).forEach(it => { if (!it.start || it.id === ignoreId) return; const [s, e] = itemRange(it); if (e > 1440) out.push({ it, s: 0, e: e - 1440 }); });
+  return out.sort((a, b) => a.s - b.s);
+}
+
 // Занятые промежутки в минутах (с запасом между делами).
 export function busyRanges(k, ignoreTaskId = '') {
   const buf = S.cfg.settings.bufferMin;
-  return dayItems(k).filter(it => it.start && it.id !== ignoreTaskId).map(it => {
-    const s = mins(it.start), e = it.end ? mins(it.end) : s + 30;
-    return [s - buf, Math.max(e, s + 15) + buf];
-  }).sort((a, b) => a[0] - b[0]);
+  return timedSpans(k, ignoreTaskId).map(({ s, e }) => [s - buf, Math.max(e, s + 15) + buf]).sort((a, b) => a[0] - b[0]);
 }
 // Свободные окна внутри рабочего дня пользователя.
 export function freeSlots(k, ignoreTaskId = '') {
@@ -48,19 +60,20 @@ export function freeSlots(k, ignoreTaskId = '') {
   if (cur < b) out.push([cur, b]);
   return out.filter(([s, e]) => e - s >= 15);
 }
-// Нагрузка дня: часы, занятые расписанием и задачами.
+// Нагрузка дня: часы, занятые расписанием и задачами (включая ночные дела, перешедшие с прошлого дня).
 export function dayLoad(k) {
-  let m = 0; dayItems(k).forEach(it => { if (it.start && it.end && it.type !== 'rest') m += Math.max(0, mins(it.end) - mins(it.start)); });
+  let m = 0; timedSpans(k).forEach(({ it, s, e }) => { if (it.end && it.type !== 'rest') m += Math.max(0, e - s); });
   const hours = m / 60, free = freeSlots(k).reduce((s, [a, b]) => s + (b - a), 0) / 60;
   return { hours, free, over: hours >= S.cfg.settings.overloadHours || free < 1 };
 }
 export const taskHours = k => S.cfg.tasks.filter(t => t.plan && t.plan.date === k).reduce((s, t) => s + t.duration, 0) / 60;
 
-// Проверка ручного назначения задачи: не пересекается ли с занятым временем.
+// Проверка ручного назначения задачи: не пересекается ли с занятым временем с учётом запаса между делами —
+// по тем же правилам, что и автопланировщик.
 export function conflict(k, start, duration, taskId) {
-  const s = mins(start), e = s + duration;
-  const hit = dayItems(k).find(it => it.id !== taskId && it.start && (() => { const a = mins(it.start), b = it.end ? mins(it.end) : a + 30; return s < b && e > a; })());
-  return hit || null;
+  const buf = S.cfg.settings.bufferMin, s = mins(start), e = s + duration;
+  const hit = timedSpans(k, taskId).find(x => s < Math.max(x.e, x.s + 15) + buf && e > x.s - buf);
+  return hit ? hit.it : null;
 }
 
 // Планировщик: раскладывает незапланированные задачи по свободным окнам.
