@@ -12,6 +12,8 @@ import { ic } from './icons.js';
 const val = id => { const e = $('#' + id); return e ? e.value.trim() : ''; };
 const opts = (obj, sel) => Object.entries(obj).map(([v, n]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${esc(n)}</option>`).join('');
 const err = t => { const e = $('#m-err'); if (e) { e.textContent = t; e.hidden = !t; } return false; };
+// Предупреждение, которое можно обойти: текст и кнопка «Всё равно сохранить» (повторяет act с data-force).
+const warnForce = (t, act) => { const e = $('#m-err'); if (e) { e.innerHTML = `<div>${esc(t)}</div><div class="row wrap" style="margin-top:10px;gap:8px"><button type="button" class="btn sm" data-a="${act}" data-force="1">Всё равно сохранить</button></div>`; e.hidden = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } return false; };
 const chosenDays = () => $$('#m-days button.on').map(b => +b.dataset.v);
 const formHead = (title, delAct, id) => `<div class="card-h"><h2>${title}</h2><div class="row">${delAct ? `<button class="ib" data-a="${delAct}" data-v="${esc(id)}" aria-label="Удалить">${ic('trash')}</button>` : ''}<button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div></div>`;
 const errBox = '<div class="banner bad" id="m-err" hidden style="margin-top:12px"></div>';
@@ -119,7 +121,8 @@ on({
   'new-task': el => taskForm({ goalId: el.dataset.g || '' }),
   'edit-task': el => { const t = findIn('tasks', el.dataset.v); if (t) taskForm(t); },
   'pick-time': el => { $('#m-ps').value = el.dataset.v; },
-  'save-task': () => {
+  'save-task': el => {
+    const force = !!(el && el.dataset.force);
     const id = val('m-id'), title = val('m-title'), dur = Math.round(+val('m-dur')), due = val('m-due'), pd = val('m-pd'), ps = val('m-ps');
     if (!title) return err('Введите задачу.');
     if (!(dur >= 5 && dur <= 600)) return err('Длительность — от 5 до 600 минут.');
@@ -129,8 +132,11 @@ on({
     if (remind !== null && !(pd && ps)) return err('Для напоминания укажите день и время, когда делать задачу.');
     if (pd && ps) {
       const st = S.cfg.settings;
-      if (mins(ps) < mins(st.dayStart) || mins(ps) + dur > mins(st.dayEnd)) return err(`Время вне вашего дня (${st.dayStart}–${st.dayEnd}). Измените время или границы дня в настройках.`);
-      const c = conflict(pd, ps, dur, id); if (c) return err(`Пересекается с «${c.title}» (${c.start}${c.end ? '–' + c.end : ''}) с учётом запаса ${st.bufferMin} мин между делами. Выберите свободное окно ниже.`);
+      // Пересечение и выход за границы дня — предупреждения: их можно обойти кнопкой «Всё равно сохранить».
+      const warns = [];
+      if (mins(ps) < mins(st.dayStart) || mins(ps) + dur > mins(st.dayEnd)) warns.push(`Время вне вашего дня (${st.dayStart}–${st.dayEnd}).`);
+      const c = conflict(pd, ps, dur, id); if (c) warns.push(`Пересекается с «${c.title}» (${c.start}${c.end ? '–' + c.end : ''}) с учётом запаса ${st.bufferMin} мин между делами.`);
+      if (warns.length && !force) return warnForce(warns.join(' ') + ' Выберите свободное окно ниже — или сохраните так.', 'save-task');
     }
     const data = { title, priority: +val('m-pr'), duration: dur, due, cat: val('m-cat'), goalId: val('m-goal'), plan: pd ? { date: pd, start: ps } : null, remind };
     const t = id && findIn('tasks', id); if (t) Object.assign(t, data); else S.cfg.tasks.push({ id: uid('t'), ...data, done: false, doneAt: 0 });

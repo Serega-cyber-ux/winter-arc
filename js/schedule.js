@@ -12,7 +12,7 @@ export function dayItems(k) {
     L.push({ kind: 'sched', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end });
   });
   c.events.forEach(x => { if (x.date === k) L.push({ kind: 'event', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }); });
-  c.tasks.forEach(t => { if (t.plan && t.plan.date === k) L.push({ kind: 'task', id: t.id, ref: t, title: t.title, cat: t.cat, type: 'activity', start: t.plan.start, end: t.plan.start ? hhmm(mins(t.plan.start) + t.duration) : '' }); });
+  c.tasks.forEach(t => { if (t.plan && t.plan.date === k) L.push({ kind: 'task', id: t.id, ref: t, title: t.title, cat: t.cat, type: 'activity', start: t.plan.start, end: t.plan.start ? hhmm((mins(t.plan.start) + t.duration) % 1440) : '' }); });
   return L.sort((a, b) => (mins(a.start) - mins(b.start)) || a.title.localeCompare(b.title));
 }
 
