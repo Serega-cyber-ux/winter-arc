@@ -2,7 +2,8 @@
 // категории, ИИ, конфигурации, резервные копии и восстановление.
 import { $, esc, uid, key, today, isTime, isKey, fmt, toast, downloadFile, clone } from './util.js';
 import { S, save, switchTo, createConfig, deleteConfig, backupOne, backupAll, restore, restoreClashes, aiKey, emptyConfig, hasSnapshot, snapshot } from './store.js';
-import { PRESETS, FONT_NAMES, analyzeStyle, tokens, applyTheme } from './themes.js';
+import { PRESETS } from './themes.js';
+import { appearanceCard, THCHANGES } from './appearance.js';
 import { UI, on, head, sw, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
 import { notifyState, setAlarmSound } from './alarm.js';
@@ -13,24 +14,12 @@ const card = (t, body, sub = '') => `<div class="card"><div class="card-h"><div>
 const fileName = () => 'winter-arc-' + (S.cfg.meta.name || 'config').replace(/[^\p{L}\d]+/gu, '-').toLowerCase().slice(0, 30) + '-' + key(today()) + '.json';
 
 export function viewSettings() {
-  const c = S.cfg, th = c.theme, t = tokens(th), st = c.settings;
+  const c = S.cfg, st = c.settings;
   let h = head('Настройки', 'Всё хранится только на этом устройстве. Резервная копия — единственный способ перенести данные.');
   h += card('Профиль', `<div class="grid g2"><div><label class="fl" for="s-name">Ваше имя (для приветствия)</label><input class="in" id="s-name" data-c="s-name" value="${esc(c.profile.name)}" maxlength="60"></div><div><label class="fl" for="s-cfg">Название конфигурации</label><input class="in" id="s-cfg" data-c="s-cfg" value="${esc(c.meta.name)}" maxlength="60"></div></div>`);
 
   // Оформление
-  h += card('Оформление', `<div class="theme-grid">${Object.entries(PRESETS).map(([id, p]) => `<button class="tcard ${th.preset === id ? 'on' : ''}" data-a="s-preset" data-v="${id}" style="background:${esc(p.t.bg)};color:${esc(p.t.text)};font-family:inherit"><div class="sw"><i style="background:${esc(p.t.surface2)}"></i><i style="background:${esc(p.t.accent)}"></i><i style="background:${esc(p.t.accent2)}"></i></div><b>${esc(p.name)}</b></button>`).join('')}</div>
-    <label class="fl" for="s-desc">Опишите стиль словами</label><textarea class="in" id="s-desc" rows="3" placeholder="Например: светлый, спокойный, мятные акценты, округлый шрифт, без анимации">${esc(th.description)}</textarea>
-    <div class="row wrap" style="margin-top:8px"><button class="btn sm" data-a="s-desc">${ic('spark')} Подобрать по описанию</button><span class="mu xs" id="s-found">${UI.styleFound ? esc(UI.styleFound) : ''}</span></div>
-    <div class="prev-sec"><b>Ручная настройка</b><div class="grid g3" style="margin-top:4px">
-      <div><label class="fl" for="s-acc">Акцент</label><input class="in" type="color" id="s-acc" data-c="s-ov" data-f="accent" value="${/^#[0-9a-f]{6}$/i.test(t.accent) ? t.accent : '#E0414F'}"></div>
-      <div><label class="fl" for="s-acc2">Второй акцент</label><input class="in" type="color" id="s-acc2" data-c="s-ov" data-f="accent2" value="${/^#[0-9a-f]{6}$/i.test(t.accent2) ? t.accent2 : '#F29E4C'}"></div>
-      <div><label class="fl" for="s-rad">Скругление: ${t.radius}px</label><input type="range" id="s-rad" min="0" max="28" value="${t.radius}" data-c="s-ov" data-f="radius" style="width:100%"></div>
-      <div><label class="fl" for="s-font">Шрифт текста</label><select class="in" id="s-font" data-c="s-ov" data-f="font">${Object.entries(FONT_NAMES).map(([v, n]) => `<option value="${v}"${t.font === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-      <div><label class="fl" for="s-hfont">Шрифт заголовков</label><select class="in" id="s-hfont" data-c="s-ov" data-f="headFont">${Object.entries(FONT_NAMES).map(([v, n]) => `<option value="${v}"${t.headFont === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-      <div><label class="fl" for="s-mot">Анимация</label><select class="in" id="s-mot" data-c="s-ov" data-f="motion">${[[0, 'Выключена'], [0.6, 'Спокойная'], [1, 'Обычная'], [1.3, 'Живая']].map(([v, n]) => `<option value="${v}"${Math.abs(t.motion - v) < .05 ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-    </div>
-    <div class="row wrap" style="margin-top:12px;gap:18px"><label class="row sm">${sw('s-glow', !!t.glow, 's-glow')} Свечение акцентов</label><label class="row sm">${sw('s-case', t.headCase === 'uppercase', 's-case')} Заголовки заглавными</label></div>
-    ${Object.keys(th.overrides).length ? `<button class="btn sm ghost" style="margin-top:12px" data-a="s-ov-reset">${ic('undo')} Сбросить ручные изменения</button>` : ''}</div>`, 'Тема хранится в конфигурации и восстанавливается вместе с резервной копией.');
+  h += card('Оформление', appearanceCard(), 'Выберите шаблон и настройте под себя любые цвета, фон, шрифты, плотность и форму. Тема хранится в конфигурации и попадает в резервную копию.');
 
   // День и планировщик
   h += card('День и планировщик', `<div class="grid g3">
@@ -131,21 +120,6 @@ on({
   'backup-all': async () => { await downloadFile('winter-arc-all-' + key(today()) + '.json', backupAll()); toast('Все конфигурации сохранены', 'ok'); UI.render(); }
 });
 
-/* ---------- оформление ---------- */
-const setTheme = th => { S.cfg.theme = th; applyTheme(th); save(); };
-on({
-  's-preset': el => { setTheme({ preset: el.dataset.v, overrides: {}, description: S.cfg.theme.description }); UI.styleFound = ''; UI.render(); },
-  's-desc': () => {
-    const text = $('#s-desc').value.trim(); if (!text) { toast('Опишите стиль словами.'); return; }
-    const r = analyzeStyle(text);
-    if (!r.preset && !Object.keys(r.overrides).length) { UI.styleFound = 'Не нашёл понятных признаков стиля. Попробуйте назвать цвет, настроение (тёмный, светлый, неон, роскошь, стекло), шрифт или анимацию.'; S.cfg.theme.description = text; save(); UI.render(); return; }
-    setTheme({ preset: r.preset || S.cfg.theme.preset, overrides: r.overrides, description: text });
-    UI.styleFound = 'Учтено: ' + [r.preset ? 'основа «' + PRESETS[r.preset].name + '»' : '', ...r.found.filter(f => !/^Основа/.test(f))].filter(Boolean).join(', ') + '.';
-    UI.render();
-  },
-  's-ov-reset': () => { setTheme({ ...S.cfg.theme, overrides: {} }); UI.render(); }
-});
-
 /* ---------- категории ---------- */
 on({
   's-cat-add': () => { S.cfg.categories.push({ id: uid('k'), name: 'Новая категория', color: '#7C9CF5' }); save(); UI.render(); },
@@ -184,15 +158,10 @@ on({
 
 /* ---------- изменения полей ---------- */
 export const SCHANGES = {
+  ...THCHANGES,
   's-alsound': el => setAlarmSound(el.checked),
   's-name': el => { S.cfg.profile.name = el.value.trim().slice(0, 60); save(); },
   's-cfg': el => { S.cfg.meta.name = el.value.trim().slice(0, 60) || 'Конфигурация'; save(); UI.render(); },
-  's-ov': el => {
-    const f = el.dataset.f, v = ['radius', 'motion'].includes(f) ? +el.value : el.value;
-    setTheme({ ...S.cfg.theme, overrides: { ...S.cfg.theme.overrides, [f]: v } }); UI.render();
-  },
-  's-glow': el => setTheme({ ...S.cfg.theme, overrides: { ...S.cfg.theme.overrides, glow: el.checked ? 1 : 0 } }),
-  's-case': el => setTheme({ ...S.cfg.theme, overrides: { ...S.cfg.theme.overrides, headCase: el.checked ? 'uppercase' : 'none' } }),
   's-set': el => {
     const f = el.dataset.f, st = S.cfg.settings;
     if (f === 'dayStart' || f === 'dayEnd') { if (!isTime(el.value)) return; const a = f === 'dayStart' ? el.value : st.dayStart, b = f === 'dayEnd' ? el.value : st.dayEnd; if (a >= b) { toast('Конец дня должен быть позже начала.', 'bad'); el.value = st[f]; return; } st[f] = el.value; }
