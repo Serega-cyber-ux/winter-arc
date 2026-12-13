@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh, dayKey, sched } from './helpers.js';
-import { freeSlots, busyRanges, dayLoad, conflict, autoPlan, itemRange, timedSpans } from '../js/schedule.js';
+import { dayItems, freeSlots, busyRanges, dayLoad, conflict, autoPlan, itemRange, timedSpans } from '../js/schedule.js';
 import { mins } from '../js/util.js';
 
 test('itemRange: дело через полночь заканчивается на следующих сутках', () => {
@@ -70,4 +70,12 @@ test('лимит задач 0 часов: автопланировщик нич�
   const { res, skipped } = autoPlan(7);
   assert.equal(res.length, 0);
   assert.equal(skipped.length, 1);
+});
+
+test('задача, сохранённая «всё равно» за полночь, становится ночным делом', () => {
+  const c = fresh(), k = dayKey(1);
+  c.tasks.push({ id: 't1', title: 'Поздно', duration: 30, plan: { date: k, start: '23:50' }, done: false, priority: 2, cat: 'other' });
+  const it = dayItems(k).find(x => x.id === 't1');
+  assert.equal(it.end, '00:20');
+  assert.deepEqual(itemRange(it), [1430, 1460]);
 });
