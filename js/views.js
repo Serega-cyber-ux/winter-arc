@@ -19,7 +19,7 @@ export function itemRow(k, it, nowId = '') {
     <span class="bd" style="background:${esc(c.color)}"></span>
     <div class="grow" data-a="edit-item" data-k="${it.kind}" data-v="${esc(it.id)}" style="cursor:pointer">
       <div class="tt">${esc(it.title)}</div>
-      <div class="meta"><span>${esc(c.name)}</span>${it.type !== 'activity' ? `<span class="tag ${it.type === 'busy' ? 'busy' : ''}">${TYPES[it.type]}</span>` : ''}${kind ? `<span class="tag">${kind}</span>` : ''}${normRemind(it.ref && it.ref.remind) !== null && it.start ? `<span class="tag bell" title="Напоминание">${ic('bell')}${remindLabel(it.ref.remind)}</span>` : ''}${it.id === nowId ? '<span class="tag ok">сейчас</span>' : ''}</div>
+      <div class="meta"><span>${esc(c.name)}</span>${it.type !== 'activity' ? `<span class="tag ${it.type === 'busy' ? 'busy' : ''}">${TYPES[it.type]}</span>` : ''}${kind ? `<span class="tag">${kind}</span>` : ''}${normRemind(it.ref && it.ref.remind) !== null && it.start ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(remindLabel(it.ref.remind))}</span>` : ''}${it.ref && it.ref.important ? '<span class="tag warn">важное</span>' : ''}${it.id === nowId ? '<span class="tag ok">сейчас</span>' : ''}</div>
     </div>
     ${canCheck ? `<button class="ck s${s}" data-a="tog-item" data-k="${it.kind}" data-v="${esc(it.id)}" data-d="${k}" aria-label="Отметить">${s === 1 ? '✓' : s === 2 ? '✕' : ''}</button>` : ''}
   </div>`;
@@ -158,7 +158,7 @@ export function viewHabits() {
   let h = head('Привычки', 'Отмечайте каждый день — серия и процент выполнения считаются автоматически.', `<button class="btn p" data-a="new-habit">${ic('plus')} Привычка</button>`);
   if (!c.habits.length) return h + `<div class="card">${emptyBox('habit', 'Привычек пока нет.', `<button class="btn p" data-a="new-habit">${ic('plus')} Добавить привычку</button>`)}</div>`;
   h += `<div class="card">${c.habits.map(hb => { const s = habitStats(hb), on = dayLog(T).h[hb.id], due = hb.days.includes(w); const dots = Array.from({ length: 14 }, (_, i) => { const d = addDays(today(), i - 13); return `<i class="${dayLog(key(d)).h[hb.id] ? 'on' : hb.days.includes(d.getDay()) ? '' : 'off'}" title="${esc(fmt(d, { day: 'numeric', month: 'short' }))}"></i>`; }).join('');
-    return `<div class="habit" style="padding:12px 0">${catDot(hb.cat)}<div class="grow"><div style="font-weight:600">${esc(hb.title)}</div><div class="mu xs">${esc(daysText(hb.days))} · за 30 дней ${s.rate}% · серия ${s.cur} · лучшая ${s.best}</div><div class="hdots" style="margin-top:6px">${dots}</div></div>
+    return `<div class="habit" style="padding:12px 0">${catDot(hb.cat)}<div class="grow"><div style="font-weight:600">${esc(hb.title)}</div><div class="mu xs">${hb.remindAt ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(hb.remindAt)}</span> ` : ''}${esc(daysText(hb.days))} · за 30 дней ${s.rate}% · серия ${s.cur} · лучшая ${s.best}</div><div class="hdots" style="margin-top:6px">${dots}</div></div>
       <button class="ib" data-a="edit-habit" data-v="${esc(hb.id)}" aria-label="Изменить">${ic('edit')}</button>${due ? `<button class="ck ${on ? 's1' : ''}" data-a="tog-habit" data-v="${esc(hb.id)}" data-d="${T}" aria-label="Отметить за сегодня">${on ? '✓' : ''}</button>` : '<span class="tag">не сегодня</span>'}</div>`; }).join('')}</div>`;
   return h;
 }

@@ -2,9 +2,10 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 
-export function makeD1() {
+// schema — свой SQL вместо schema.sql (например, старая схема без новых столбцов).
+export function makeD1(schema) {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  db.exec(schema ?? readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
     run: async () => { db.prepare(sql).run(...args); return { success: true }; },

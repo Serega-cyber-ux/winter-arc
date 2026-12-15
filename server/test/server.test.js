@@ -119,3 +119,43 @@ test('ошибка на сервере (испорченный ключ) поп�
   const st = await (await call(env, 'GET', '/status?device=' + DEV)).json();
   assert.equal(st.last.status, 0); assert.match(st.last.info, /Ошибка на сервере/);
 });
+
+test('повтор: уведомление приходит снова, пока не отреагируют; реакция останавливает повторы', async () => {
+  const env = await setup(), br = fakeBrowser(), now = Date.now();
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, server: 'https://push.test', reminders: [{ id: 'r', at: now, title: 'Тренировка', body: '19:00', rep: { every: 5, times: 2 } }] });
+  let ps = pushService();
+  assert.equal((await dispatch(env, now, ps)).sent, 1);
+  assert.equal(JSON.parse(decrypt(br, new Uint8Array(await new Response(ps.got[0].init.body).arrayBuffer()))).body, '19:00');
+  // Синхронизация без этого напоминания (оно в прошлом) не останавливает повтор.
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [] });
+  assert.equal((await dispatch(env, now + 4 * 60e3, pushService())).sent, 0);
+  ps = pushService();
+  assert.equal((await dispatch(env, now + 5 * 60e3, ps)).sent, 1);
+  assert.equal(JSON.parse(decrypt(br, new Uint8Array(await new Response(ps.got[0].init.body).arrayBuffer()))).body, '19:00 · повтор 1');
+  assert.equal((await dispatch(env, now + 10 * 60e3, pushService())).sent, 1);  // повтор 2 — последний
+  assert.equal((await dispatch(env, now + 15 * 60e3, pushService())).sent, 0);
+  // С реакцией: после /done повторов нет.
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 's', at: now + 20 * 60e3, title: 'X', body: '', rep: { every: 5, times: 3 } }] });
+  assert.equal((await dispatch(env, now + 20 * 60e3, pushService())).sent, 1);
+  await call(env, 'POST', '/done', { device: DEV, id: 's' });
+  assert.equal((await dispatch(env, now + 25 * 60e3, pushService())).sent, 0);
+});
+
+test('без rep уведомление отправляется один раз; неверные rep обрезаются', async () => {
+  const env = await setup(), br = fakeBrowser(), now = Date.now();
+  await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 'a', at: now, title: 'A', body: '' }, { id: 'b', at: now, title: 'B', body: '', rep: { every: 999, times: 99 } }] });
+  const row = env.DB.raw.prepare('SELECT every, "left" AS l FROM reminders WHERE rid = ?').get('b');
+  assert.deepEqual({ ...row }, { every: 60, l: 10 });
+  assert.equal((await dispatch(env, now, pushService())).sent, 2);
+  assert.equal(env.DB.raw.prepare('SELECT count(*) AS n FROM reminders').get().n, 1);
+});
+
+test('сервер со старой базой (без столбцов повтора) обновляет её сам', async () => {
+  const old = `CREATE TABLE devices (id TEXT PRIMARY KEY, sub TEXT NOT NULL, server TEXT, updated INTEGER);
+    CREATE TABLE reminders (device TEXT NOT NULL, rid TEXT NOT NULL, at INTEGER NOT NULL, title TEXT, body TEXT, snooze INTEGER DEFAULT 0, PRIMARY KEY (device, rid));`;
+  const v = await generateVapid(), env = { DB: makeD1(old), VAPID_PUBLIC: v.publicKey, VAPID_PRIVATE: v.privateJwk, VAPID_SUBJECT: 'mailto:t@example.com' };
+  const br = fakeBrowser(), now = Date.now();
+  assert.equal((await call(env, 'PUT', '/sync', { device: DEV, sub: br.sub, reminders: [{ id: 'a', at: now, title: 'A', body: '', rep: { every: 5, times: 1 } }] })).status, 200);
+  assert.equal((await dispatch(env, now, pushService())).repeat, 1);
+  assert.equal((await dispatch(env, now + 5 * 60e3, pushService())).sent, 1);
+});

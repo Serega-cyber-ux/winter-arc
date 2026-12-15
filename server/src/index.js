@@ -18,10 +18,15 @@ function cors(env, req) {
 }
 // Журнал последней отправки на устройство — для диагностики («Настройки → Push» в приложении и GET /status).
 // Таблица создаётся сама, отдельная команда для базы не нужна.
+// Там же — новые столбцы для повторов (every — через сколько минут, left — сколько повторов осталось, n — сколько было):
+// у серверов, развёрнутых раньше, они добавляются сами при первом запросе.
 const journalReady = new WeakSet();
 async function ensureJournal(db) {
   if (journalReady.has(db)) return;
   await db.prepare('CREATE TABLE IF NOT EXISTS delivery (device TEXT PRIMARY KEY, status INTEGER, info TEXT, at INTEGER, rid TEXT)').run();
+  const { results } = await db.prepare('PRAGMA table_info(reminders)').all();
+  const have = new Set((results || []).map(c => c.name));
+  for (const col of ['every', 'left', 'n']) if (have.size && !have.has(col)) await db.prepare(`ALTER TABLE reminders ADD COLUMN "${col}" INTEGER DEFAULT 0`).run();
   journalReady.add(db);
 }
 async function journal(db, device, status, info, rid, now) {
@@ -36,7 +41,9 @@ function validSub(s) {
   if (typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string' || s.keys.p256dh.length > 200 || s.keys.auth.length > 100) return null;
   return { endpoint: str(s.endpoint, 1000), keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } };
 }
-const cleanRem = r => (r && typeof r.id === 'string' && Number.isFinite(r.at)) ? { id: str(r.id, 200), at: Math.round(r.at), title: str(r.title, 200), body: str(r.body, 300) } : null;
+const int = (v, lo, hi) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo; };
+// rep — повторять уведомление каждые every минут, всего times раз, пока его не откроют или не выключат.
+const cleanRem = r => (r && typeof r.id === 'string' && Number.isFinite(r.at)) ? { id: str(r.id, 200), at: Math.round(r.at), title: str(r.title, 200), body: str(r.body, 300), every: r.rep ? int(r.rep.every, 1, 60) : 0, left: r.rep ? int(r.rep.times, 0, 10) : 0 } : null;
 
 async function handle(req, env) {
   const h = cors(env, req);
@@ -71,10 +78,12 @@ async function handle(req, env) {
     const sub = validSub(b.sub); if (!sub) return json({ error: 'subscription' }, 400, h);
     if (!Array.isArray(b.reminders) || b.reminders.length > MAX_REM) return json({ error: 'reminders' }, 400, h);
     const list = b.reminders.map(cleanRem).filter(r => r && r.at > now - 60e3);
+    await ensureJournal(db);
     const st = [
       db.prepare('INSERT INTO devices (id, sub, server, updated) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET sub = ?2, server = ?3, updated = ?4').bind(b.device, JSON.stringify(sub), str(b.server, 300), now),
       db.prepare('DELETE FROM reminders WHERE device = ?1 AND snooze = 0').bind(b.device),
-      ...list.map(r => db.prepare('INSERT INTO reminders (device, rid, at, title, body, snooze) VALUES (?1, ?2, ?3, ?4, ?5, 0) ON CONFLICT(device, rid) DO UPDATE SET at = ?3, title = ?4, body = ?5, snooze = 0').bind(b.device, r.id, r.at, r.title, r.body))
+      // Уведомление, которое уже повторяется (snooze = 1), синхронизация не трогает: его остановит только реакция.
+      ...list.map(r => db.prepare('INSERT INTO reminders (device, rid, at, title, body, snooze, every, "left", n) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, 0) ON CONFLICT(device, rid) DO UPDATE SET at = ?3, title = ?4, body = ?5, every = ?6, "left" = ?7, n = 0 WHERE snooze = 0').bind(b.device, r.id, r.at, r.title, r.body, r.every, r.left))
     ];
     for (let i = 0; i < st.length; i += 90) await db.batch(st.slice(i, i + 90));
     return json({ ok: true, count: list.length }, 200, h);
@@ -84,10 +93,11 @@ async function handle(req, env) {
     const r = cleanRem(b); if (!r || r.at > now + 864e5) return json({ error: 'reminder' }, 400, h);
     const dev = await db.prepare('SELECT id FROM devices WHERE id = ?1').bind(b.device).first();
     if (!dev) return json({ error: 'unknown device' }, 404, h);
-    await db.prepare('INSERT INTO reminders (device, rid, at, title, body, snooze) VALUES (?1, ?2, ?3, ?4, ?5, 1) ON CONFLICT(device, rid) DO UPDATE SET at = ?3, title = ?4, body = ?5, snooze = 1').bind(b.device, r.id, r.at, r.title, r.body).run();
+    await ensureJournal(db);
+    await db.prepare('INSERT INTO reminders (device, rid, at, title, body, snooze) VALUES (?1, ?2, ?3, ?4, ?5, 1) ON CONFLICT(device, rid) DO UPDATE SET at = ?3, title = ?4, body = ?5, snooze = 1, n = 0').bind(b.device, r.id, r.at, r.title, r.body).run();
     return json({ ok: true }, 200, h);
   }
-  // Напоминание выключили в приложении — не присылать его повторно.
+  // Напоминание выключили в приложении или отреагировали на уведомление — не присылать его повторно.
   if (req.method === 'POST' && pathname === '/done') {
     await db.prepare('DELETE FROM reminders WHERE device = ?1 AND rid = ?2').bind(b.device, str(b.id, 200)).run();
     return json({ ok: true }, 200, h);
@@ -103,14 +113,16 @@ async function handle(req, env) {
 // Раз в минуту: отправить всё, что наступило.
 export async function dispatch(env, now = Date.now(), fetchFn = fetch) {
   const db = env.DB, vapid = { publicKey: env.VAPID_PUBLIC, privateJwk: env.VAPID_PRIVATE, subject: env.VAPID_SUBJECT || 'mailto:admin@example.com' };
-  const { results } = await db.prepare('SELECT r.device, r.rid, r.at, r.title, r.body, d.sub, d.server FROM reminders r JOIN devices d ON d.id = r.device WHERE r.at <= ?1 ORDER BY r.at LIMIT 500').bind(now + 5e3).all();
+  await ensureJournal(db);
+  const { results } = await db.prepare('SELECT r.device, r.rid, r.at, r.title, r.body, r.every, r."left" AS left, r.n, d.sub, d.server FROM reminders r JOIN devices d ON d.id = r.device WHERE r.at <= ?1 ORDER BY r.at LIMIT 500').bind(now + 5e3).all();
   const out = { sent: 0, dropped: 0, gone: 0, retry: 0 };
   const del = r => db.prepare('DELETE FROM reminders WHERE device = ?1 AND rid = ?2').bind(r.device, r.rid).run();
   for (const r of results) {
     if (r.at < now - GRACE) { await del(r); out.dropped++; continue; }
     let status = 0, info = '';
     try {
-      const payload = JSON.stringify({ id: r.rid, title: r.title, body: r.body, device: r.device, server: r.server || '' });
+      const body = r.n ? `${r.body} · повтор ${r.n}` : r.body;
+      const payload = JSON.stringify({ id: r.rid, title: r.title, body, device: r.device, server: r.server || '' });
       const res = await sendPush(JSON.parse(r.sub), payload, vapid, { fetchFn });
       status = res.status; info = res.text;
     } catch (e) { status = 0; info = 'Ошибка на сервере: ' + (e && e.message || e); }
@@ -120,6 +132,11 @@ export async function dispatch(env, now = Date.now(), fetchFn = fetch) {
     if (status === 404 || status === 410) { // подписка больше не действует
       await db.batch([db.prepare('DELETE FROM reminders WHERE device = ?1').bind(r.device), db.prepare('DELETE FROM devices WHERE id = ?1').bind(r.device)]); out.gone++;
     } else if (status === 429 || status >= 500 || status === 0) out.retry++; // попробуем через минуту
+    else if (status >= 200 && status < 300 && r.left > 0 && r.every > 0) {
+      // Повтор: то же уведомление ещё раз через every минут (оно заменит прежнее на экране).
+      await db.prepare('UPDATE reminders SET at = ?3, "left" = "left" - 1, n = n + 1, snooze = 1 WHERE device = ?1 AND rid = ?2').bind(r.device, r.rid, now + r.every * 60e3).run();
+      out.sent++; out.repeat = (out.repeat || 0) + 1;
+    }
     else { await del(r); if (status >= 200 && status < 300) out.sent++; else out.dropped++; }
   }
   return out;

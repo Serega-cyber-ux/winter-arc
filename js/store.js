@@ -24,6 +24,16 @@ export const TYPES = { busy: 'Занятость', activity: 'Занятие', r
 export const HORIZONS = { week: 'На неделю', month: 'На месяц', season: 'На сезон' };
 export const PRIORITY = { 1: 'Высокий', 2: 'Средний', 3: 'Низкий' };
 
+// Настройки уведомлений. Пустое время — функция выключена.
+export const NOTIFY = {
+  defaultRemind: [],          // напоминания, которые сами ставятся в новые дела и задачи
+  morning: '', evening: '',   // утренняя сводка и вечерний итог
+  dueTime: '', dueBefore: true, // напоминания о сроках задач: время; ещё и за день до срока
+  quietFrom: '', quietTo: '', // тихие часы: напоминания не приходят, кроме важных дел
+  repeatTimes: 0, repeatEvery: 5, // повтор push-уведомления, пока не отреагируете
+  tone: 'classic', volume: .8 // мелодия и громкость сигнала в открытом приложении
+};
+export const TONES = { classic: 'Классический', chime: 'Колокольчики', digital: 'Цифровой', soft: 'Мягкий', rise: 'Нарастающий', bell: 'Колокол', retro: 'Ретро-игра', marimba: 'Маримба' };
 export function emptyConfig(name = 'Моя конфигурация') {
   const t = today();
   return {
@@ -33,6 +43,7 @@ export function emptyConfig(name = 'Моя конфигурация') {
     theme: { preset: 'cinematic', overrides: {}, description: '' },
     settings: {
       dayStart: '07:00', dayEnd: '23:00', maxTaskHours: 3, bufferMin: 15, overloadHours: 10, alarmSound: true,
+      notify: clone(NOTIFY),
       season: { start: key(t), end: key(addDays(t, 89)) }
     },
     categories: clone(BASE_CATS),
@@ -47,6 +58,17 @@ const arr = v => (Array.isArray(v) ? v : []);
 const str = (v, n = 200) => String(v ?? '').slice(0, n);
 const days = v => [...new Set(arr(v).map(Number).filter(d => d >= 0 && d <= 6))];
 // Число в пределах [lo, hi]; 0 — допустимое значение, а не «пусто». Пустое или нечисловое — значение по умолчанию.
+const tm = v => isTime(v) ? String(v).padStart(5, '0') : '';
+function normNotify(n) {
+  n = n && typeof n === 'object' ? n : {};
+  return {
+    defaultRemind: normRemind(n.defaultRemind) || [],
+    morning: tm(n.morning), evening: tm(n.evening), dueTime: tm(n.dueTime), dueBefore: n.dueBefore !== false,
+    quietFrom: tm(n.quietFrom), quietTo: tm(n.quietTo),
+    repeatTimes: num(n.repeatTimes, 0, 0, 5) | 0, repeatEvery: [2, 5, 10, 15].includes(+n.repeatEvery) ? +n.repeatEvery : 5,
+    tone: TONES[n.tone] ? n.tone : 'classic', volume: num(n.volume, .8, .05, 1)
+  };
+}
 const num = (v, def, lo, hi) => { const n = v === '' || v === null || v === undefined || typeof v === 'boolean' ? NaN : +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
 
 export function normalize(raw) {
@@ -68,16 +90,17 @@ export function normalize(raw) {
     bufferMin: num(s.bufferMin, c.settings.bufferMin, 0, 120),
     overloadHours: num(s.overloadHours, c.settings.overloadHours, 1, 24),
     alarmSound: s.alarmSound !== false,
+    notify: normNotify(s.notify),
     season: { start: isKey(s.season && s.season.start) ? s.season.start : c.settings.season.start, end: isKey(s.season && s.season.end) ? s.season.end : c.settings.season.end }
   };
   const cats = arr(raw.categories).filter(x => x && x.id && x.name).map(x => ({ id: str(x.id, 40), name: str(x.name, 40), color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#9AA5B1' }));
   c.categories = cats.length ? cats : c.categories;
-  const item = x => ({ id: str(x.id, 60) || uid('s'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', type: TYPES[x.type] ? x.type : 'activity', start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', note: str(x.note, 500), remind: normRemind(x.remind) });
+  const item = x => ({ id: str(x.id, 60) || uid('s'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', type: TYPES[x.type] ? x.type : 'activity', start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', note: str(x.note, 500), remind: normRemind(x.remind), important: !!x.important });
   c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '' }));
   c.events = arr(raw.events).filter(x => x && x.title && isKey(x.date)).map(x => ({ ...item(x), date: x.date }));
   c.goals = arr(raw.goals).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('g'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', horizon: HORIZONS[x.horizon] ? x.horizon : 'month', due: isKey(x.due) ? x.due : '', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, steps: arr(x.steps).filter(y => y && y.t).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })), progress: Math.max(0, Math.min(100, +x.progress || 0)), note: str(x.note, 500) }));
-  c.habits = arr(raw.habits).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('h'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', days: days(x.days).length ? days(x.days) : [0, 1, 2, 3, 4, 5, 6] }));
-  c.tasks = arr(raw.tasks).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('t'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, duration: Math.max(5, Math.min(600, +x.duration || 30)), due: isKey(x.due) ? x.due : '', goalId: str(x.goalId, 60), plan: x.plan && isKey(x.plan.date) ? { date: x.plan.date, start: isTime(x.plan.start) ? x.plan.start : '' } : null, done: !!x.done, doneAt: +x.doneAt || 0, remind: normRemind(x.remind) }));
+  c.habits = arr(raw.habits).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('h'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', days: days(x.days).length ? days(x.days) : [0, 1, 2, 3, 4, 5, 6], remindAt: tm(x.remindAt), important: !!x.important }));
+  c.tasks = arr(raw.tasks).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('t'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, duration: Math.max(5, Math.min(600, +x.duration || 30)), due: isKey(x.due) ? x.due : '', goalId: str(x.goalId, 60), plan: x.plan && isKey(x.plan.date) ? { date: x.plan.date, start: isTime(x.plan.start) ? x.plan.start : '' } : null, done: !!x.done, doneAt: +x.doneAt || 0, remind: normRemind(x.remind), important: !!x.important }));
   c.priorities = arr(raw.priorities).map(x => str(x, 200)).filter(Boolean);
   c.rules = arr(raw.rules).map(x => str(x, 300)).filter(Boolean);
   c.notes = str(raw.notes, 5000);
