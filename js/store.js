@@ -1,6 +1,6 @@
 // Хранилище: конфигурации пользователя, версия формата, проверка, сохранение (localStorage + копия в IndexedDB),
 // несколько конфигураций, резервные копии и восстановление. Все данные остаются только на устройстве.
-import { uid, key, today, addDays, isKey, isTime, clone, normRemind } from './util.js';
+import { uid, key, today, addDays, isKey, isTime, clone, normRemind, normRepeat } from './util.js';
 import { sanitizeOverrides } from './themes.js';
 
 export const FORMAT = 'winter-arc';
@@ -19,6 +19,13 @@ export const BASE_CATS = [
   { id: 'home', name: 'Быт', color: '#E8C35A' },
   { id: 'rest', name: 'Отдых', color: '#9AA5B1' },
   { id: 'other', name: 'Другое', color: '#C9B8DA' }
+];
+// Шаблоны дня по умолчанию. Пункт: [начало, конец, название, категория, тип].
+const T = (start, end, title, cat, type = 'activity') => ({ title, cat, type, start, end, remind: null, important: false });
+export const DEFAULT_TEMPLATES = [
+  { id: 'tpl-work', name: 'Рабочий день', items: [T('07:00', '07:30', 'Зарядка', 'sport'), T('09:00', '13:00', 'Работа', 'work', 'busy'), T('13:00', '14:00', 'Обед', 'rest', 'rest'), T('14:00', '18:00', 'Работа', 'work', 'busy'), T('19:00', '20:00', 'Тренировка', 'sport'), T('22:00', '22:30', 'Чтение', 'growth')] },
+  { id: 'tpl-off', name: 'Выходной', items: [T('09:00', '09:30', 'Зарядка', 'sport'), T('11:00', '13:00', 'Прогулка', 'personal'), T('15:00', '17:00', 'Свои дела', 'personal'), T('20:00', '20:30', 'План на неделю', 'growth')] },
+  { id: 'tpl-vac', name: 'Отпуск', items: [T('09:00', '10:00', 'Утренняя прогулка', 'personal'), T('13:00', '14:00', 'Обед', 'rest', 'rest'), T('18:00', '19:00', 'Спорт', 'sport')] }
 ];
 export const TYPES = { busy: 'Занятость', activity: 'Занятие', rest: 'Отдых' };
 export const HORIZONS = { week: 'На неделю', month: 'На месяц', season: 'На сезон' };
@@ -49,6 +56,8 @@ export function emptyConfig(name = 'Моя конфигурация') {
     categories: clone(BASE_CATS),
     schedule: [], events: [], goals: [], habits: [], tasks: [],
     priorities: [], rules: [], notes: '',
+    templates: clone(DEFAULT_TEMPLATES), // шаблоны дня
+    tplUndo: null,            // последнее применение шаблона — чтобы его можно было отменить
     features: {},             // выключенные функции: { id: false }; всё, чего здесь нет, включено
     hist: { from: '', to: '' }, // прошлые дни с from по to зафиксированы (log[k].f) — см. schedule.js freezePast
     log: {}
@@ -108,11 +117,17 @@ export function normalize(raw) {
   const cats = arr(raw.categories).filter(x => x && x.id && x.name).map(x => ({ id: str(x.id, 40), name: str(x.name, 40), color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#9AA5B1' }));
   c.categories = cats.length ? cats : c.categories;
   const item = x => ({ id: str(x.id, 60) || uid('s'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', type: TYPES[x.type] ? x.type : 'activity', start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', note: str(x.note, 500), remind: normRemind(x.remind), important: !!x.important });
-  c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '' }));
+  c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '', skip: [...new Set(arr(x.skip).filter(isKey))].sort().slice(-200) }));
   c.events = arr(raw.events).filter(x => x && x.title && isKey(x.date)).map(x => ({ ...item(x), date: x.date }));
   c.goals = arr(raw.goals).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('g'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', horizon: HORIZONS[x.horizon] ? x.horizon : 'month', due: isKey(x.due) ? x.due : '', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, steps: arr(x.steps).filter(y => y && y.t).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })), progress: Math.max(0, Math.min(100, +x.progress || 0)), note: str(x.note, 500) }));
   c.habits = arr(raw.habits).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('h'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', days: days(x.days).length ? days(x.days) : [0, 1, 2, 3, 4, 5, 6], remindAt: tm(x.remindAt), important: !!x.important }));
-  c.tasks = arr(raw.tasks).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('t'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, duration: Math.max(5, Math.min(600, +x.duration || 30)), due: isKey(x.due) ? x.due : '', goalId: str(x.goalId, 60), plan: x.plan && isKey(x.plan.date) ? { date: x.plan.date, start: isTime(x.plan.start) ? x.plan.start : '' } : null, done: !!x.done, doneAt: +x.doneAt || 0, remind: normRemind(x.remind), important: !!x.important }));
+  c.tasks = arr(raw.tasks).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('t'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, duration: Math.max(5, Math.min(600, +x.duration || 30)), due: isKey(x.due) ? x.due : '', goalId: str(x.goalId, 60), plan: x.plan && isKey(x.plan.date) ? { date: x.plan.date, start: isTime(x.plan.start) ? x.plan.start : '' } : null, done: !!x.done, doneAt: +x.doneAt || 0, remind: normRemind(x.remind), important: !!x.important,
+    repeat: normRepeat(x.repeat), next: str(x.next, 60), sub: arr(x.sub).filter(y => y && y.t).slice(0, 30).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })) }));
+  // Шаблоны дня: в старых копиях их нет — тогда шаблоны по умолчанию. Пустой список — пользователь удалил все.
+  const tplItem = y => ({ title: str(y.title, 120), cat: str(y.cat, 40) || 'other', type: TYPES[y.type] ? y.type : 'activity', start: isTime(y.start) ? tm(y.start) : '', end: isTime(y.end) ? tm(y.end) : '', remind: normRemind(y.remind), important: !!y.important });
+  c.templates = Array.isArray(raw.templates) ? raw.templates.filter(x => x && x.name).slice(0, 30).map(x => ({ id: str(x.id, 60) || uid('tpl'), name: str(x.name, 60), items: arr(x.items).filter(y => y && y.title).slice(0, 40).map(tplItem) })) : clone(DEFAULT_TEMPLATES);
+  const u = raw.tplUndo;
+  c.tplUndo = u && isKey(u.date) ? { date: u.date, name: str(u.name, 60), added: arr(u.added).map(v => str(v, 60)), removed: arr(u.removed).filter(e => e && e.id && e.title).map(e => ({ ...item(e), date: u.date })), skipped: arr(u.skipped).map(v => str(v, 60)) } : null;
   c.priorities = arr(raw.priorities).map(x => str(x, 200)).filter(Boolean);
   c.rules = arr(raw.rules).map(x => str(x, 300)).filter(Boolean);
   c.notes = str(raw.notes, 5000);

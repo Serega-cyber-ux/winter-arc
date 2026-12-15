@@ -8,6 +8,7 @@ import { UI, on } from './ui.js';
 import { ic } from './icons.js';
 import { pushDone, scheduleSync } from './push.js';
 import { isOn } from './features.js';
+import { setTaskDone } from './recur.js';
 
 /* ---------- состояние: что уже выключено и что отложено (на устройстве, отдельно для каждой конфигурации) ---------- */
 const LS = () => 'wa3:alarms:' + S.cfg.meta.id;
@@ -173,7 +174,7 @@ function swData() {
 export function applyDone(id) {
   const p = parseRid(id); if (!p) return false;
   const c = S.cfg;
-  if (p.kind === 'task' || p.kind === 'due') { const t = c.tasks.find(x => x.id === p.itemId); if (!t) return false; t.done = true; t.doneAt = t.doneAt || Date.now(); }
+  if (p.kind === 'task' || p.kind === 'due') { const t = c.tasks.find(x => x.id === p.itemId); if (!t) return false; if (!t.done) setTaskDone(t, true); }
   else if (p.kind === 'habit') { if (!c.habits.some(h => h.id === p.itemId)) return false; dayLog(p.k, true).h[p.itemId] = 1; }
   else { if (![...c.schedule, ...c.events].some(x => x.id === p.itemId)) return false; dayLog(p.k, true).s[p.itemId] = 1; }
   return true;

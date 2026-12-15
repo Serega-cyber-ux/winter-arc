@@ -305,4 +305,4 @@ export async function analyze(files, pastedText, styleText) {
 }
 
 export const isEmptyDraft = d => !(d.schedule.length || d.goals.length || d.habits.length || d.tasks.length || d.priorities.length || d.rules.length || d.notes || d.style.text || d.name || Object.keys(d.settings).length || Object.keys(d.log).length);
-export { findDays, findTime, findDate };
+export { findDays, findTime, findDate, priorityOf, durationOf, tidy };

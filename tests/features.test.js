@@ -38,7 +38,9 @@ function filled() {
   c.profile.name = 'Тест';
   c.schedule.push(sched('Зарядка', '07:00', '07:30', { remind: [10] }), sched('Работа', '09:00', '18:00', { type: 'busy' }));
   c.events.push({ id: 'e1', title: 'Врач', cat: 'health', type: 'activity', date: T, start: '23:58', end: '', note: '', remind: [0], important: false });
-  c.tasks.push({ id: 't1', title: 'Отчёт', cat: 'work', priority: 1, duration: 30, due: T, goalId: 'g1', plan: { date: T, start: '23:59' }, done: false, doneAt: 0, remind: [0], important: false });
+  c.tasks.push({ id: 't1', title: 'Отчёт', cat: 'work', priority: 1, duration: 30, due: T, goalId: 'g1', plan: { date: T, start: '23:59' }, done: false, doneAt: 0, remind: [0], important: false, repeat: { k: 'week', days: [1] }, next: '', sub: [{ id: 'x', t: 'Пункт', d: false }] });
+  c.tasks.push({ id: 't0', title: 'Старая', cat: 'work', priority: 2, duration: 30, due: '', goalId: '', plan: { date: dayKey(-2), start: '10:00' }, done: false, doneAt: 0, remind: null, important: false, repeat: null, next: '', sub: [] });
+  c.tplUndo = { date: T, name: 'Выходной', added: [], removed: [], skipped: [] };
   c.goals.push({ id: 'g1', title: 'Сдать проект', cat: 'work', horizon: 'month', due: '', priority: 1, steps: [{ id: 'st', t: 'Шаг', d: false }], progress: 0, note: '' });
   c.habits.push({ id: 'h1', title: 'Вода', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '23:59', important: false });
   c.priorities.push('Здоровье'); c.rules.push('Без телефона утром');
@@ -71,13 +73,13 @@ test('по умолчанию включено всё', () => {
 
 test('каждую функцию можно убрать и вернуть — разделы работают, данные целы', () => {
   for (const f of F.FEATURES) {
-    const c = filled(), before = JSON.stringify({ s: c.schedule, e: c.events, t: c.tasks, g: c.goals, h: c.habits, p: c.priorities, r: c.rules, l: c.log });
+    const c = filled(), before = JSON.stringify({ s: c.schedule, e: c.events, t: c.tasks, g: c.goals, h: c.habits, p: c.priorities, r: c.rules, l: c.log, tp: c.templates });
     F.setFeature(f.id, false);
     assert.equal(F.isOn(f.id), false, f.id);
     checkAll('без ' + f.id);
     F.setFeature(f.id, true);
     assert.equal(F.isOn(f.id), true);
-    assert.equal(JSON.stringify({ s: c.schedule, e: c.events, t: c.tasks, g: c.goals, h: c.habits, p: c.priorities, r: c.rules, l: c.log }), before, 'данные изменились: ' + f.id);
+    assert.equal(JSON.stringify({ s: c.schedule, e: c.events, t: c.tasks, g: c.goals, h: c.habits, p: c.priorities, r: c.rules, l: c.log, tp: c.templates }), before, 'данные изменились: ' + f.id);
   }
 });
 

@@ -231,3 +231,10 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .ib.rm:hover,.ib.rm:focus-visible{opacity:1;border-color:var(--border)}
 .ib.rm svg{width:14px;height:14px}
 .tiles{position:relative}.tiles>.ib.rm{position:absolute;top:18px;right:4px}
+/* Подзадачи, быстрый ввод */
+.subs{margin-top:8px;display:grid;gap:4px}
+.sub{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}
+.sub .ck{width:22px;height:22px;font-size:11px}
+.quick{padding:12px 14px}
+.tag svg{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
+@media (max-width:560px){.hide-sm{display:none}}

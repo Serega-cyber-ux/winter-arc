@@ -14,7 +14,8 @@ import { isOn } from './features.js';
 const EMPTY = { s: [], h: [] };
 function liveSched(k) {
   const w = parseKey(k).getDay();
-  return S.cfg.schedule.filter(x => x.days.includes(w) && !(x.from && k < x.from) && !(x.until && k > x.until));
+  // skip — дни, когда регулярное дело не стоит (например, день заменили шаблоном).
+  return S.cfg.schedule.filter(x => x.days.includes(w) && !(x.from && k < x.from) && !(x.until && k > x.until) && !(x.skip && x.skip.includes(k)));
 }
 const liveHabits = k => { const w = parseKey(k).getDay(); return S.cfg.habits.filter(h => h.days.includes(w)); };
 // Снимок дня k по текущим определениям; null — если в дне нет ни регулярных дел, ни привычек.
@@ -134,23 +135,26 @@ export function conflict(k, start, duration, taskId) {
 // Планировщик: раскладывает незапланированные задачи по свободным окнам.
 // Правила: не трогает занятое время, пропускает перегруженные дни, держит запас между делами,
 // не ставит больше заданного лимита часов задач в день, не планирует после срока.
-export function autoPlan(horizon = 14) {
-  const c = S.cfg, st = c.settings, t0 = today(), res = [], skipped = [];
-  const todo = c.tasks.filter(t => !t.done && !t.plan).sort((a, b) => (a.priority - b.priority) || ((a.due || '9999') < (b.due || '9999') ? -1 : 1));
+// opts.only — разложить только эти задачи (их текущий план не учитывается), opts.from — с какого дня (0 — сегодня).
+export function autoPlan(horizon = 14, opts = {}) {
+  const c = S.cfg, st = c.settings, t0 = addDays(today(), opts.from || 0), res = [], skipped = [];
+  const only = opts.only ? new Set(opts.only) : null;
+  const todo = c.tasks.filter(t => !t.done && (only ? only.has(t.id) : !t.plan)).sort((a, b) => (a.priority - b.priority) || ((a.due || '9999') < (b.due || '9999') ? -1 : 1));
   const extra = {}; // уже распределённые в этом прогоне
   const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
   todo.forEach(t => {
     let placed = null, why = 'нет свободного окна нужной длины';
     for (let i = 0; i < horizon && !placed; i++) {
       const k = key(addDays(t0, i));
-      if (t.due && k > t.due) { why = 'не помещается до срока'; break; }
+      // Перенос просроченной задачи: срок уже прошёл — ставим в ближайшее свободное окно.
+      if (t.due && k > t.due && !(only && t.due < key(t0))) { why = 'не помещается до срока'; break; }
       if (dayLoad(k).over) { why = 'дни до срока перегружены'; continue; }
       const used = taskHours(k) + (extra[k] || []).reduce((s, x) => s + x.duration, 0) / 60;
       if (used + t.duration / 60 > st.maxTaskHours) { why = 'достигнут дневной лимит задач'; continue; }
       let slots = freeSlots(k);
       (extra[k] || []).forEach(x => { const a = mins(x.start) - st.bufferMin, b = mins(x.start) + x.duration + st.bufferMin; slots = slots.flatMap(([s, e]) => (b <= s || a >= e) ? [[s, e]] : [[s, a], [b, e]]).filter(([s, e]) => e - s >= 15); });
       for (const [s0, e] of slots) {
-        const s = i === 0 ? Math.max(s0, Math.ceil((nowM + 15) / 15) * 15) : Math.ceil(s0 / 5) * 5;
+        const s = i === 0 && !opts.from ? Math.max(s0, Math.ceil((nowM + 15) / 15) * 15) : Math.ceil(s0 / 5) * 5;
         if (e - s >= t.duration) { placed = { date: k, start: hhmm(s) }; break; }
       }
       if (placed) (extra[k] = extra[k] || []).push({ start: placed.start, duration: t.duration });
