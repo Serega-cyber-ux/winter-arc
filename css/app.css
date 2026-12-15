@@ -30,6 +30,7 @@ h3{font-size:15px}
 .nav-btn:hover{background:var(--surface);color:var(--text)}
 .nav-btn.on{background:var(--accent-soft);color:var(--text)}.nav-btn.on .icon{color:var(--accent)}
 .side .grow{flex:1}
+.nav-grp{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:14px 12px 4px;opacity:.8}
 .cfg-pill{margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:12px;color:var(--muted);cursor:pointer;background:var(--surface)}
 .cfg-pill b{display:block;color:var(--text);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 main{min-width:0;padding:28px clamp(16px,3vw,40px) 120px;max-width:1240px;width:100%;zoom:var(--scale)}

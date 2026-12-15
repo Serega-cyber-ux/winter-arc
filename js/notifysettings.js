@@ -1,4 +1,4 @@
-// Настройки уведомлений: звук и мелодия, напоминания по умолчанию, сводки, сроки задач, тихие часы, повтор push,
+// Раздел «Уведомления»: звук и мелодия, напоминания по умолчанию, сводки, сроки задач, тихие часы, повтор push,
 // журнал уведомлений и способы получить свой звук на iPhone (будильники «Часов» через «Команды» и звук календаря).
 import { $, esc, toast, key, today, addDays, fmt } from './util.js';
 import { S, save, TONES } from './store.js';
@@ -17,7 +17,7 @@ const standalone = () => (window.matchMedia && window.matchMedia('(display-mode:
 const SHORTCUT = 'wa3:shortcut';
 const scName = () => { try { return localStorage.getItem(SHORTCUT) || 'WinterArc'; } catch (e) { return 'WinterArc'; } };
 
-export function notifyCards() {
+export function notifyMain() {
   const n = N(), st = S.cfg.settings, ns = notifyState();
   const nsText = { granted: '<span class="tag ok">системные уведомления включены</span>', denied: '<span class="tag bad">уведомления запрещены</span> <span class="mu xs">Разрешите их для этого сайта в настройках браузера.</span>', default: `<button class="btn sm p" data-a="al-perm">${ic('bell')} Разрешить уведомления</button>`, unsupported: '<span class="tag">браузер не поддерживает системные уведомления</span>' }[ns];
   let h = `<div class="card"><div class="card-h"><div><h2>Уведомления</h2><div class="mu xs" style="margin-top:3px">Напоминания ставятся в окне дела, задачи или привычки. Когда время приходит, появляется окно со звуком, которое не исчезает, пока вы не нажмёте «Выполнено», «Выключить» или «Отложить».</div></div></div>
@@ -28,7 +28,7 @@ export function notifyCards() {
       <select class="in t" data-c="n-tone" aria-label="Мелодия">${Object.entries(TONES).map(([v, t]) => `<option value="${v}"${n.tone === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
       <button class="btn sm" data-a="al-preview">▶ Послушать</button></div>
     <label class="fl">Громкость: <b>${Math.round(n.volume * 100)}%</b></label><input type="range" class="rng" min="5" max="100" step="5" value="${Math.round(n.volume * 100)}" data-c="n-vol" data-u="%" aria-label="Громкость">`,
-    'Мелодия играет, пока приложение открыто (можно свёрнутым). Push-уведомление на iPhone приходит со стандартным звуком системы — как поставить свой звук, написано ниже, в разделе «Свой звук на iPhone».');
+    'Мелодия играет, пока приложение открыто (можно свёрнутым). Push-уведомление на iPhone приходит со стандартным звуком системы — как поставить свой звук, написано ниже, в карточке «Свой звук на iPhone».');
 
   h += sec('Напоминания по умолчанию', `<div class="chips">${REMIND_OPTS.map(([m, t]) => `<button type="button" class="chip ${n.defaultRemind.includes(m) ? 'on' : ''}" data-a="n-def" data-v="${m}">${t}</button>`).join('')}</div>`,
     'Сами ставятся во все новые дела и задачи со временем. В окне дела их можно поменять.');
@@ -47,16 +47,18 @@ export function notifyCards() {
   h += sec('Повтор, пока не отреагируете', `<div class="row wrap" style="gap:14px"><select class="in t" data-c="n-num" data-f="repeatTimes" aria-label="Сколько раз повторять">${[[0, 'Не повторять'], [2, 'Повторить 2 раза'], [3, 'Повторить 3 раза'], [5, 'Повторить 5 раз']].map(([v, t]) => `<option value="${v}"${n.repeatTimes === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
       ${n.repeatTimes ? `<select class="in t" data-c="n-num" data-f="repeatEvery" aria-label="Как часто">${[2, 5, 10, 15].map(v => `<option value="${v}"${n.repeatEvery === v ? ' selected' : ''}>каждые ${v} мин</option>`).join('')}</select>` : ''}</div>`,
     'Работает через push-сервер. Если вы не открыли уведомление и не нажали «Выполнено» или «Отложить», сервер пришлёт его снова. На iPhone уведомление не может висеть на экране постоянно — повтор заменяет это.');
-  h += '</div>';
+  return h + '</div>';
+}
 
-  // Журнал
+export function notifyLog() {
   const L = alarmLog().slice(0, 30), t = ms => new Date(ms).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const tag = ev => ({ done: 'ok', snooze: 'warn', push: '', ring: '', open: '', off: '' }[ev] || '');
-  h += `<div class="card"><div class="card-h"><div><h2>Журнал уведомлений</h2><div class="mu xs" style="margin-top:3px">Последние уведомления на этом устройстве: когда пришли и что с ними сделали.</div></div>${L.length ? '<button class="btn sm ghost" data-a="n-log-clear">Очистить</button>' : ''}</div>
+  return `<div class="card"><div class="card-h"><div><h2>Журнал уведомлений</h2><div class="mu xs" style="margin-top:3px">Последние уведомления на этом устройстве: когда пришли и что с ними сделали.</div></div>${L.length ? '<button class="btn sm ghost" data-a="n-log-clear">Очистить</button>' : ''}</div>
     ${L.length ? `<div class="stack">${L.map(e => `<div class="row between sm" style="gap:10px"><span class="mu xs" style="flex:none;width:96px">${esc(t(e.at))}</span><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(e.title || e.id)}</span><span class="tag ${tag(e.ev)}">${esc(LOG_EV[e.ev] || e.ev)}</span></div>`).join('')}</div>` : '<div class="mu sm">Пока пусто. Записи появятся, когда сработает первое напоминание.</div>'}</div>`;
+}
 
-  // Свой звук на iPhone
-  h += `<div class="card"><div class="card-h"><div><h2>Свой звук на iPhone</h2><div class="mu xs" style="margin-top:3px">Веб-приложениям Apple не разрешает свой звук уведомлений. Но можно звонить встроенными приложениями iPhone — у них любой звук, в том числе своя мелодия.</div></div></div>
+export function notifyIphone() {
+  return `<div class="card"><div class="card-h"><div><h2>Свой звук на iPhone</h2><div class="mu xs" style="margin-top:3px">Веб-приложениям Apple не разрешает свой звук уведомлений. Но можно звонить встроенными приложениями iPhone — у них любой звук, в том числе своя мелодия.</div></div></div>
     <b class="sm">Способ 1. Будильники в «Часах» — громко, со своим звуком, пока не выключите</b>
     <div class="mu xs" style="margin:4px 0 10px">Кнопка ниже передаёт напоминания дня в «Команды», а команда ставит будильники в приложении «Часы». Будильник звонит даже в беззвучном режиме и не замолчит, пока его не выключить. Звук будильника можно поменять в «Часах» на любой, в том числе на свой рингтон.</div>
     <div class="row wrap" style="gap:8px"><button class="btn sm p" data-a="n-alarms" data-v="0">⏰ Будильники на сегодня</button><button class="btn sm" data-a="n-alarms" data-v="1">⏰ На завтра</button>
@@ -72,10 +74,9 @@ export function notifyCards() {
       <li>Готово. Нажмите здесь «Будильники на сегодня» — при первом запуске iPhone спросит разрешение.</li></ol>
       <div class="mu xs" style="margin-top:6px">Будильники одноразовые. Если перенесли дело — нажмите кнопку снова, а лишний будильник выключите в «Часах».</div></details>
     <div class="prev-sec"><b class="sm">Способ 2. Звук календаря</b>
-    <div class="mu xs" style="margin-top:4px">Скачайте файл для календаря (раздел ниже) — напоминания придут из «Календаря». Звук для них: <b>Настройки iPhone → Звуки, тактильные сигналы → Предупреждения календаря</b> → любой звук или свой рингтон. Это один звук для всего календаря.</div></div>
+    <div class="mu xs" style="margin-top:4px">Скачайте файл в карточке «Экспорт в календарь телефона» выше — напоминания придут из «Календаря». Звук для них: <b>Настройки iPhone → Звуки, тактильные сигналы → Предупреждения календаря</b> → любой звук или свой рингтон. Это один звук для всего календаря.</div></div>
     <div class="prev-sec"><b class="sm">Чтобы push не терялись</b>
     <div class="mu xs" style="margin-top:4px">Настройки iPhone → Уведомления → WINTER ARC: разрешить, «Звуки» включены, стиль «Баннеры» — «Постоянно». В режиме «Фокус» добавьте WINTER ARC в разрешённые приложения.</div></div></div>`;
-  return h;
 }
 
 // Строки для команды iPhone: «ЧЧ:ММ|Название» для каждого будущего напоминания дня.

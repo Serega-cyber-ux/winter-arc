@@ -35,7 +35,7 @@ style — описание желаемого визуального стиля 
 export const aiReady = () => !!aiKey.get();
 
 export async function aiAnalyze(text, signal) {
-  const k = aiKey.get(); if (!k) throw new Error('Добавьте ключ Claude API в настройках.');
+  const k = aiKey.get(); if (!k) throw new Error('Добавьте ключ Claude API в разделе «Данные» → «Анализ с помощью ИИ».');
   if (!text || !text.trim()) throw new Error('Нет текста для анализа.');
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal,
@@ -50,7 +50,7 @@ export async function aiAnalyze(text, signal) {
   let j = null; try { j = await r.json(); } catch (e) {}
   if (!r.ok) {
     const m = j && j.error && j.error.message || '';
-    if (r.status === 401) throw new Error('Ключ API не принят. Проверьте его в настройках.');
+    if (r.status === 401) throw new Error('Ключ API не принят. Проверьте его в разделе «Данные» → «Анализ с помощью ИИ».');
     if (r.status === 429) throw new Error('Слишком много запросов. Подождите минуту и попробуйте снова.');
     if (r.status === 400 && /credit|balance/i.test(m)) throw new Error('На аккаунте API недостаточно средств.');
     throw new Error('Ошибка сервиса ИИ (' + r.status + ')' + (m ? ': ' + m : ''));

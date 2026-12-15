@@ -1,27 +1,24 @@
-// Настройки: профиль, оформление (пресеты, описание словами, ручная настройка), день и планировщик,
-// категории, ИИ, конфигурации, резервные копии и восстановление.
+// Карточки разделов «Настройки», «Персонализация» (имя), «Уведомления» (календарь, push) и «Данные»
+// (ключ ИИ, конфигурации, резервные копии, очистка) и их действия. Сами разделы собираются в sections.js.
 import { $, esc, uid, key, today, isTime, isKey, fmt, toast, downloadFile, clone } from './util.js';
 import { S, save, switchTo, createConfig, deleteConfig, backupOne, backupAll, restore, restoreClashes, aiKey, emptyConfig, hasSnapshot, snapshot } from './store.js';
 import { PRESETS } from './themes.js';
-import { appearanceCard, THCHANGES } from './appearance.js';
+import { THCHANGES } from './appearance.js';
 import { UI, on, head, sw, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
-import { notifyCards, NCHANGES } from './notifysettings.js';
+import { NCHANGES } from './notifysettings.js';
 import { buildICS } from './calendar.js';
 import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect, pushTest, pushStatus, explainStatus } from './push.js';
 
-const card = (t, body, sub = '') => `<div class="card"><div class="card-h"><div><h2>${t}</h2>${sub ? `<div class="mu xs" style="margin-top:3px">${sub}</div>` : ''}</div></div>${body}</div>`;
+export const card = (t, body, sub = '', id = '') => `<div class="card"${id ? ` id="${id}"` : ''}><div class="card-h"><div><h2>${t}</h2>${sub ? `<div class="mu xs" style="margin-top:3px">${sub}</div>` : ''}</div></div>${body}</div>`;
 const fileName = () => 'winter-arc-' + (S.cfg.meta.name || 'config').replace(/[^\p{L}\d]+/gu, '-').toLowerCase().slice(0, 30) + '-' + key(today()) + '.json';
 
 export function viewSettings() {
+  return head('Настройки', 'Как приложение строит ваш день: границы дня, планировщик, сезон и категории дел.') + dayCard() + categoriesCard();
+}
+export function dayCard() {
   const c = S.cfg, st = c.settings;
-  let h = head('Настройки', 'Всё хранится только на этом устройстве. Резервная копия — единственный способ перенести данные.');
-  h += card('Профиль', `<div class="grid g2"><div><label class="fl" for="s-name">Ваше имя (для приветствия)</label><input class="in" id="s-name" data-c="s-name" value="${esc(c.profile.name)}" maxlength="60"></div><div><label class="fl" for="s-cfg">Название конфигурации</label><input class="in" id="s-cfg" data-c="s-cfg" value="${esc(c.meta.name)}" maxlength="60"></div></div>`);
-
-  // Оформление
-  h += card('Оформление', appearanceCard(), 'Выберите шаблон и настройте под себя любые цвета, фон, шрифты, плотность и форму. Тема хранится в конфигурации и попадает в резервную копию.');
-
-  // День и планировщик
+  let h = '';
   h += card('День и планировщик', `<div class="grid g3">
     <div><label class="fl" for="s-ds">Начало дня</label><input class="in" type="time" id="s-ds" data-c="s-set" data-f="dayStart" value="${st.dayStart}"></div>
     <div><label class="fl" for="s-de">Конец дня</label><input class="in" type="time" id="s-de" data-c="s-set" data-f="dayEnd" value="${st.dayEnd}"></div>
@@ -32,21 +29,30 @@ export function viewSettings() {
     <div><label class="fl" for="s-ss">Сезон: начало</label><input class="in" type="date" id="s-ss" data-c="s-season" data-f="start" value="${st.season.start}"></div>
     <div><label class="fl" for="s-se">Сезон: конец</label><input class="in" type="date" id="s-se" data-c="s-season" data-f="end" value="${st.season.end}"></div>
   </div>`, 'Планировщик ставит задачи только в свободное время внутри этих границ и не забивает весь день.');
-
-  // Категории
+  return h;
+}
+export function categoriesCard() {
+  const c = S.cfg, st = c.settings;
+  let h = '';
   h += card('Категории', `${c.categories.map(k => `<div class="lrow"><input type="color" class="in" style="width:48px;padding:4px" value="${esc(k.color)}" data-c="s-cat" data-f="color" data-v="${esc(k.id)}" aria-label="Цвет"><input class="in grow" value="${esc(k.name)}" maxlength="40" data-c="s-cat" data-f="name" data-v="${esc(k.id)}">${k.id === 'other' ? '<span style="width:38px"></span>' : `<button class="ib" data-a="s-cat-del" data-v="${esc(k.id)}" aria-label="Удалить категорию">${ic('trash')}</button>`}</div>`).join('')}
     <button class="btn sm" style="margin-top:10px" data-a="s-cat-add">${ic('plus')} Категория</button>`);
-
-  // Уведомления, журнал, свой звук на iPhone
-  h += notifyCards();
-
-  // Календарь телефона
-  h += card('Напоминания в календаре телефона', `<div class="mu sm">Скачайте файл и откройте его на телефоне: дела и задачи с напоминаниями попадут в календарь, и напоминать будет сам телефон — даже при закрытом приложении. Регулярные дела переносятся как повторяющиеся события.</div>
+  return h;
+}
+export function profileCard() {
+  return card('Как к вам обращаться', `<label class="fl" for="s-name" style="margin-top:0">Ваше имя (для приветствия на главной)</label><input class="in" id="s-name" data-c="s-name" value="${esc(S.cfg.profile.name)}" maxlength="60">`);
+}
+export function calendarCard() {
+  const c = S.cfg, st = c.settings;
+  let h = '';
+  h += card('Экспорт в календарь телефона', `<div class="mu sm">Скачайте файл и откройте его на телефоне: дела и задачи с напоминаниями попадут в календарь, и напоминать будет сам телефон — даже при закрытом приложении. Регулярные дела переносятся как повторяющиеся события.</div>
     <label class="row sm" style="margin-top:12px"><input type="checkbox" id="cal-only" checked style="width:18px;height:18px"> Только дела, задачи и привычки с напоминаниями</label>
     <div class="row wrap" style="margin-top:12px"><button class="btn p" data-a="cal-export">${ic('download')} Скачать для календаря (.ics)</button></div>
     <div class="mu xs" style="margin-top:10px"><b>iPhone:</b> откройте файл → «Добавить все». <b>Android / Google Календарь:</b> calendar.google.com → Настройки → «Импорт и экспорт» → выберите файл; затем на телефоне включите синхронизацию этого календаря. Календарь не следит за изменениями в приложении: после правок скачайте файл заново. Чтобы события не задвоились, импортируйте в отдельный календарь и перед повторным импортом очищайте его.</div>`);
-
-  // Push-сервер
+  return h;
+}
+export function pushCard() {
+  const c = S.cfg, st = c.settings;
+  let h = '';
   const pc = pushCfg(), ps = pushSupport();
   h += card('Push-уведомления при закрытом приложении', `<div class="mu sm">Свой небольшой сервер присылает напоминания, даже когда браузер закрыт. Сервер разворачивается один раз бесплатно на Cloudflare — инструкция в <a href="https://github.com/Serega-cyber-ux/winter-arc/blob/main/server/README.md" target="_blank" rel="noopener">server/README.md</a>. На сервер передаются только названия и время напоминаний на 14 дней вперёд.</div>
     ${ps === 'unsupported' ? '<div class="banner" style="margin-top:12px">Этот браузер не поддерживает push-уведомления. На iPhone откройте приложение с экрана «Домой».</div>'
@@ -61,25 +67,36 @@ export function viewSettings() {
 
   // Состояние push подгружается с сервера после показа раздела.
   if (pc && ps === 'ok') setTimeout(async () => { const el = $('#push-st'); if (!el) return; try { el.textContent = explainStatus(await pushStatus()); } catch (e) { el.textContent = 'Не удалось получить состояние с сервера: ' + (e.message || e); el.classList.add('bad'); } }, 0);
-
-  // ИИ
+  return h;
+}
+export function aiCard() {
+  const c = S.cfg, st = c.settings;
+  let h = '';
   const k0 = aiKey.get();
   const rem = aiKey.remembered();
   h += card('Анализ с помощью ИИ (необязательно)', `<div class="mu sm">Помогает разобрать сложные документы. Используется ваш ключ Claude API. Ключ не попадает в резервные копии, а текст файлов отправляется в Anthropic только когда вы нажимаете «Разобрать с ИИ».</div>
     <div class="row wrap" style="margin-top:10px"><input class="in grow" type="password" id="s-key" autocomplete="off" placeholder="${k0 ? 'Ключ ' + (rem ? 'сохранён' : 'до закрытия вкладки') + ': ' + esc(k0.slice(0, 7)) + '…' + esc(k0.slice(-4)) : 'sk-ant-…'}" style="min-width:220px"><button class="btn" data-a="s-key">Сохранить ключ</button>${k0 ? '<button class="btn ghost" data-a="s-key-del">Удалить ключ</button>' : ''}</div>
     <label class="row sm" style="margin-top:10px"><input type="checkbox" id="s-key-rem" ${rem ? 'checked' : ''} style="width:18px;height:18px"> Запомнить ключ на этом устройстве</label>
     <div class="mu xs" style="margin-top:6px">Без галочки ключ хранится только до закрытия вкладки. С галочкой — в памяти браузера открытым текстом: его может прочитать любой скрипт на этой странице, в том числе расширения браузера. Запрос к API идёт прямо из браузера. Используйте отдельный ключ с лимитом расходов и не включайте запоминание на чужих и общих устройствах.</div>`);
-
-  // Конфигурации
-  h += card('Конфигурации', `<div class="items">${S.root.list.map(x => `<div class="item"><span class="bd" style="background:${x.id === c.meta.id ? 'var(--accent)' : 'var(--border)'}"></span><div class="grow"><div class="tt">${esc(x.name)}</div><div class="meta"><span>изменена ${esc(new Date(x.updated).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span>${x.id === c.meta.id ? '<span class="tag ok">активна</span>' : ''}</div></div>${x.id === c.meta.id ? '' : `<button class="btn sm" data-a="s-switch" data-v="${esc(x.id)}">Открыть</button>`}<button class="ib" data-a="s-del" data-v="${esc(x.id)}" aria-label="Удалить конфигурацию">${ic('trash')}</button></div>`).join('')}</div>
-    <div class="row wrap" style="margin-top:12px"><button class="btn sm" data-a="s-new">${ic('plus')} Новая пустая</button><button class="btn sm" data-a="s-dup">${ic('layers')} Копия текущей</button></div>`, 'Например, отдельные конфигурации для разных людей или разных периодов. Переключение мгновенное, вместе с оформлением.');
-
-  // Резервные копии
+  return h;
+}
+export function configsCard() {
+  const c = S.cfg, st = c.settings;
+  let h = '';
+  h += card('Конфигурации', `<label class="fl" for="s-cfg" style="margin-top:0">Название текущей конфигурации</label><input class="in" id="s-cfg" data-c="s-cfg" value="${esc(c.meta.name)}" maxlength="60"><div class="items" style="margin-top:12px">${S.root.list.map(x => `<div class="item"><span class="bd" style="background:${x.id === c.meta.id ? 'var(--accent)' : 'var(--border)'}"></span><div class="grow"><div class="tt">${esc(x.name)}</div><div class="meta"><span>изменена ${esc(new Date(x.updated).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span>${x.id === c.meta.id ? '<span class="tag ok">активна</span>' : ''}</div></div>${x.id === c.meta.id ? '' : `<button class="btn sm" data-a="s-switch" data-v="${esc(x.id)}">Открыть</button>`}<button class="ib" data-a="s-del" data-v="${esc(x.id)}" aria-label="Удалить конфигурацию">${ic('trash')}</button></div>`).join('')}</div>
+    <div class="row wrap" style="margin-top:12px"><button class="btn sm" data-a="s-new">${ic('plus')} Новая пустая</button><button class="btn sm" data-a="s-dup">${ic('layers')} Копия текущей</button></div>`, 'Например, отдельные конфигурации для разных людей или разных периодов. Переключение мгновенное, вместе с оформлением.', 'cfgs');
+  return h;
+}
+export function backupsCard() {
+  const c = S.cfg, st = c.settings;
+  let h = '';
   h += card('Резервные копии', `<div class="row wrap"><button class="btn p" data-a="backup-one">${ic('download')} Скачать текущую</button>${S.root.list.length > 1 ? `<button class="btn" data-a="backup-all">${ic('download')} Скачать все (${S.root.list.length})</button>` : ''}<button class="btn" data-a="restore">${ic('upload')} Восстановить из файла</button></div>
     <div class="mu xs" style="margin-top:10px">Файл содержит расписание, цели, привычки, задачи, историю отметок, настройки и оформление. Формат версионный: копия проверяется перед загрузкой. ${c.meta.lastBackup ? 'Последняя копия: ' + esc(fmt(new Date(c.meta.lastBackup), { day: 'numeric', month: 'long' })) + '.' : 'Копий ещё не было.'}</div>`);
-
-  h += card('Данные', `<div class="row wrap">${hasSnapshot() ? `<button class="btn" data-a="p-undo">${ic('undo')} Отменить последнюю персонализацию</button>` : ''}<button class="btn d" data-a="s-reset">${ic('trash')} Очистить текущую конфигурацию</button></div>`);
   return h;
+}
+export function dangerCard() {
+  return card('Очистка', `<div class="row wrap"><button class="btn d" data-a="s-reset">${ic('trash')} Очистить текущую конфигурацию</button></div>
+    <div class="mu xs" style="margin-top:8px">Удалит расписание, цели, привычки, задачи и историю текущей конфигурации. Оформление и настройки останутся. Перед очисткой сохраняется точка отката — её можно вернуть кнопкой «Отменить последнее применение» в разделе «Импорт из файлов».</div>`);
 }
 
 /* ---------- восстановление из копии ---------- */
@@ -146,7 +163,7 @@ on({
     const c = S.cfg, e = emptyConfig(c.meta.name);
     snapshot();
     Object.assign(c, { schedule: [], events: [], goals: [], habits: [], tasks: [], priorities: [], rules: [], notes: '', log: {}, profile: e.profile });
-    save(); toast('Конфигурация очищена. Вернуть можно кнопкой отмены выше.'); UI.render();
+    save(); toast('Конфигурация очищена. Вернуть можно кнопкой «Отменить последнее применение» вверху раздела «Данные».'); UI.render();
   }
 });
 
