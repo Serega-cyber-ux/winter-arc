@@ -27,6 +27,14 @@ export const DEFAULT_TEMPLATES = [
   { id: 'tpl-off', name: 'Выходной', items: [T('09:00', '09:30', 'Зарядка', 'sport'), T('11:00', '13:00', 'Прогулка', 'personal'), T('15:00', '17:00', 'Свои дела', 'personal'), T('20:00', '20:30', 'План на неделю', 'growth')] },
   { id: 'tpl-vac', name: 'Отпуск', items: [T('09:00', '10:00', 'Утренняя прогулка', 'personal'), T('13:00', '14:00', 'Обед', 'rest', 'rest'), T('18:00', '19:00', 'Спорт', 'sport')] }
 ];
+// Трекеры по умолчанию. Вес и рост показываются нейтрально — только числа и график.
+export const DEFAULT_TRACKERS = [
+  { id: 'weight', name: 'Вес', unit: 'кг', goal: null, dir: '', body: true, off: false },
+  { id: 'height', name: 'Рост', unit: 'см', goal: null, dir: '', body: true, off: false },
+  { id: 'water', name: 'Вода', unit: 'л', goal: 2, dir: 'up', body: false, off: false },
+  { id: 'steps', name: 'Шаги', unit: 'шагов', goal: 8000, dir: 'up', body: false, off: false },
+  { id: 'pushups', name: 'Отжимания', unit: 'раз', goal: null, dir: 'up', body: false, off: false }
+];
 export const TYPES = { busy: 'Занятость', activity: 'Занятие', rest: 'Отдых' };
 export const HORIZONS = { week: 'На неделю', month: 'На месяц', season: 'На сезон' };
 export const PRIORITY = { 1: 'Высокий', 2: 'Средний', 3: 'Низкий' };
@@ -58,6 +66,9 @@ export function emptyConfig(name = 'Моя конфигурация') {
     priorities: [], rules: [], notes: '',
     templates: clone(DEFAULT_TEMPLATES), // шаблоны дня
     tplUndo: null,            // последнее применение шаблона — чтобы его можно было отменить
+    trackers: clone(DEFAULT_TRACKERS), // свои трекеры чисел; значения — в log[k].t
+    focus: { run: null, brk: null, work: 25, rest: 5 }, // таймер фокуса: идёт сейчас (с какого момента), перерыв, длины
+    review: { day: 0, time: '19:00', last: '' },          // еженедельный обзор: день недели, время, когда был последний
     features: {},             // выключенные функции: { id: false }; всё, чего здесь нет, включено
     hist: { from: '', to: '' }, // прошлые дни с from по to зафиксированы (log[k].f) — см. schedule.js freezePast
     log: {}
@@ -119,10 +130,10 @@ export function normalize(raw) {
   const item = x => ({ id: str(x.id, 60) || uid('s'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', type: TYPES[x.type] ? x.type : 'activity', start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', note: str(x.note, 500), remind: normRemind(x.remind), important: !!x.important });
   c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '', skip: [...new Set(arr(x.skip).filter(isKey))].sort().slice(-200) }));
   c.events = arr(raw.events).filter(x => x && x.title && isKey(x.date)).map(x => ({ ...item(x), date: x.date }));
-  c.goals = arr(raw.goals).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('g'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', horizon: HORIZONS[x.horizon] ? x.horizon : 'month', due: isKey(x.due) ? x.due : '', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, steps: arr(x.steps).filter(y => y && y.t).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })), progress: Math.max(0, Math.min(100, +x.progress || 0)), note: str(x.note, 500) }));
+  c.goals = arr(raw.goals).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('g'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', horizon: HORIZONS[x.horizon] ? x.horizon : 'month', due: isKey(x.due) ? x.due : '', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, steps: arr(x.steps).filter(y => y && y.t).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })), progress: Math.max(0, Math.min(100, +x.progress || 0)), note: str(x.note, 500), touched: +x.touched || Date.now() }));
   c.habits = arr(raw.habits).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('h'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', days: days(x.days).length ? days(x.days) : [0, 1, 2, 3, 4, 5, 6], remindAt: tm(x.remindAt), important: !!x.important }));
   c.tasks = arr(raw.tasks).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('t'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, duration: Math.max(5, Math.min(600, +x.duration || 30)), due: isKey(x.due) ? x.due : '', goalId: str(x.goalId, 60), plan: x.plan && isKey(x.plan.date) ? { date: x.plan.date, start: isTime(x.plan.start) ? x.plan.start : '' } : null, done: !!x.done, doneAt: +x.doneAt || 0, remind: normRemind(x.remind), important: !!x.important,
-    repeat: normRepeat(x.repeat), next: str(x.next, 60), sub: arr(x.sub).filter(y => y && y.t).slice(0, 30).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })) }));
+    repeat: normRepeat(x.repeat), next: str(x.next, 60), spent: Math.max(0, Math.round(+x.spent || 0)), sub: arr(x.sub).filter(y => y && y.t).slice(0, 30).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })) }));
   // Шаблоны дня: в старых копиях их нет — тогда шаблоны по умолчанию. Пустой список — пользователь удалил все.
   const tplItem = y => ({ title: str(y.title, 120), cat: str(y.cat, 40) || 'other', type: TYPES[y.type] ? y.type : 'activity', start: isTime(y.start) ? tm(y.start) : '', end: isTime(y.end) ? tm(y.end) : '', remind: normRemind(y.remind), important: !!y.important });
   c.templates = Array.isArray(raw.templates) ? raw.templates.filter(x => x && x.name).slice(0, 30).map(x => ({ id: str(x.id, 60) || uid('tpl'), name: str(x.name, 60), items: arr(x.items).filter(y => y && y.title).slice(0, 40).map(tplItem) })) : clone(DEFAULT_TEMPLATES);
@@ -138,8 +149,19 @@ export function normalize(raw) {
     Object.keys(d.h || {}).forEach(i => { if (d.h[i] === 1) o.h[i] = 1; });
     if (d.note) o.note = str(d.note, 1000);
     const f = normFrozen(d.f); if (f) o.f = f;
+    // Дневник: оценки 1–5 и часы сна.
+    if (d.j && typeof d.j === 'object') { const j = {}; ['mood', 'energy', 'sleepQ'].forEach(x => { const v = Math.round(+d.j[x]); if (v >= 1 && v <= 5) j[x] = v; }); const h = +d.j.sleepH; if (h > 0 && h <= 24) j.sleepH = Math.round(h * 4) / 4; if (Object.keys(j).length) o.j = j; }
+    // Трекеры: { id трекера: число }. Фокус: { id задачи: секунды }.
+    if (d.t && typeof d.t === 'object') { const t = {}; Object.keys(d.t).slice(0, 100).forEach(x => { const v = +d.t[x]; if (d.t[x] !== null && d.t[x] !== '' && Number.isFinite(v) && Math.abs(v) < 1e9) t[str(x, 40)] = v; }); if (Object.keys(t).length) o.t = t; }
+    if (d.fz && typeof d.fz === 'object') { const z = {}; Object.keys(d.fz).slice(0, 200).forEach(x => { const v = Math.round(+d.fz[x]); if (v > 0 && v <= 86400) z[str(x, 60)] = v; }); if (Object.keys(z).length) o.fz = z; }
     c.log[k] = o;
   });
+  // Трекеры: в старых копиях их нет — тогда трекеры по умолчанию.
+  c.trackers = Array.isArray(raw.trackers) ? raw.trackers.filter(x => x && x.id && x.name).slice(0, 40).map(x => ({ id: str(x.id, 40), name: str(x.name, 40), unit: str(x.unit, 20), goal: x.goal === null || x.goal === '' || x.goal === undefined || !Number.isFinite(+x.goal) ? null : +x.goal, dir: ['up', 'down'].includes(x.dir) ? x.dir : '', body: !!x.body, off: !!x.off })) : clone(DEFAULT_TRACKERS);
+  const fo = raw.focus || {}, run = fo.run, brk = fo.brk;
+  c.focus = { run: run && run.task && +run.start > 0 ? { task: str(run.task, 60), start: +run.start, sig: Math.max(0, +run.sig | 0) } : null, brk: brk && +brk.start > 0 ? { start: +brk.start, len: num(brk.len, 5, 1, 60) } : null, work: num(fo.work, 25, 5, 120), rest: num(fo.rest, 5, 1, 60) };
+  const rv = raw.review || {};
+  c.review = { day: [0, 1, 2, 3, 4, 5, 6].includes(+rv.day) && rv.day !== '' && rv.day !== null ? +rv.day : 0, time: isTime(rv.time) ? tm(rv.time) : '19:00', last: isKey(rv.last) ? rv.last : '' };
   c.features = {};
   Object.keys(raw.features && typeof raw.features === 'object' ? raw.features : {}).forEach(k => { if (/^[a-z0-9-]{1,40}$/.test(k) && raw.features[k] === false) c.features[k] = false; });
   const hs = raw.hist || {};

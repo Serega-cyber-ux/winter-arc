@@ -238,3 +238,34 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .quick{padding:12px 14px}
 .tag svg{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
 @media (max-width:560px){.hide-sm{display:none}}
+/* Таймер фокуса: полоса над нижней панелью */
+#focusbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:40;width:min(560px,calc(100% - 20px))}
+@media (min-width:901px){#focusbar{bottom:18px;left:calc(50% + 120px)}}
+.fbar{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--accent);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
+.fdot{width:10px;height:10px;border-radius:50%;background:var(--accent);flex:none;animation:fpulse 1.6s infinite}
+.fdot.brk{background:var(--ok)}
+@keyframes fpulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.fdot{animation:none}}
+/* Дневник */
+.jform{display:grid;gap:8px}
+.jrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.jsc{display:flex;gap:6px}
+.jsc button{width:36px;height:34px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-weight:600}
+.jsc button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.jtab{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px 10px;align-items:center}
+.corr{padding:8px 0;border-top:1px solid var(--border)}.corr:first-of-type{border-top:0}
+/* Трекеры */
+.spark{width:100%;height:60px;display:block}
+.spark polyline{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.spark circle{fill:var(--accent)}
+.spark .goal{stroke:var(--muted);stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
+.feat.sub{padding-left:18px;border-top-style:dashed}
+/* Сезон */
+.stage{padding:10px 0;border-top:1px solid var(--border)}.stage:first-of-type{border-top:0}
+.stage.next{opacity:.6}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.badge{display:grid;gap:4px;justify-items:center;text-align:center;padding:12px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface2);opacity:.55}
+.badge.got{opacity:1;border-color:var(--accent);background:var(--accent-soft)}
+.badge svg{width:24px;height:24px;color:var(--accent)}
+.badge b{font-size:12.5px}
+.warn-t{color:var(--warn)}

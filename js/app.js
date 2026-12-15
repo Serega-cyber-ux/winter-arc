@@ -11,18 +11,21 @@ import { SCHANGES, restoreDialog } from './settings.js';
 import { viewNotify, viewLook, viewData, viewSettings } from './sections.js';
 import { initAlarms } from './alarm.js';
 import { initPush } from './push.js';
+import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
 import { freezePast } from './schedule.js';
 
-// Разделы по группам: «Планирование» — ежедневное, «Приложение» — уведомления, внешний вид, данные, настройки.
+// Разделы по группам: «Планирование» — ежедневное, «Прогресс» — статистика, дневник, трекеры, сезон,
+// «Приложение» — уведомления, внешний вид, данные, настройки.
 const TABS = [
   ['home', 'Главная', 'home', viewHome, 'plan'], ['schedule', 'Расписание', 'week', viewSchedule, 'plan'], ['tasks', 'Задачи', 'task', viewTasks, 'plan'],
   ['habits', 'Привычки', 'habit', viewHabits, 'plan'], ['goals', 'Цели', 'goal', viewGoals, 'plan'], ['calendar', 'Календарь', 'cal', viewCalendar, 'plan'],
-  ['stats', 'Статистика', 'stats', viewStats, 'plan'],
+  ['stats', 'Статистика', 'stats', viewStats, 'progress'], ['journal', 'Дневник', 'book', viewJournal, 'progress'],
+  ['trackers', 'Трекеры', 'chart', viewTrackers, 'progress'], ['season', 'Сезон', 'trophy', viewSeason, 'progress'],
   ['notify', 'Уведомления', 'bell', viewNotify, 'app'], ['look', 'Персонализация', 'palette', viewLook, 'app'],
   ['data', 'Данные', 'db', viewData, 'app'], ['settings', 'Настройки', 'gear', viewSettings, 'app']
 ];
-const GROUPS = [['plan', 'Планирование'], ['app', 'Приложение']];
+const GROUPS = [['plan', 'Планирование'], ['progress', 'Прогресс'], ['app', 'Приложение']];
 // Убранные функции не показываются в меню. «Главная», «Данные», «Настройки» есть всегда.
 const tabs = () => TABS.filter(t => tabOn(t[0]));
 const navBtn = ([id, n, i]) => `<button class="nav-btn ${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}">${ic(i)}<span>${n}</span></button>`;
@@ -51,6 +54,7 @@ function render() {
   // Переход сразу к нужной карточке раздела (например, плашка «Конфигурация» → «Данные → Конфигурации»).
   if (UI.scrollTo) { const el = document.getElementById(UI.scrollTo); UI.scrollTo = ''; if (el) el.scrollIntoView({ block: 'start' }); }
   m.dataset.tab = t[0];
+  renderFocusBar();
   document.title = t[1] + ' · WINTER ARC';
 }
 UI.render = render;
@@ -118,6 +122,7 @@ onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = 
   if (restored) toast('Данные восстановлены из резервного хранилища браузера.', 'ok');
   initAlarms();
   initPush();
+  initFocus();
   // Перерисовка при смене дня, если вкладка открыта долго.
   let day = new Date().toDateString();
   setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) render(); } }, 60000);
