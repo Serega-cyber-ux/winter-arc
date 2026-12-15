@@ -1,4 +1,4 @@
-// Персонализация: загрузка файлов → разбор → редактируемый предпросмотр → применение только после подтверждения.
+// Импорт из файлов (раздел «Данные»): загрузка файлов → разбор → редактируемый предпросмотр → применение только после подтверждения.
 // Ничего не придумывается: в предпросмотр попадает только найденное в файлах, нераспознанные строки показываются отдельно.
 import { $, $$, esc, uid, clone, fmt, parseKey, isKey, isTime, mins, WD_ORDER, WD_SHORT, toast } from './util.js';
 import { S, save, normalize, snapshot, hasSnapshot, undoSnapshot, TYPES, HORIZONS, PRIORITY, restore } from './store.js';
@@ -17,23 +17,23 @@ const F = (s, i, f) => `data-c="dr" data-s="${s}" data-i="${i}" data-f="${f}"`;
 const inc = (s, i, x) => `<input type="checkbox" ${F(s, i, 'include')} ${x.include !== false ? 'checked' : ''} aria-label="Включить" style="width:18px;height:18px">`;
 const count = L => L.filter(x => x.include !== false).length;
 
-export function viewPerson() {
-  let h = head('Персонализация', 'Загрузите файлы — система найдёт расписание, цели, привычки, ограничения и стиль. Перед применением всё можно проверить и исправить.',
-    hasSnapshot() ? `<button class="btn" data-a="p-undo">${ic('undo')} Отменить последнее применение</button>` : '');
-  if (UI.draft) return h + preview(UI.draft);
-  h += `<div class="grid g2"><div class="card" style="margin:0">
+// Импорт из файлов — верх раздела «Данные». Пока идёт проверка найденного, раздел показывает только её.
+export function importSection() {
+  const undo = hasSnapshot() ? `<button class="btn sm" data-a="p-undo">${ic('undo')} Отменить последнее применение</button>` : '';
+  if (UI.draft) return (undo ? `<div class="row wrap" style="margin-bottom:12px">${undo}</div>` : '') + preview(UI.draft);
+  let h = `<div class="row between wrap" style="margin:0 0 10px;gap:10px"><div><h2>Импорт из файлов</h2><div class="mu xs" style="margin-top:3px">Система найдёт расписание, цели, привычки, ограничения и стиль. Перед применением всё можно проверить и исправить.</div></div>${undo}</div>
+  <div class="grid g2"><div class="card" style="margin:0">
     <div class="drop" data-a="p-pick" id="p-drop">${ic('upload')}<div style="margin-top:8px;font-weight:600">Перетащите файлы сюда или нажмите</div><div class="mu sm">PDF, DOCX, TXT, MD, CSV, JSON, ICS — можно несколько сразу</div></div>
     ${UI.pFiles.length ? `<div class="flist">${UI.pFiles.map((f, i) => `<span class="chip">${ic('file')} ${esc(f.name)} <button class="ib" style="width:22px;height:22px" data-a="p-rm" data-v="${i}" aria-label="Убрать файл">${ic('x')}</button></span>`).join('')}</div>` : ''}
     <label class="fl" for="p-text">Или вставьте текст</label><textarea class="in" id="p-text" rows="6" data-c="p-text" placeholder="Например:\nПн, Ср, Пт 9:00–18:00 работа\nВт 19:00 тренировка\nЦели: выучить 500 слов к 1 марта\nПравила: не планировать ничего после 22:00">${esc(UI.pText)}</textarea>
-    <label class="fl" for="p-style">Описание желаемого стиля</label><textarea class="in" id="p-style" rows="3" data-c="p-style" placeholder="Например: тёмный, премиальный, золотые акценты, без лишней анимации">${esc(UI.pStyle)}</textarea>
     <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn p" data-a="p-run">${ic('spark')} Разобрать</button>${aiReady() ? `<button class="btn" data-a="p-ai">${ic('magic')} Разобрать с ИИ</button>` : ''}</div>
-    <div class="mu xs" style="margin-top:10px">Файлы разбираются прямо в браузере и никуда не отправляются.${aiReady() ? ' Кнопка «Разобрать с ИИ» отправит текст файлов в Claude API с вашим ключом.' : ' Для разбора сложных документов можно подключить ИИ в настройках.'}</div>
+    <div class="mu xs" style="margin-top:10px">Файлы разбираются прямо в браузере и никуда не отправляются.${aiReady() ? ' Кнопка «Разобрать с ИИ» отправит текст файлов в Claude API с вашим ключом.' : ' Для разбора сложных документов можно подключить ИИ ниже, в карточке «Анализ с помощью ИИ».'}</div>
   </div>
   <div class="card" style="margin:0"><div class="card-h"><h2>Что можно загрузить</h2></div><ul class="stack sm" style="margin:0;padding-left:18px">
     <li><b>Расписание</b> — строки вида «Пн 9:00–18:00 работа», «по будням с 9 до 18», «12 декабря 15:00 врач».</li>
     <li><b>Цели, привычки, задачи, приоритеты, правила</b> — списком под заголовками «Цели:», «Привычки:», «Задачи:», «Приоритеты:», «Правила:».</li>
     <li><b>Ограничения</b> — «не планировать после 22:00», «задачам не больше 3 часов в день», «перерыв 15 минут».</li>
-    <li><b>Стиль</b> — раздел «Стиль:» или поле слева: цвета, настроение, шрифты, анимация.</li>
+    <li><b>Стиль</b> — раздел «Стиль:» в файле: цвета, настроение, шрифты, анимация. Описать стиль словами можно и в «Персонализации».</li>
     <li><b>Календарь .ics</b> из Google, Apple или Outlook.</li>
     <li><b>Резервная копия</b> WINTER ARC, копия «Мій план» или старой версии Winter Arc.</li>
   </ul></div></div>`;
@@ -116,7 +116,7 @@ export function applyDraft(d, mode) {
 
 /* ---------- действия ---------- */
 async function run(useAI) {
-  const pt = $('#p-text'), ps = $('#p-style'); if (pt) UI.pText = pt.value; if (ps) UI.pStyle = ps.value;
+  const pt = $('#p-text'); if (pt) UI.pText = pt.value;
   if (!UI.pFiles.length && !UI.pText.trim() && !UI.pStyle.trim()) { toast('Добавьте файлы или текст.'); return; }
   const btn = $(useAI ? '[data-a=p-ai]' : '[data-a=p-run]'); if (btn) { btn.disabled = true; btn.textContent = useAI ? 'ИИ читает файлы…' : 'Разбираю…'; }
   try {
@@ -152,7 +152,6 @@ on({
 });
 export const PCHANGES = {
   'p-text': el => { UI.pText = el.value; },
-  'p-style': el => { UI.pStyle = el.value; },
   'p-mode': el => { UI.pMode = el.value; },
   'dr': el => {
     const x = UI.draft[el.dataset.s][+el.dataset.i], f = el.dataset.f;
@@ -175,5 +174,5 @@ export function addPersonFiles(list) {
 // Перенос данных старой версии трекера с этого же устройства — через тот же предпросмотр.
 export function legacyToDraft(text) {
   const d = emptyDraft(); d.sources.push({ name: 'Данные прошлой версии на этом устройстве', kind: 'Winter Arc', chars: text.length, note: '' });
-  parseJSON(JSON.parse(text), d); UI.draft = d; UI.pErrors = []; UI.tab = 'person'; UI.render();
+  parseJSON(JSON.parse(text), d); UI.draft = d; UI.pErrors = []; UI.tab = 'data'; UI.render();
 }
