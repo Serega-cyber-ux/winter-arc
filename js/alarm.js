@@ -7,6 +7,7 @@ import { $, esc, toast } from './util.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
 import { pushDone, scheduleSync } from './push.js';
+import { isOn } from './features.js';
 
 /* ---------- состояние: что уже выключено и что отложено (на устройстве, отдельно для каждой конфигурации) ---------- */
 const LS = () => 'wa3:alarms:' + S.cfg.meta.id;
@@ -187,6 +188,7 @@ export async function tick() {
   const h = { ...sw.handled }; doneIds.forEach(id => { h[id] = Date.now(); });
   if (Object.keys(h).length) { const st = load(); Object.assign(st.fired, h); st.snooze = st.snooze.filter(s => !h[s.id]); store(st); }
   if (changed) { save(); UI.render(); toast('Отмечено выполненным из уведомления', 'ok'); }
+  if (!isOn('notify')) { if (A.length) { A.length = 0; after(); } return; }
   const due = dueReminders(Date.now(), load());
   if (due.length || A.length) ring(due);
 }

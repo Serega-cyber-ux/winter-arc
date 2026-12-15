@@ -7,14 +7,16 @@ import { THCHANGES } from './appearance.js';
 import { UI, on, head, sw, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
 import { NCHANGES } from './notifysettings.js';
+import { featuresCard, FCHANGES } from './featureui.js';
 import { buildICS } from './calendar.js';
+import { isOn } from './features.js';
 import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect, pushTest, pushStatus, explainStatus } from './push.js';
 
 export const card = (t, body, sub = '', id = '') => `<div class="card"${id ? ` id="${id}"` : ''}><div class="card-h"><div><h2>${t}</h2>${sub ? `<div class="mu xs" style="margin-top:3px">${sub}</div>` : ''}</div></div>${body}</div>`;
 const fileName = () => 'winter-arc-' + (S.cfg.meta.name || 'config').replace(/[^\p{L}\d]+/gu, '-').toLowerCase().slice(0, 30) + '-' + key(today()) + '.json';
 
 export function viewSettings() {
-  return head('Настройки', 'Как приложение строит ваш день: границы дня, планировщик, сезон и категории дел.') + dayCard() + categoriesCard();
+  return head('Настройки', 'Какие функции нужны и как приложение строит ваш день: границы дня, планировщик, сезон и категории дел.') + featuresCard() + dayCard() + categoriesCard();
 }
 export function dayCard() {
   const c = S.cfg, st = c.settings;
@@ -111,7 +113,7 @@ export function restoreDialog(res) {
 }
 on({
   'cal-export': async () => {
-    const only = !!($('#cal-only') && $('#cal-only').checked), r = buildICS(S.cfg, { only });
+    const only = !!($('#cal-only') && $('#cal-only').checked), r = buildICS(S.cfg, { only, feat: { schedule: isOn('schedule'), tasks: isOn('tasks'), habits: isOn('habits') } });
     if (!r.count) { toast(only ? 'Нет дел и задач с напоминаниями. Снимите галочку, чтобы выгрузить всё.' : 'Нечего выгружать: нет будущих дел и задач.', 'bad'); return; }
     await downloadFile('winter-arc-' + key(today()) + '.ics', r.text, 'text/calendar'); toast(`В файле событий: ${r.count}`, 'ok');
   },
@@ -162,7 +164,7 @@ on({
     if (!window.confirm('Очистить текущую конфигурацию: расписание, цели, привычки, задачи, историю? Оформление и настройки останутся. Перед очисткой сохранится точка отката.')) return;
     const c = S.cfg, e = emptyConfig(c.meta.name);
     snapshot();
-    Object.assign(c, { schedule: [], events: [], goals: [], habits: [], tasks: [], priorities: [], rules: [], notes: '', log: {}, profile: e.profile });
+    Object.assign(c, { schedule: [], events: [], goals: [], habits: [], tasks: [], priorities: [], rules: [], notes: '', log: {}, hist: { from: '', to: '' }, profile: e.profile });
     save(); toast('Конфигурация очищена. Вернуть можно кнопкой «Отменить последнее применение» вверху раздела «Данные».'); UI.render();
   }
 });
@@ -171,6 +173,7 @@ on({
 export const SCHANGES = {
   ...THCHANGES,
   ...NCHANGES,
+  ...FCHANGES,
   's-name': el => { S.cfg.profile.name = el.value.trim().slice(0, 60); save(); },
   's-cfg': el => { S.cfg.meta.name = el.value.trim().slice(0, 60) || 'Конфигурация'; save(); UI.render(); },
   's-set': el => {

@@ -3,8 +3,9 @@
 import { $, esc, toast, key, today, addDays, fmt } from './util.js';
 import { S, save, TONES } from './store.js';
 import { REMIND_OPTS, remindersBetween, reminderTitle, startAt } from './remind.js';
-import { UI, on } from './ui.js';
+import { UI, on, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
+import { isOn } from './features.js';
 import { notifyState, previewTone, restartSound, alarmLog, clearAlarmLog, LOG_EV } from './alarm.js';
 
 const N = () => S.cfg.settings.notify;
@@ -28,7 +29,7 @@ export function notifyMain() {
       <select class="in t" data-c="n-tone" aria-label="Мелодия">${Object.entries(TONES).map(([v, t]) => `<option value="${v}"${n.tone === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
       <button class="btn sm" data-a="al-preview">▶ Послушать</button></div>
     <label class="fl">Громкость: <b>${Math.round(n.volume * 100)}%</b></label><input type="range" class="rng" min="5" max="100" step="5" value="${Math.round(n.volume * 100)}" data-c="n-vol" data-u="%" aria-label="Громкость">`,
-    'Мелодия играет, пока приложение открыто (можно свёрнутым). Push-уведомление на iPhone приходит со стандартным звуком системы — как поставить свой звук, написано ниже, в карточке «Свой звук на iPhone».');
+    'Мелодия играет, пока приложение открыто (можно свёрнутым). Push-уведомление на iPhone приходит со стандартным звуком системы' + (isOn('iphone') ? ' — как поставить свой звук, написано ниже, в карточке «Свой звук на iPhone».' : '.'));
 
   h += sec('Напоминания по умолчанию', `<div class="chips">${REMIND_OPTS.map(([m, t]) => `<button type="button" class="chip ${n.defaultRemind.includes(m) ? 'on' : ''}" data-a="n-def" data-v="${m}">${t}</button>`).join('')}</div>`,
     'Сами ставятся во все новые дела и задачи со временем. В окне дела их можно поменять.');
@@ -44,7 +45,7 @@ export function notifyMain() {
   h += sec('Тихие часы', `<div class="row wrap" style="gap:14px">${tgl('quiet', !!n.quietFrom, 'Не беспокоить')}${n.quietFrom ? time('quietFrom', n.quietFrom, 'с') + time('quietTo', n.quietTo, 'до') : ''}</div>`,
     'В это время напоминания не приходят. Исключения — дела, отмеченные «Важное», и сводки. Задачи с высоким приоритетом считаются важными для напоминаний о сроке.');
 
-  h += sec('Повтор, пока не отреагируете', `<div class="row wrap" style="gap:14px"><select class="in t" data-c="n-num" data-f="repeatTimes" aria-label="Сколько раз повторять">${[[0, 'Не повторять'], [2, 'Повторить 2 раза'], [3, 'Повторить 3 раза'], [5, 'Повторить 5 раз']].map(([v, t]) => `<option value="${v}"${n.repeatTimes === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
+  if (isOn('push')) h += sec('Повтор, пока не отреагируете', `<div class="row wrap" style="gap:14px"><select class="in t" data-c="n-num" data-f="repeatTimes" aria-label="Сколько раз повторять">${[[0, 'Не повторять'], [2, 'Повторить 2 раза'], [3, 'Повторить 3 раза'], [5, 'Повторить 5 раз']].map(([v, t]) => `<option value="${v}"${n.repeatTimes === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
       ${n.repeatTimes ? `<select class="in t" data-c="n-num" data-f="repeatEvery" aria-label="Как часто">${[2, 5, 10, 15].map(v => `<option value="${v}"${n.repeatEvery === v ? ' selected' : ''}>каждые ${v} мин</option>`).join('')}</select>` : ''}</div>`,
     'Работает через push-сервер. Если вы не открыли уведомление и не нажали «Выполнено» или «Отложить», сервер пришлёт его снова. На iPhone уведомление не может висеть на экране постоянно — повтор заменяет это.');
   return h + '</div>';
@@ -74,7 +75,7 @@ export function notifyIphone() {
       <li>Готово. Нажмите здесь «Будильники на сегодня» — при первом запуске iPhone спросит разрешение.</li></ol>
       <div class="mu xs" style="margin-top:6px">Будильники одноразовые. Если перенесли дело — нажмите кнопку снова, а лишний будильник выключите в «Часах».</div></details>
     <div class="prev-sec"><b class="sm">Способ 2. Звук календаря</b>
-    <div class="mu xs" style="margin-top:4px">Скачайте файл в карточке «Экспорт в календарь телефона» выше — напоминания придут из «Календаря». Звук для них: <b>Настройки iPhone → Звуки, тактильные сигналы → Предупреждения календаря</b> → любой звук или свой рингтон. Это один звук для всего календаря.</div></div>
+    <div class="mu xs" style="margin-top:4px">${isOn('ics') ? 'Скачайте файл в карточке «Экспорт в календарь телефона» выше — напоминания придут из «Календаря».' : 'Нужна функция «Экспорт в календарь телефона» (сейчас убрана): с её файлом напоминания придут из «Календаря».'} Звук для них: <b>Настройки iPhone → Звуки, тактильные сигналы → Предупреждения календаря</b> → любой звук или свой рингтон. Это один звук для всего календаря.</div></div>
     <div class="prev-sec"><b class="sm">Чтобы push не терялись</b>
     <div class="mu xs" style="margin-top:4px">Настройки iPhone → Уведомления → WINTER ARC: разрешить, «Звуки» включены, стиль «Баннеры» — «Постоянно». В режиме «Фокус» добавьте WINTER ARC в разрешённые приложения.</div></div></div>`;
 }
@@ -91,6 +92,18 @@ export function alarmLines(dayOffset = 0, now = Date.now()) {
   return out.slice(0, 40);
 }
 
+// Будильник «Часов» ставится без даты: он прозвенит в ближайшее наступление этого времени.
+// Поэтому из будильников на завтра безопасно ставить только те, чьё время уже прошло сегодня
+// (раньше текущей минуты) — остальные прозвенели бы ещё сегодня.
+export function splitTomorrow(lines, now = Date.now()) {
+  const d = new Date(now), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  return { now: hm, ok: lines.filter(l => l.slice(0, 5) < hm), later: lines.filter(l => l.slice(0, 5) >= hm) };
+}
+function sendAlarms(lines, off) {
+  const url = 'shortcuts://run-shortcut?name=' + encodeURIComponent(scName()) + '&input=text&text=' + encodeURIComponent(lines.join('\n'));
+  toast(`Передаю в «Команды»: ${lines.length} — ${fmt(addDays(today(), off), { day: 'numeric', month: 'short' })}`, 'ok');
+  location.href = url;
+}
 const changed = () => { save(); UI.render(); };
 on({
   'n-def': el => {
@@ -102,10 +115,17 @@ on({
   'n-alarms': el => {
     const off = +el.dataset.v, lines = alarmLines(off);
     if (!lines.length) { toast(off ? 'На завтра напоминаний нет.' : 'Сегодня больше нет напоминаний.'); return; }
-    const url = 'shortcuts://run-shortcut?name=' + encodeURIComponent(scName()) + '&input=text&text=' + encodeURIComponent(lines.join('\n'));
-    toast(`Передаю в «Команды»: ${lines.length} — ${fmt(addDays(today(), off), { day: 'numeric', month: 'short' })}`, 'ok');
-    location.href = url;
-  }
+    if (!off) return sendAlarms(lines, 0);
+    const sp = splitTomorrow(lines), day = fmt(addDays(today(), 1), { day: 'numeric', month: 'long' });
+    if (!sp.later.length) return sendAlarms(lines.map(l => l + ' · ' + day), 1);
+    UI.modal = { alarms: sp.ok.map(l => l + ' · ' + day) };
+    openModal(`<div class="card-h"><h2>Будильники на завтра</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
+      <div class="stack sm"><div>Будильник в «Часах» ставится без даты и звонит в ближайшее такое время. Сейчас ${esc(sp.now)}, поэтому будильники на завтра позже ${esc(sp.now)} прозвенели бы <b>ещё сегодня</b>.</div>
+      <div class="banner" style="margin:0">${ic('bell')}<div class="grow">${sp.ok.length ? `Можно поставить сейчас: ${sp.ok.length} (до ${esc(sp.now)}). ` : ''}Отложить: ${sp.later.length} — ${sp.later.slice(0, 5).map(l => esc(l.slice(0, 5))).join(', ')}${sp.later.length > 5 ? '…' : ''}. Их поставьте кнопкой «Будильники на сегодня» завтра утром.</div></div></div>
+      <div class="acts">${sp.ok.length ? `<button class="btn p" data-a="n-alarms-ok">⏰ Поставить ${sp.ok.length} сейчас</button>` : ''}<button class="btn ghost" data-a="close">${sp.ok.length ? 'Отмена' : 'Понятно'}</button></div>`);
+    UI.modal = { alarms: sp.ok.map(l => l + ' · ' + day) };
+  },
+  'n-alarms-ok': () => { const L = UI.modal && UI.modal.alarms; closeModal(); if (L && L.length) sendAlarms(L, 1); }
 });
 export const NCHANGES = {
   'n-sw': el => {

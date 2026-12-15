@@ -1,6 +1,6 @@
 // Точка входа: загрузка данных, тема, навигация, маршрутизация разделов и делегирование событий.
 import { $, esc, toast, readFileText } from './util.js';
-import { S, boot, onChange, readBackup, legacyData } from './store.js';
+import { S, boot, save, onChange, readBackup, legacyData } from './store.js';
 import { applyTheme } from './themes.js';
 import { UI, ACTIONS, on, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
@@ -11,6 +11,8 @@ import { SCHANGES, restoreDialog } from './settings.js';
 import { viewNotify, viewLook, viewData, viewSettings } from './sections.js';
 import { initAlarms } from './alarm.js';
 import { initPush } from './push.js';
+import { tabOn, isOn } from './features.js';
+import { freezePast } from './schedule.js';
 
 // Разделы по группам: «Планирование» — ежедневное, «Приложение» — уведомления, внешний вид, данные, настройки.
 const TABS = [
@@ -21,20 +23,25 @@ const TABS = [
   ['data', 'Данные', 'db', viewData, 'app'], ['settings', 'Настройки', 'gear', viewSettings, 'app']
 ];
 const GROUPS = [['plan', 'Планирование'], ['app', 'Приложение']];
+// Убранные функции не показываются в меню. «Главная», «Данные», «Настройки» есть всегда.
+const tabs = () => TABS.filter(t => tabOn(t[0]));
 const navBtn = ([id, n, i]) => `<button class="nav-btn ${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}">${ic(i)}<span>${n}</span></button>`;
 const grouped = list => GROUPS.map(([g, name]) => { const L = list.filter(t => t[4] === g); return L.length ? `<div class="nav-grp">${name}</div>${L.map(navBtn).join('')}` : ''; }).join('');
-const MOBILE = ['home', 'schedule', 'tasks', 'habits'];
+// Нижняя панель телефона: «Главная» и три первых включённых раздела планирования, остальное — в «Ещё».
+const MOBILE_ORDER = ['home', 'schedule', 'tasks', 'habits', 'goals', 'calendar', 'stats'];
+const mobile = () => MOBILE_ORDER.filter(tabOn).slice(0, 4);
 const ALL_CHANGES = { ...CHANGES, ...PCHANGES, ...SCHANGES };
 
 function nav() {
   $('#side').innerHTML = `<div class="brand">WINTER ARC</div><div class="brand-sub">система дисциплины и прогресса</div>
-    ${grouped(TABS)}
+    ${grouped(tabs())}
     <div class="grow"></div><div class="cfg-pill" data-a="go" data-v="data" data-s="cfgs" title="Конфигурации">Конфигурация<b>${esc(S.cfg.meta.name)}</b></div>`;
-  const more = !MOBILE.includes(UI.tab);
-  $('#tabbar').innerHTML = TABS.filter(t => MOBILE.includes(t[0])).map(([id, n, i]) => `<button class="${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}">${ic(i)}<span>${n}</span></button>`).join('') + `<button class="${more ? 'on' : ''}" data-a="more">${ic('more')}<span>Ещё</span></button>`;
+  const M = mobile(), more = !M.includes(UI.tab);
+  $('#tabbar').innerHTML = tabs().filter(t => M.includes(t[0])).map(([id, n, i]) => `<button class="${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}">${ic(i)}<span>${n}</span></button>`).join('') + `<button class="${more ? 'on' : ''}" data-a="more">${ic('more')}<span>Ещё</span></button>`;
 }
 
 function render() {
+  if (!tabOn(UI.tab)) UI.tab = 'home';
   const t = TABS.find(x => x[0] === UI.tab) || TABS[0];
   nav();
   const m = $('#main'), y = window.scrollY, same = m.dataset.tab === t[0];
@@ -50,15 +57,19 @@ UI.render = render;
 
 on({
   'go': el => { UI.tab = el.dataset.v; UI.scrollTo = el.dataset.s || ''; closeModal(); render(); },
-  'more': () => openModal(`<div class="card-h"><h2>Разделы</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div><div>${grouped(TABS.filter(t => !MOBILE.includes(t[0])))}</div>`),
+  'more': () => openModal(`<div class="card-h"><h2>Разделы</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div><div>${grouped(tabs().filter(t => !mobile().includes(t[0])))}</div>`),
   'legacy-import': () => { try { legacyToDraft(legacyData()); } catch (e) { toast('Не удалось прочитать старые данные: ' + e.message, 'bad'); } },
   'legacy-hide': () => { UI.legacyHidden = true; try { sessionStorage.setItem('wa3:legacy-hidden', '1'); } catch (e) {} render(); }
 });
 
 /* ---------- делегирование событий ---------- */
+// Перед любым действием прошедшие дни фиксируются: правка привычки или расписания сразу после полуночи
+// не должна задеть вчерашний день.
+const keepHistory = () => { try { if (freezePast()) save(); } catch (e) { console.error(e); } };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   const fn = ACTIONS[el.dataset.a]; if (!fn) return;
+  keepHistory();
   if (el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
   try { const r = fn(el, e); if (r && r.catch) r.catch(err => toast(err.message || String(err), 'bad')); }
   catch (err) { console.error(err); toast(err.message || String(err), 'bad'); }
@@ -66,6 +77,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-c]'); if (!el) return;
   const fn = ALL_CHANGES[el.dataset.c]; if (!fn) return;
+  keepHistory();
   try { fn(el, e); } catch (err) { console.error(err); toast(err.message || String(err), 'bad'); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').innerHTML) closeModal(); });
@@ -75,7 +87,10 @@ $('#f-backup').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
     const res = readBackup(await readFileText(f));
-    if (!res) { toast('Это не резервная копия WINTER ARC. Такие файлы загружаются через «Данные → Импорт из файлов».', 'bad'); addPersonFiles([f]); UI.tab = 'data'; render(); return; }
+    if (!res) {
+      if (!isOn('import')) { toast('Это не резервная копия WINTER ARC.', 'bad'); return; }
+      toast('Это не резервная копия WINTER ARC. Такие файлы загружаются через «Данные → Импорт из файлов».', 'bad'); addPersonFiles([f]); UI.tab = 'data'; render(); return;
+    }
     restoreDialog(res);
   } catch (err) { toast(err.message, 'bad'); }
 });
@@ -88,13 +103,15 @@ window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => {
   e.preventDefault(); dragN = 0;
   const L = e.dataTransfer && [...e.dataTransfer.files]; if (!L || !L.length) return;
+  if (!isOn('import')) { toast('Импорт из файлов убран. Вернуть: «Настройки» → «Функции приложения».'); return; }
   UI.tab = 'data'; addPersonFiles(L);
 });
 
 /* ---------- запуск ---------- */
-onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = null; } });
+onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = null; keepHistory(); } });
 (async () => {
   const { restored } = await boot();
+  keepHistory();
   try { UI.legacyHidden = !!sessionStorage.getItem('wa3:legacy-hidden'); } catch (e) {}
   applyTheme(S.cfg.theme);
   render();
@@ -103,6 +120,6 @@ onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = 
   initPush();
   // Перерисовка при смене дня, если вкладка открыта долго.
   let day = new Date().toDateString();
-  setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; if (!$('#modal').innerHTML) render(); } }, 60000);
+  setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) render(); } }, 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

@@ -8,6 +8,7 @@ import { conflict, freeSlots, autoPlan } from './schedule.js';
 import { UI, on, catOptions, dayChips, openModal, closeModal } from './ui.js';
 import { dayModal } from './views.js';
 import { ic } from './icons.js';
+import { isOn } from './features.js';
 
 const val = id => { const e = $('#' + id); return e ? e.value.trim() : ''; };
 const opts = (obj, sel) => Object.entries(obj).map(([v, n]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${esc(n)}</option>`).join('');
@@ -21,15 +22,23 @@ const ask = t => window.confirm(t);
 // Выбор напоминания + подсказка, если системные уведомления ещё не разрешены.
 // Новому делу ставятся напоминания по умолчанию из настроек. Если у дела нет времени, напоминания по умолчанию
 // молча не сохраняются; ошибку показываем, только если напоминания выбрали вручную.
+// Функция «Напоминания» убрана — полей нет, а сохранённые напоминания дела не трогаются (см. remKeep).
 const remSel = (x, isNew) => {
   UI.remTouched = false;
+  if (!isOn('notify')) return '';
   const cur = normRemind(x.remind) || (isNew ? S.cfg.settings.notify.defaultRemind : []);
   return `<div class="fl">Напоминания <span class="mu">— можно выбрать несколько</span></div><div class="chips" id="m-rems">${REMIND_OPTS.map(([m, n]) => `<button type="button" class="chip ${cur.includes(m) ? 'on' : ''}" data-a="rem-tog" data-v="${m}" aria-pressed="${cur.includes(m)}">${n}</button>`).join('')}</div>
   <label class="row sm" style="margin-top:10px;gap:8px"><input type="checkbox" id="m-imp" ${x.important ? 'checked' : ''} style="width:18px;height:18px"> Важное — напоминает и в тихие часы</label>`;
 };
 const readRem = () => normRemind($$('#m-rems .chip.on').map(b => +b.dataset.v));
 const remCheck = (remind, hasTime, msg) => { if (remind && !hasTime) return UI.remTouched ? err(msg) : null; return remind; };
-const remHint = () => notifyState() === 'default' ? `<div class="row wrap mu xs" style="margin-top:6px;gap:8px">Напоминание прозвенит в открытом приложении. Чтобы получать и системные уведомления — <button type="button" class="btn sm ghost" data-a="al-perm">${ic('bell')} разрешите их</button></div>` : '';
+// Напоминания и «важное» из формы — или прежние значения, если функция «Напоминания» убрана.
+const remFields = (old, hasTime, msg) => {
+  if (!isOn('notify')) return { remind: old ? old.remind : null, important: !!(old && old.important) };
+  const remind = remCheck(readRem(), hasTime, msg); if (remind === false) return null;
+  return { remind, important: !!($('#m-imp') && $('#m-imp').checked) };
+};
+const remHint = () => isOn('notify') && notifyState() === 'default' ? `<div class="row wrap mu xs" style="margin-top:6px;gap:8px">Напоминание прозвенит в открытом приложении. Чтобы получать и системные уведомления — <button type="button" class="btn sm ghost" data-a="al-perm">${ic('bell')} разрешите их</button></div>` : '';
 const findIn = (list, id) => S.cfg[list].find(x => x.id === id);
 const rerender = () => UI.render();
 
@@ -63,8 +72,8 @@ on({
     if (start && !isTime(start) || end && !isTime(end)) return err('Время указано неверно.');
     if (end && !start) return err('Укажите время начала.');
     if (start && end && mins(end) === mins(start)) return err('Конец совпадает с началом. Если дело идёт через полночь (например, сон 23:00–07:00), просто укажите конец раньше начала.');
-    const remind = remCheck(readRem(), start, 'Для напоминания укажите время начала.'); if (remind === false) return;
-    const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note'), remind, important: !!($('#m-imp') && $('#m-imp').checked) };
+    const rf = remFields(id && (findIn('events', id) || findIn('schedule', id)), start, 'Для напоминания укажите время начала.'); if (!rf) return;
+    const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note'), ...rf };
     if (kind === 'event') {
       const date = val('m-date'); if (!isKey(date)) return err('Укажите дату.');
       const x = id && findIn('events', id); if (x) Object.assign(x, base, { date }); else S.cfg.events.push({ id: uid('e'), ...base, date });
@@ -112,8 +121,8 @@ function taskForm(t = {}) {
   openModal(`${formHead(n ? 'Новая задача' : 'Задача', n ? '' : 'del-task', t.id)}<input type="hidden" id="m-id" value="${esc(t.id || '')}">
   <label class="fl" for="m-title">Что сделать</label><input class="in" id="m-title" value="${esc(t.title || '')}" maxlength="160" autofocus>
   <div class="grid g3"><div><label class="fl" for="m-pr">Приоритет</label><select class="in" id="m-pr">${opts(PRIORITY, t.priority || 2)}</select></div><div><label class="fl" for="m-dur">Длительность, мин</label><input class="in" type="number" min="5" max="600" step="5" id="m-dur" value="${t.duration || 30}"></div><div><label class="fl" for="m-due">Срок</label><input class="in" type="date" id="m-due" value="${esc(t.due || '')}"></div></div>
-  <div class="grid g2"><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(t.cat || 'other')}</select></div><div><label class="fl" for="m-goal">Цель</label><select class="in" id="m-goal"><option value="">— без цели —</option>${goals}</select></div></div>
-  <div class="prev-sec"><div class="row between"><b>Когда делать</b><span class="mu xs">необязательно — можно распланировать автоматически</span></div>
+  <div class="grid g2"><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(t.cat || 'other')}</select></div>${isOn('goals') ? `<div><label class="fl" for="m-goal">Цель</label><select class="in" id="m-goal"><option value="">— без цели —</option>${goals}</select></div>` : ''}</div>
+  <div class="prev-sec"><div class="row between"><b>Когда делать</b><span class="mu xs">${isOn('autoplan') ? 'необязательно — можно распланировать автоматически' : 'необязательно'}</span></div>
   <div class="grid g3"><div><label class="fl" for="m-pd">День</label><input class="in" type="date" id="m-pd" value="${esc(t.plan ? t.plan.date : '')}"></div><div><label class="fl" for="m-ps">Время</label><input class="in" type="time" id="m-ps" value="${esc(t.plan ? t.plan.start : '')}"></div></div>${remSel(t, n)}${remHint()}<div id="m-free" class="chips" style="margin-top:8px"></div></div>
   ${errBox}<div class="acts"><button class="btn p" data-a="save-task">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
   showFree();
@@ -141,7 +150,8 @@ on({
     if (!(dur >= 5 && dur <= 600)) return err('Длительность — от 5 до 600 минут.');
     if (ps && !pd) return err('Укажите день для выбранного времени.');
     if (pd && due && pd > due) return err('День выполнения позже срока.');
-    const remind = remCheck(readRem(), pd && ps, 'Для напоминания укажите день и время, когда делать задачу.'); if (remind === false) return;
+    const old = id && findIn('tasks', id);
+    const rf = remFields(old, pd && ps, 'Для напоминания укажите день и время, когда делать задачу.'); if (!rf) return;
     if (pd && ps) {
       const st = S.cfg.settings;
       // Пересечение и выход за границы дня — предупреждения: их можно обойти кнопкой «Всё равно сохранить».
@@ -150,7 +160,8 @@ on({
       const c = conflict(pd, ps, dur, id); if (c) warns.push(`Пересекается с «${c.title}» (${c.start}${c.end ? '–' + c.end : ''}) с учётом запаса ${st.bufferMin} мин между делами.`);
       if (warns.length && !force) return warnForce(warns.join(' ') + ' Выберите свободное окно ниже — или сохраните так.', 'save-task');
     }
-    const data = { title, priority: +val('m-pr'), duration: dur, due, cat: val('m-cat'), goalId: val('m-goal'), plan: pd ? { date: pd, start: ps } : null, remind, important: !!($('#m-imp') && $('#m-imp').checked) };
+    const goalId = isOn('goals') ? val('m-goal') : (old ? old.goalId : '');
+    const data = { title, priority: +val('m-pr'), duration: dur, due, cat: val('m-cat'), goalId, plan: pd ? { date: pd, start: ps } : null, ...rf };
     const t = id && findIn('tasks', id); if (t) Object.assign(t, data); else S.cfg.tasks.push({ id: uid('t'), ...data, done: false, doneAt: 0 });
     save(); closeModal(); toast('Задача сохранена', 'ok'); rerender();
   },
@@ -215,9 +226,9 @@ function habitForm(h = {}) {
   openModal(`${formHead(n ? 'Новая привычка' : 'Привычка', n ? '' : 'del-habit', h.id)}<input type="hidden" id="m-id" value="${esc(h.id || '')}">
   <label class="fl" for="m-title">Привычка</label><input class="in" id="m-title" value="${esc(h.title || '')}" maxlength="120" autofocus>
   <div class="fl">Дни</div><div id="m-days">${dayChips(h.days || [0, 1, 2, 3, 4, 5, 6], 'm-day')}</div>
-  <div class="grid g2"><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(h.cat || 'other')}</select></div><div><label class="fl" for="m-hra">Напомнить в</label><input class="in" type="time" id="m-hra" value="${esc(h.remindAt || '')}"></div></div>
-  <div class="mu xs" style="margin-top:6px">В дни привычки в это время придёт «Пора: ${esc(h.title || 'привычка')}». Если привычка уже отмечена — не придёт. Пусто — без напоминания.</div>
-  <label class="row sm" style="margin-top:10px;gap:8px"><input type="checkbox" id="m-imp" ${h.important ? 'checked' : ''} style="width:18px;height:18px"> Важное — напоминает и в тихие часы</label>${remHint()}
+  <div class="grid g2"><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(h.cat || 'other')}</select></div>${isOn('notify') ? `<div><label class="fl" for="m-hra">Напомнить в</label><input class="in" type="time" id="m-hra" value="${esc(h.remindAt || '')}"></div>` : ''}</div>
+  ${isOn('notify') ? `<div class="mu xs" style="margin-top:6px">В дни привычки в это время придёт «Пора: ${esc(h.title || 'привычка')}». Если привычка уже отмечена — не придёт. Пусто — без напоминания.</div>
+  <label class="row sm" style="margin-top:10px;gap:8px"><input type="checkbox" id="m-imp" ${h.important ? 'checked' : ''} style="width:18px;height:18px"> Важное — напоминает и в тихие часы</label>` : ''}${remHint()}
   ${errBox}<div class="acts"><button class="btn p" data-a="save-habit">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
 }
 on({
@@ -226,9 +237,9 @@ on({
   'save-habit': () => {
     const id = val('m-id'), title = val('m-title'), days = chosenDays();
     if (!title) return err('Введите привычку.'); if (!days.length) return err('Выберите хотя бы один день.');
-    const remindAt = val('m-hra'); if (remindAt && !isTime(remindAt)) return err('Время напоминания указано неверно.');
-    const data = { title, days, cat: val('m-cat'), remindAt, important: !!($('#m-imp') && $('#m-imp').checked) };
-    const h = id && findIn('habits', id); if (h) Object.assign(h, data); else S.cfg.habits.push({ id: uid('h'), ...data });
+    const h = id && findIn('habits', id), keep = !isOn('notify');
+    const remindAt = keep ? (h ? h.remindAt : '') : val('m-hra'); if (remindAt && !isTime(remindAt)) return err('Время напоминания указано неверно.');
+    const data = { title, days, cat: val('m-cat'), remindAt, important: keep ? !!(h && h.important) : !!($('#m-imp') && $('#m-imp').checked) }; if (h) Object.assign(h, data); else S.cfg.habits.push({ id: uid('h'), ...data });
     save(); closeModal(); toast('Сохранено', 'ok'); rerender();
   },
   'del-habit': el => { if (!ask('Удалить привычку? Отметки по ней останутся в истории.')) return; S.cfg.habits = S.cfg.habits.filter(h => h.id !== el.dataset.v); save(); closeModal(); rerender(); }

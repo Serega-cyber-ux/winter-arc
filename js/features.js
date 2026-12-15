@@ -1,0 +1,78 @@
+// Функции приложения: что можно убрать и вернуть («Настройки → Функции приложения»).
+// По умолчанию включено всё. Выбор хранится в конфигурации (cfg.features: { id: false }) и попадает
+// в резервную копию. Убранная функция пропадает из меню, главной, форм, статистики и напоминаний,
+// но её данные остаются и возвращаются при включении. Удалить данные можно отдельной кнопкой.
+// «Главная», «Настройки» и «Данные» остаются всегда.
+import { S } from './store.js';
+
+export const GROUPS = [
+  ['plan', 'Планирование'], ['progress', 'Фокус и прогресс'], ['home', 'Карточки на главной'],
+  ['notify', 'Уведомления'], ['comfort', 'Удобство'], ['app', 'Приложение и данные']
+];
+
+const logWipe = (c, part) => Object.values(c.log).forEach(d => { if (part === 's') d.s = {}; if (part === 'h') d.h = {}; if (d.f) d.f[part] = []; });
+
+// id, группа, название, описание, зависимости (без них функция не работает), раздел меню,
+// data — сколько записей хранится, wipe — удалить эти записи.
+export const FEATURES = [
+  { id: 'schedule', g: 'plan', name: 'Расписание', tab: 'schedule', desc: 'Регулярные и разовые дела, неделя по часам. Без него в плане дня остаются только задачи.',
+    data: c => c.schedule.length + c.events.length, wipe: c => { c.schedule = []; c.events = []; logWipe(c, 's'); }, wipeNote: 'Отметки выполнения дел за прошлые дни тоже удалятся, и проценты прошлых дней пересчитаются.' },
+  { id: 'tasks', g: 'plan', name: 'Задачи', tab: 'tasks', desc: 'Задачи со сроками, приоритетами и временем выполнения.',
+    data: c => c.tasks.length, wipe: c => { c.tasks = []; } },
+  { id: 'autoplan', g: 'plan', name: 'Автопланировщик', deps: ['tasks'], desc: 'Кнопка «Распланировать»: раскладывает задачи по свободным окнам.' },
+  { id: 'habits', g: 'plan', name: 'Привычки', tab: 'habits', desc: 'Ежедневные отметки, серии и процент выполнения привычек.',
+    data: c => c.habits.length, wipe: c => { c.habits = []; logWipe(c, 'h'); }, wipeNote: 'Отметки привычек за прошлые дни тоже удалятся, и проценты прошлых дней пересчитаются.' },
+  { id: 'goals', g: 'plan', name: 'Цели', tab: 'goals', desc: 'Цели на неделю, месяц и сезон с шагами и прогрессом.',
+    data: c => c.goals.length, wipe: c => { c.goals = []; c.tasks.forEach(t => { t.goalId = ''; }); } },
+  { id: 'calendar', g: 'plan', name: 'Календарь', tab: 'calendar', desc: 'Месяц с цветом выполнения по дням и окном дня.' },
+
+  { id: 'stats', g: 'progress', name: 'Статистика', tab: 'stats', desc: 'Выполнение по дням, дням недели, категориям и привычкам.' },
+
+  { id: 'h-tiles', g: 'home', name: 'Сводка дня', desc: 'Плитки на главной: процент за сегодня, серия, день сезона, открытые задачи.' },
+  { id: 'h-next', g: 'home', name: 'Далее', desc: 'Ближайшее дело сегодня.' },
+  { id: 'h-goals', g: 'home', name: 'Цели на главной', deps: ['goals'], desc: 'Четыре главные незавершённые цели с прогрессом.' },
+  { id: 'h-habits', g: 'home', name: 'Привычки на главной', deps: ['habits'], desc: 'Отметка привычек дня прямо на главной.' },
+  { id: 'h-prio', g: 'home', name: 'Приоритеты', desc: 'Список ваших приоритетов.',
+    data: c => c.priorities.length, wipe: c => { c.priorities = []; } },
+  { id: 'h-rules', g: 'home', name: 'Правила дня', desc: 'Список ваших правил на каждый день.',
+    data: c => c.rules.length, wipe: c => { c.rules = []; } },
+  { id: 'h-free', g: 'home', name: 'Свободное время', desc: 'Свободные окна выбранного дня.' },
+
+  { id: 'notify', g: 'notify', name: 'Напоминания', tab: 'notify', desc: 'Сигнал со звуком в открытом приложении, системные уведомления, сводки, тихие часы. Если убрать — ничего не звенит, а напоминания в делах сохраняются.' },
+  { id: 'push', g: 'notify', name: 'Push при закрытом приложении', deps: ['notify'], desc: 'Уведомления с вашего сервера, когда приложение закрыто. Если убрать — сервер перестанет присылать напоминания этого устройства.' },
+  { id: 'ics', g: 'notify', name: 'Экспорт в календарь телефона', deps: ['notify'], desc: 'Файл .ics с делами и напоминаниями для календаря телефона.' },
+  { id: 'iphone', g: 'notify', name: 'Свой звук на iPhone', deps: ['notify'], desc: 'Будильники в «Часах» через «Команды» и подсказки про звук календаря.' },
+
+  { id: 'look', g: 'app', name: 'Персонализация', tab: 'look', desc: 'Раздел оформления: шаблоны, цвета, шрифты, имя. Если убрать — текущее оформление останется.' },
+  { id: 'import', g: 'app', name: 'Импорт из файлов', desc: 'Загрузка расписания, целей и привычек из файлов в разделе «Данные».' },
+  { id: 'ai', g: 'app', name: 'Ключ ИИ', desc: 'Ключ Claude API для разбора сложных файлов. Сам ключ при выключении не удаляется.' }
+];
+export const FMAP = Object.fromEntries(FEATURES.map(f => [f.id, f]));
+// Раздел меню → функция, которая его показывает. «Главная», «Данные», «Настройки» сюда не входят.
+export const TAB_FEATURE = Object.fromEntries(FEATURES.filter(f => f.tab).map(f => [f.tab, f.id]));
+
+// Включена ли функция сама по себе (без учёта зависимостей).
+export const ownOn = id => !(S.cfg && S.cfg.features && S.cfg.features[id] === false);
+// Работает ли функция: включена она и всё, от чего она зависит.
+export const isOn = id => on_(id, {});
+function on_(id, seen) {
+  if (!FMAP[id]) return true;
+  if (!ownOn(id) || seen[id]) return false;
+  seen[id] = 1;
+  return (FMAP[id].deps || []).every(d => on_(d, seen));
+}
+export const tabOn = tab => !TAB_FEATURE[tab] || isOn(TAB_FEATURE[tab]);
+// Какие функции перестанут работать, если убрать id (сама id не входит).
+export function dependents(id) {
+  const out = [], walk = x => FEATURES.forEach(f => { if ((f.deps || []).includes(x) && !out.includes(f)) { out.push(f); walk(f.id); } });
+  walk(id); return out.filter(f => ownOn(f.id));
+}
+// Чего не хватает для работы функции (включённые сами, но убранные зависимости).
+export const missingDeps = id => (FMAP[id] && FMAP[id].deps || []).filter(d => !isOn(d));
+
+export function setFeature(id, on) {
+  if (!FMAP[id]) return;
+  if (on) delete S.cfg.features[id]; else S.cfg.features[id] = false;
+}
+export const dataCount = id => (FMAP[id] && FMAP[id].data ? FMAP[id].data(S.cfg) : 0);
+export function wipeData(id) { const f = FMAP[id]; if (f && f.wipe) f.wipe(S.cfg); }

@@ -2,19 +2,74 @@
 // и планировщик задач, который не ставит ничего поверх занятого времени и не забивает весь свободный день.
 import { S, dayLog } from './store.js';
 import { key, parseKey, addDays, today, mins, hhmm } from './util.js';
+import { isOn } from './features.js';
+
+/* ---------- история: прошлые дни не меняются задним числом ----------
+   Прошедший день считается по тем регулярным делам и привычкам, которые стояли в нём тогда.
+   Когда день проходит, его состав записывается в log[k].f (снимок), и дальше прогресс, серия и статистика
+   этого дня берутся из снимка. Новая, изменённая или удалённая привычка или регулярное дело
+   меняют только сегодняшний и будущие дни. Разовые дела и задачи привязаны к дате сами и снимков не требуют.
+   Старые данные без снимков: при первом запуске после обновления прошлые дни фиксируются такими,
+   какими приложение показывает их сейчас, — проценты и серии после обновления не прыгают. */
+const EMPTY = { s: [], h: [] };
+function liveSched(k) {
+  const w = parseKey(k).getDay();
+  return S.cfg.schedule.filter(x => x.days.includes(w) && !(x.from && k < x.from) && !(x.until && k > x.until));
+}
+const liveHabits = k => { const w = parseKey(k).getDay(); return S.cfg.habits.filter(h => h.days.includes(w)); };
+// Снимок дня k по текущим определениям; null — если в дне нет ни регулярных дел, ни привычек.
+export function snapshotDay(k) {
+  const s = liveSched(k).map(x => [x.id, x.title, x.cat, x.type, x.start, x.end]), h = liveHabits(k).map(x => [x.id, x.title, x.cat]);
+  return s.length || h.length ? { s, h } : null;
+}
+// Снимок прошлого дня или null, если день считается по текущим данным (сегодня, будущее, очень старые дни).
+export function frozen(k) {
+  const h = S.cfg && S.cfg.hist;
+  if (!h || !h.to || k > h.to || (h.from && k < h.from)) return null;
+  const d = S.cfg.log[k]; return (d && d.f) || EMPTY;
+}
+// Зафиксировать все прошедшие дни, которые ещё не зафиксированы. Возвращает true, если что-то записано.
+export function freezePast(now = today()) {
+  const c = S.cfg; if (!c) return false;
+  const h = c.hist || (c.hist = { from: '', to: '' }), y = key(addDays(now, -1));
+  if (h.to && h.to >= y) return false;
+  let start;
+  if (h.to) start = key(addDays(parseKey(h.to), 1));
+  else {
+    const first = [Object.keys(c.log).sort()[0], c.settings.season.start].filter(Boolean).sort()[0] || y;
+    const lim = key(addDays(now, -730));
+    start = first < lim ? lim : first > y ? y : first;
+    h.from = start;
+  }
+  for (let d = parseKey(start); key(d) <= y; d = addDays(d, 1)) {
+    const k = key(d), f = snapshotDay(k);
+    if (f) dayLog(k, true).f = f;
+  }
+  h.to = y;
+  return true;
+}
 
 // Все пункты дня: регулярные + разовые + задачи, запланированные на этот день.
+// Убранные функции («Расписание», «Задачи») в день не попадают. Прошлые дни — по снимку.
 export function dayItems(k) {
-  const d = parseKey(k), w = d.getDay(), c = S.cfg, L = [];
-  c.schedule.forEach(x => {
-    if (!x.days.includes(w)) return;
-    if (x.from && k < x.from) return; if (x.until && k > x.until) return;
-    L.push({ kind: 'sched', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end });
-  });
-  c.events.forEach(x => { if (x.date === k) L.push({ kind: 'event', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }); });
-  c.tasks.forEach(t => { if (t.plan && t.plan.date === k) L.push({ kind: 'task', id: t.id, ref: t, title: t.title, cat: t.cat, type: 'activity', start: t.plan.start, end: t.plan.start ? hhmm((mins(t.plan.start) + t.duration) % 1440) : '' }); });
+  const c = S.cfg, L = [], fz = frozen(k);
+  if (isOn('schedule')) {
+    if (fz) fz.s.forEach(([id, title, ct, type, start, end]) => { const x = c.schedule.find(y => y.id === id); L.push({ kind: 'sched', id, ref: x || { id, title }, title, cat: ct, type, start, end, past: true }); });
+    else liveSched(k).forEach(x => L.push({ kind: 'sched', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }));
+    c.events.forEach(x => { if (x.date === k) L.push({ kind: 'event', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }); });
+  }
+  if (isOn('tasks')) c.tasks.forEach(t => { if (t.plan && t.plan.date === k) L.push({ kind: 'task', id: t.id, ref: t, title: t.title, cat: t.cat, type: 'activity', start: t.plan.start, end: t.plan.start ? hhmm((mins(t.plan.start) + t.duration) % 1440) : '' }); });
   return L.sort((a, b) => (mins(a.start) - mins(b.start)) || a.title.localeCompare(b.title));
 }
+// Привычки дня: прошлые дни — по снимку (удалённая привычка остаётся в своих днях), остальные — по текущим.
+export function dayHabits(k) {
+  if (!isOn('habits')) return [];
+  const fz = frozen(k);
+  if (!fz) return liveHabits(k);
+  return fz.h.map(([id, title, ct]) => S.cfg.habits.find(x => x.id === id) || { id, title, cat: ct, days: [], remindAt: '', past: true });
+}
+// Стояла ли привычка в этот день.
+export const habitDue = (hb, k) => { const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
 
 // Статус пункта: 1 — выполнено, 2 — пропущено, 0 — в плане.
 export function itemState(k, it) {
@@ -25,8 +80,8 @@ export function itemState(k, it) {
 export const counts = it => it.type === 'activity';
 
 export function dayProgress(k) {
-  const L = dayItems(k).filter(counts), c = S.cfg, w = parseKey(k).getDay();
-  const H = c.habits.filter(h => h.days.includes(w)), lg = dayLog(k);
+  const L = dayItems(k).filter(counts), c = S.cfg;
+  const H = dayHabits(k), lg = dayLog(k);
   const done = L.filter(it => itemState(k, it) === 1).length + H.filter(h => lg.h[h.id]).length;
   const total = L.length + H.length;
   return { done, total, p: total ? done / total : 0, hasMarks: !!(c.log[k] && (Object.keys(c.log[k].s).length || Object.keys(c.log[k].h).length)) };

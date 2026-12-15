@@ -6,7 +6,8 @@
 //   due     — срок задачи (settings.notify.dueTime): в день срока и, если включено, накануне;
 //   morning — утренняя сводка дня, evening — вечерний итог.
 // Тихие часы (settings.notify.quietFrom–quietTo) глушат всё, кроме важных дел и сводок.
-import { dayItems, itemState, counts } from './schedule.js';
+import { dayItems, itemState, counts, dayHabits } from './schedule.js';
+import { isOn } from './features.js';
 import { S, cat, dayLog, PRIORITY } from './store.js';
 import { key, parseKey, addDays, mins, normRemind } from './util.js';
 export { normRemind };
@@ -34,14 +35,16 @@ export function inQuiet(ts, from = nf().quietFrom, to = nf().quietTo) {
 export function daySummary(k) {
   const L = dayItems(k).filter(it => counts(it) && itemState(k, it) !== 2), timed = L.filter(it => it.start);
   const done = L.filter(it => it.kind === 'task' ? it.ref.done : itemState(k, it) === 1).length;
-  const due = S.cfg.tasks.filter(t => !t.done && t.due === k).length;
-  const habits = S.cfg.habits.filter(h => h.days.includes(parseKey(k).getDay())), hDone = habits.filter(h => dayLog(k).h[h.id]).length;
+  const due = isOn('tasks') ? S.cfg.tasks.filter(t => !t.done && t.due === k).length : 0;
+  const habits = dayHabits(k), hDone = habits.filter(h => dayLog(k).h[h.id]).length;
   return { total: L.length, done, first: timed[0] ? { title: timed[0].title, start: timed[0].start } : null, due, habits: habits.length, hDone };
 }
 
 // Все напоминания, которые срабатывают в промежутке [from, to] (мс).
 // Выполненные и пропущенные пункты, выполненные задачи и привычки не напоминают.
+// Убранная функция «Напоминания» — ничего не звенит; убранные привычки и задачи не напоминают.
 export function remindersBetween(from, to) {
+  if (!isOn('notify')) return [];
   const out = [], f = new Date(from), t = new Date(to), n = nf();
   let d = new Date(f.getFullYear(), f.getMonth(), f.getDate());
   const last = addDays(new Date(t.getFullYear(), t.getMonth(), t.getDate()), 2); // «за сутки» и «накануне срока» — для следующих дней
@@ -57,12 +60,12 @@ export function remindersBetween(from, to) {
       list.forEach(m => add({ id: `${it.kind}:${it.id}@${k}T${it.start}-${m}`, kind: it.kind, itemId: it.id, k, title: it.title, start: it.start, end: it.end || '', remind: m, startTs: st, at: st - m * 60e3, important: !!it.ref.important, cat: cat(it.cat).name, next: nx ? { title: nx.title, start: nx.start } : null }));
     });
     const w = d.getDay();
-    S.cfg.habits.forEach(h => {
+    if (isOn('habits')) S.cfg.habits.forEach(h => {
       if (!h.remindAt || !h.days.includes(w) || dayLog(k).h[h.id]) return;
       const st = startAt(k, h.remindAt);
       add({ id: `habit:${h.id}@${k}T${h.remindAt}`, kind: 'habit', itemId: h.id, k, title: h.title, start: h.remindAt, end: '', remind: 0, startTs: st, at: st, important: !!h.important, cat: cat(h.cat).name });
     });
-    if (n.dueTime) S.cfg.tasks.forEach(tk => {
+    if (n.dueTime && isOn('tasks')) S.cfg.tasks.forEach(tk => {
       if (tk.done || !tk.due) return;
       [[0, tk.due], ...(n.dueBefore ? [[1, key(addDays(parseKey(tk.due), -1))]] : [])].forEach(([b, day]) => {
         if (day !== k) return;
