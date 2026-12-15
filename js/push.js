@@ -3,7 +3,7 @@
 // (на 14 дней вперёд) — после каждого изменения данных, при открытии и раз в несколько часов.
 // На сервер уходят только названия и время напоминаний, без остальных данных конфигурации.
 import { S, onChange } from './store.js';
-import { remindersBetween } from './remind.js';
+import { remindersBetween, reminderTitle, reminderBody } from './remind.js';
 import { b64uToBytes, randomHex } from './util.js';
 
 const LS = 'wa3:push', TEST = 'wa3:push-test';
@@ -17,17 +17,19 @@ export function pushSupport() {
   return 'ok';
 }
 
-// Текст уведомления: время дела и сколько до начала (на момент отправки).
-export function pushBody(r) {
-  const t = r.start + (r.end ? '–' + r.end : ''), m = r.remind;
-  const left = !m ? 'начинается сейчас' : m >= 1440 ? 'завтра' : m >= 60 ? `начнётся через ${m / 60} ч` : `начнётся через ${m} мин`;
-  return t + ' · ' + left;
-}
+// Текст уведомления — тот же, что в окне приложения (remind.js), «через сколько» — на момент отправки.
+export const pushBody = r => reminderBody(r, r.at);
 // Что отправить на сервер: напоминания с now по now+14 дней, отложенные в приложении и тестовое.
-export function pushPayload(now, snoozed = [], testAt = 0) {
-  const out = [], seen = new Set();
-  const add = (r, at) => { if (seen.has(r.id) || at <= now) return; seen.add(r.id); out.push({ id: r.id, at, title: 'Напоминание: ' + r.title, body: pushBody(r) }); };
-  if (testAt > now) { seen.add('test:push'); out.push({ id: 'test:push', at: testAt, title: 'Проверка push WINTER ARC', body: 'Push работает: напоминания будут приходить и при закрытом приложении.' }); }
+// rep — повторять уведомление, пока его не откроют или не выключат (кроме сводок и проверки).
+export function pushPayload(now, snoozed = [], testAt = 0, notify = (S.cfg && S.cfg.settings.notify) || {}) {
+  const out = [], seen = new Set(), times = notify.repeatTimes || 0;
+  const add = (r, at) => {
+    if (seen.has(r.id) || at <= now) return; seen.add(r.id);
+    const e = { id: r.id, at, title: reminderTitle(r), body: reminderBody(r, at) };
+    if (times && !['morning', 'evening'].includes(r.kind)) e.rep = { every: notify.repeatEvery || 5, times };
+    out.push(e);
+  };
+  if (testAt > now) { seen.add('test:push'); out.push({ id: 'test:push', at: testAt, title: 'Проверка push WINTER ARC', body: 'Push работает: напоминания будут приходить и при закрытом приложении.' + (times ? ` Уведомление повторится ${times} раз, пока вы его не откроете.` : ''), ...(times ? { rep: { every: Math.min(notify.repeatEvery || 5, 2), times: 1 } } : {}) }); }
   snoozed.forEach(s => add(s, s.at));
   remindersBetween(now, now + HORIZON).forEach(r => add(r, r.at));
   return out.sort((a, b) => a.at - b.at).slice(0, MAX);

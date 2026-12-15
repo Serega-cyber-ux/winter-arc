@@ -73,14 +73,35 @@ test('pushPayload: будущие напоминания на 14 дней и о�
   const c = fresh(); c.schedule.push(sched('Зарядка', '08:00', '', { remind: 0 }));
   const L = pushPayload(NOW, [{ id: 'snz', title: 'Отложено', start: '09:00', end: '', remind: 0, at: NOW + 5 * 60e3 }]);
   assert.equal(L[0].id, 'snz');
-  assert.equal(L.filter(r => r.title === 'Напоминание: Зарядка').length, 14); // сегодняшняя 08:00 уже прошла
+  assert.equal(L.filter(r => r.title === '🔔 Зарядка').length, 14); // сегодняшняя 08:00 уже прошла
+  assert.ok(L.every(r => !r.rep)); // повтор выключен по умолчанию
   assert.ok(L.every(r => r.at > NOW));
 });
 
-test('pushBody', () => {
-  assert.equal(pushBody({ start: '19:00', end: '20:00', remind: 10 }), '19:00–20:00 · начнётся через 10 мин');
-  assert.equal(pushBody({ start: '19:00', end: '', remind: 0 }), '19:00 · начинается сейчас');
-  assert.equal(pushBody({ start: '19:00', end: '', remind: 120 }), '19:00 · начнётся через 2 ч');
+test('pushBody: время, категория, сколько осталось и что дальше', () => {
+  const r = (m, extra = {}) => ({ kind: 'sched', start: '19:00', end: '', startTs: NOW + m * 60e3, at: NOW, remind: m, k: '', ...extra });
+  assert.equal(pushBody(r(10, { end: '20:00', cat: 'Спорт', next: { title: 'Ужин', start: '20:30' } })), '19:00–20:00 · Спорт · через 10 мин · дальше: Ужин 20:30');
+  assert.equal(pushBody(r(0)), '19:00 · начинается сейчас');
+  assert.equal(pushBody(r(120)), '19:00 · через 2 ч');
+  assert.equal(pushBody(r(90)), '19:00 · через 1 ч 30 мин');
+  assert.equal(pushBody(r(1440)), '19:00 · завтра');
+});
+
+test('pushPayload: повтор, пока не отреагируете — кроме сводок', () => {
+  const c = fresh(); c.schedule.push(sched('Зарядка', '08:00', '', { remind: 0 }));
+  Object.assign(c.settings.notify, { repeatTimes: 3, repeatEvery: 10, morning: '07:30' });
+  const L = pushPayload(NOW, []);
+  const z = L.find(r => r.title === '🔔 Зарядка'), m = L.find(r => r.id.startsWith('morning@'));
+  assert.deepEqual(z.rep, { every: 10, times: 3 }); assert.equal(m.rep, undefined);
+});
+
+test('несколько напоминаний у дела — несколько VALARM в календаре; привычки с временем тоже попадают', () => {
+  const c = fresh(); c.schedule.push(sched('Тренировка', '19:00', '20:00', { days: [3], remind: [60, 10, 0] }));
+  c.habits.push({ id: 'h1', title: 'Зарядка', cat: 'other', days: [1, 3, 5], remindAt: '07:00' });
+  const all = events(buildICS(c, { now: NOW, only: true }).text);
+  assert.deepEqual(all[0].filter(l => l.startsWith('TRIGGER:')), ['TRIGGER:-PT60M', 'TRIGGER:-PT10M', 'TRIGGER:PT0M']);
+  const hb = all.find(e => field(e, 'SUMMARY') === 'Пора: Зарядка');
+  assert.ok(hb); assert.equal(field(hb, 'RRULE'), 'FREQ=WEEKLY;BYDAY=MO,WE,FR'); assert.equal(field(hb, 'TRIGGER'), 'PT0M');
 });
 
 test('pushPayload: тестовое push добавляется первым, прошедшее — нет', () => {

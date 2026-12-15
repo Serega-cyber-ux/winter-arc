@@ -6,7 +6,7 @@ import { PRESETS } from './themes.js';
 import { appearanceCard, THCHANGES } from './appearance.js';
 import { UI, on, head, sw, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
-import { notifyState, setAlarmSound } from './alarm.js';
+import { notifyCards, NCHANGES } from './notifysettings.js';
 import { buildICS } from './calendar.js';
 import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect, pushTest, pushStatus, explainStatus } from './push.js';
 
@@ -37,18 +37,12 @@ export function viewSettings() {
   h += card('Категории', `${c.categories.map(k => `<div class="lrow"><input type="color" class="in" style="width:48px;padding:4px" value="${esc(k.color)}" data-c="s-cat" data-f="color" data-v="${esc(k.id)}" aria-label="Цвет"><input class="in grow" value="${esc(k.name)}" maxlength="40" data-c="s-cat" data-f="name" data-v="${esc(k.id)}">${k.id === 'other' ? '<span style="width:38px"></span>' : `<button class="ib" data-a="s-cat-del" data-v="${esc(k.id)}" aria-label="Удалить категорию">${ic('trash')}</button>`}</div>`).join('')}
     <button class="btn sm" style="margin-top:10px" data-a="s-cat-add">${ic('plus')} Категория</button>`);
 
-  // Напоминания
-  const ns = notifyState(), ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const nsText = { granted: '<span class="tag ok">системные уведомления включены</span>', denied: '<span class="tag bad">уведомления запрещены</span> <span class="mu xs">Разрешите их для этого сайта в настройках браузера.</span>', default: `<button class="btn sm p" data-a="al-perm">${ic('bell')} Разрешить уведомления</button>`, unsupported: '<span class="tag">браузер не поддерживает системные уведомления</span>' }[ns];
-  h += card('Напоминания', `<div class="mu sm">Напоминание включается в окне дела или задачи: «в момент начала», «за 10 минут» и т. д. Когда время приходит, появляется окно со звуком, которое не исчезает, пока вы не нажмёте «Выключить» или «Отложить», и системное уведомление.</div>
-    <div class="row wrap" style="margin-top:12px;gap:10px">${nsText}</div>
-    <div class="row wrap" style="margin-top:12px;gap:18px"><label class="row sm">${sw('s-alsound', c.settings.alarmSound, 's-alsound')} Звук сигнала</label><button class="btn sm" data-a="al-test">${ic('bell')} Проверить напоминание</button></div>
-    ${ios && !standalone ? '<div class="banner" style="margin-top:12px">На iPhone и iPad системные уведомления работают, только если добавить приложение на экран «Домой» (Поделиться → На экран «Домой») и открыть его оттуда.</div>' : ''}
-    <div class="mu xs" style="margin-top:10px">Важно: у приложения нет своего сервера, поэтому напоминания срабатывают, пока приложение открыто — во вкладке или как установленное приложение, можно свёрнутым. Если браузер полностью закрыт, напоминание придёт, только когда вы снова откроете приложение (в течение 2 часов после срока). В фоновой вкладке браузер может задержать сигнал до минуты.</div>`);
+  // Уведомления, журнал, свой звук на iPhone
+  h += notifyCards();
 
   // Календарь телефона
   h += card('Напоминания в календаре телефона', `<div class="mu sm">Скачайте файл и откройте его на телефоне: дела и задачи с напоминаниями попадут в календарь, и напоминать будет сам телефон — даже при закрытом приложении. Регулярные дела переносятся как повторяющиеся события.</div>
-    <label class="row sm" style="margin-top:12px"><input type="checkbox" id="cal-only" checked style="width:18px;height:18px"> Только дела и задачи с напоминаниями</label>
+    <label class="row sm" style="margin-top:12px"><input type="checkbox" id="cal-only" checked style="width:18px;height:18px"> Только дела, задачи и привычки с напоминаниями</label>
     <div class="row wrap" style="margin-top:12px"><button class="btn p" data-a="cal-export">${ic('download')} Скачать для календаря (.ics)</button></div>
     <div class="mu xs" style="margin-top:10px"><b>iPhone:</b> откройте файл → «Добавить все». <b>Android / Google Календарь:</b> calendar.google.com → Настройки → «Импорт и экспорт» → выберите файл; затем на телефоне включите синхронизацию этого календаря. Календарь не следит за изменениями в приложении: после правок скачайте файл заново. Чтобы события не задвоились, импортируйте в отдельный календарь и перед повторным импортом очищайте его.</div>`);
 
@@ -159,7 +153,7 @@ on({
 /* ---------- изменения полей ---------- */
 export const SCHANGES = {
   ...THCHANGES,
-  's-alsound': el => setAlarmSound(el.checked),
+  ...NCHANGES,
   's-name': el => { S.cfg.profile.name = el.value.trim().slice(0, 60); save(); },
   's-cfg': el => { S.cfg.meta.name = el.value.trim().slice(0, 60) || 'Конфигурация'; save(); UI.render(); },
   's-set': el => {

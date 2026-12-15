@@ -11,7 +11,10 @@ CREATE TABLE IF NOT EXISTS reminders (
   at INTEGER NOT NULL,          -- когда отправить, мс UTC
   title TEXT,
   body TEXT,
-  snooze INTEGER DEFAULT 0,     -- 1 — отложено из уведомления, синхронизация его не стирает
+  snooze INTEGER DEFAULT 0,     -- 1 — отложено или уже повторяется, синхронизация его не стирает
+  every INTEGER DEFAULT 0,      -- повтор: через сколько минут прислать ещё раз
+  "left" INTEGER DEFAULT 0,     -- сколько повторов осталось
+  n INTEGER DEFAULT 0,          -- сколько раз уже повторили
   PRIMARY KEY (device, rid)
 );
 CREATE INDEX IF NOT EXISTS idx_reminders_at ON reminders (at);

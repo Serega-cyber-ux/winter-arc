@@ -1,35 +1,77 @@
-// Напоминания: какие напоминания и когда должны сработать. Только расчёты, без DOM —
-// звук, системные уведомления и окно будильника находятся в alarm.js.
-// Напоминание задаётся у дела расписания, разового дела или задачи полем remind:
-// за сколько минут до начала напомнить (0 — в момент начала), null — без напоминания.
-import { dayItems, itemState } from './schedule.js';
+// Напоминания: какие напоминания и когда должны сработать, и что в них написано. Только расчёты, без DOM —
+// звук, системные уведомления и окно будильника находятся в alarm.js, отправка на сервер — в push.js.
+// Виды напоминаний:
+//   sched / event / task — дело расписания, разовое дело, задача: поле remind — список «за сколько минут до начала»;
+//   habit   — привычка в своё время (habit.remindAt) в дни привычки;
+//   due     — срок задачи (settings.notify.dueTime): в день срока и, если включено, накануне;
+//   morning — утренняя сводка дня, evening — вечерний итог.
+// Тихие часы (settings.notify.quietFrom–quietTo) глушат всё, кроме важных дел и сводок.
+import { dayItems, itemState, counts } from './schedule.js';
+import { S, cat, dayLog, PRIORITY } from './store.js';
 import { key, parseKey, addDays, mins, normRemind } from './util.js';
 export { normRemind };
 
 export const REMIND_OPTS = [[0, 'В момент начала'], [5, 'За 5 минут'], [10, 'За 10 минут'], [15, 'За 15 минут'], [30, 'За 30 минут'], [60, 'За 1 час'], [120, 'За 2 часа'], [1440, 'За сутки']];
-export const remindLabel = m => m === 0 ? 'в начале' : m >= 1440 ? 'за сутки' : m >= 60 ? `за ${m / 60} ч` : `за ${m} мин`;
+const one = m => m === 0 ? 'в начале' : m >= 1440 ? 'за сутки' : m >= 60 ? `за ${m / 60} ч` : `за ${m} мин`;
+// Подпись напоминаний: «за 10 мин» или «за 1 ч, за 10 мин, в начале».
+export const remindLabel = v => { const a = normRemind(v); return a ? a.map(one).join(', ') : ''; };
 // Сколько ещё показывать напоминание, если вкладка «спала» в момент срабатывания или страницу перезагрузили.
 export const GRACE = 2 * 3600e3;
 
-// Момент начала пункта (мс). Через конструктор Date, чтобы переход на летнее время не сдвигал часы.
+// Момент времени дня (мс). Через конструктор Date, чтобы переход на летнее время не сдвигал часы.
 export function startAt(k, start) { const d = parseKey(k); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, mins(start)).getTime(); }
+export const plural = (n, a, b, c) => { const m = n % 100, l = n % 10; return n + ' ' + (m > 10 && m < 20 ? c : l === 1 ? a : l >= 2 && l <= 4 ? b : c); };
+const nf = () => (S.cfg && S.cfg.settings.notify) || {};
+
+// Попадает ли момент в тихие часы (интервал может идти через полночь: 23:00–07:00).
+export function inQuiet(ts, from = nf().quietFrom, to = nf().quietTo) {
+  if (!from || !to || from === to) return false;
+  const d = new Date(ts), m = d.getHours() * 60 + d.getMinutes(), a = mins(from), b = mins(to);
+  return a < b ? m >= a && m < b : m >= a || m < b;
+}
+
+// Сводка дня для утреннего и вечернего уведомлений.
+export function daySummary(k) {
+  const L = dayItems(k).filter(it => counts(it) && itemState(k, it) !== 2), timed = L.filter(it => it.start);
+  const done = L.filter(it => it.kind === 'task' ? it.ref.done : itemState(k, it) === 1).length;
+  const due = S.cfg.tasks.filter(t => !t.done && t.due === k).length;
+  const habits = S.cfg.habits.filter(h => h.days.includes(parseKey(k).getDay())), hDone = habits.filter(h => dayLog(k).h[h.id]).length;
+  return { total: L.length, done, first: timed[0] ? { title: timed[0].title, start: timed[0].start } : null, due, habits: habits.length, hDone };
+}
 
 // Все напоминания, которые срабатывают в промежутке [from, to] (мс).
-// Выполненные и пропущенные пункты и выполненные задачи не напоминают.
+// Выполненные и пропущенные пункты, выполненные задачи и привычки не напоминают.
 export function remindersBetween(from, to) {
-  const out = [], f = new Date(from), t = new Date(to);
+  const out = [], f = new Date(from), t = new Date(to), n = nf();
   let d = new Date(f.getFullYear(), f.getMonth(), f.getDate());
-  const last = addDays(new Date(t.getFullYear(), t.getMonth(), t.getDate()), 1); // напоминание «за сутки» — для дела следующего дня
+  const last = addDays(new Date(t.getFullYear(), t.getMonth(), t.getDate()), 2); // «за сутки» и «накануне срока» — для следующих дней
+  const add = r => { if (r.at >= from && r.at <= to && (r.important || r.kind === 'morning' || r.kind === 'evening' || !inQuiet(r.at))) out.push(r); };
   for (; d <= last; d = addDays(d, 1)) {
-    const k = key(d);
-    dayItems(k).forEach(it => {
-      const m = normRemind(it.ref && it.ref.remind);
-      if (m === null || !it.start) return;
+    const k = key(d), L = dayItems(k);
+    L.forEach((it, i) => {
+      const list = normRemind(it.ref && it.ref.remind);
+      if (!list || !it.start) return;
       if (it.kind === 'task' ? it.ref.done : itemState(k, it) !== 0) return;
-      const st = startAt(k, it.start), at = st - m * 60e3;
+      const st = startAt(k, it.start), nx = L.slice(i + 1).find(x => x.start && x.start > it.start);
       // В id входят время и интервал: если дело перенесли, напоминание сработает заново для нового времени.
-      if (at >= from && at <= to) out.push({ id: `${it.kind}:${it.id}@${k}T${it.start}-${m}`, kind: it.kind, itemId: it.id, k, title: it.title, start: it.start, end: it.end || '', remind: m, startTs: st, at });
+      list.forEach(m => add({ id: `${it.kind}:${it.id}@${k}T${it.start}-${m}`, kind: it.kind, itemId: it.id, k, title: it.title, start: it.start, end: it.end || '', remind: m, startTs: st, at: st - m * 60e3, important: !!it.ref.important, cat: cat(it.cat).name, next: nx ? { title: nx.title, start: nx.start } : null }));
     });
+    const w = d.getDay();
+    S.cfg.habits.forEach(h => {
+      if (!h.remindAt || !h.days.includes(w) || dayLog(k).h[h.id]) return;
+      const st = startAt(k, h.remindAt);
+      add({ id: `habit:${h.id}@${k}T${h.remindAt}`, kind: 'habit', itemId: h.id, k, title: h.title, start: h.remindAt, end: '', remind: 0, startTs: st, at: st, important: !!h.important, cat: cat(h.cat).name });
+    });
+    if (n.dueTime) S.cfg.tasks.forEach(tk => {
+      if (tk.done || !tk.due) return;
+      [[0, tk.due], ...(n.dueBefore ? [[1, key(addDays(parseKey(tk.due), -1))]] : [])].forEach(([b, day]) => {
+        if (day !== k) return;
+        const st = startAt(k, n.dueTime);
+        add({ id: `due:${tk.id}@${tk.due}-${b}`, kind: 'due', itemId: tk.id, k, title: tk.title, start: n.dueTime, end: '', remind: 0, startTs: st, at: st, important: !!tk.important || tk.priority === 1, cat: cat(tk.cat).name, before: b, priority: tk.priority });
+      });
+    });
+    if (n.morning) { const st = startAt(k, n.morning); add({ id: `morning@${k}`, kind: 'morning', itemId: '', k, title: 'План на сегодня', start: n.morning, end: '', remind: 0, startTs: st, at: st, sum: daySummary(k) }); }
+    if (n.evening) { const st = startAt(k, n.evening); add({ id: `evening@${k}`, kind: 'evening', itemId: '', k, title: 'Итог дня', start: n.evening, end: '', remind: 0, startTs: st, at: st, sum: daySummary(k) }); }
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -40,4 +82,40 @@ export function dueReminders(now, state) {
   const res = remindersBetween(now - GRACE, now).filter(r => !state.fired[r.id] && !snoozed(r.id));
   state.snooze.filter(s => s.at <= now).forEach(s => res.push(s));
   return res;
+}
+
+/* ---------- текст уведомления ---------- */
+const durTxt = m => m >= 60 ? Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '') : m + ' мин';
+const PREFIX = { habit: 'Пора: ', due: 'Срок задачи: ', test: '', morning: '', evening: '' };
+export const reminderTitle = r => (r.kind in PREFIX ? PREFIX[r.kind] : '🔔 ') + r.title;
+// now — момент показа: в окне приложения «через сколько» считается от текущего времени, в push — от момента отправки.
+export function reminderBody(r, now = r.at) {
+  if (r.kind === 'test') return 'Так будет выглядеть и звучать напоминание.';
+  const s = r.sum;
+  if (r.kind === 'morning') {
+    if (!s) return '';
+    const parts = [s.total ? `Сегодня ${plural(s.total, 'дело', 'дела', 'дел')}` + (s.first ? `, первое в ${s.first.start} — ${s.first.title}` : '') : 'На сегодня дел нет — хороший момент спланировать день'];
+    if (s.due) parts.push(`срок сегодня у ${plural(s.due, 'задачи', 'задач', 'задач')}`);
+    if (s.habits) parts.push(`привычек: ${s.habits}`);
+    return parts.join(' · ');
+  }
+  if (r.kind === 'evening') {
+    if (!s) return '';
+    const parts = [s.total ? `Сделано ${s.done} из ${s.total}` : 'Сегодня не было запланированных дел'];
+    if (s.habits) parts.push(`привычки ${s.hDone} из ${s.habits}`);
+    return parts.join(' · ') + '. Отметьте, что успели.';
+  }
+  if (r.kind === 'habit') return [r.start, r.cat, 'привычка — отметьте после выполнения'].filter(Boolean).join(' · ');
+  if (r.kind === 'due') return [r.before ? 'Срок завтра' : 'Срок сегодня', r.cat, r.priority ? PRIORITY[r.priority].toLowerCase() + ' приоритет' : ''].filter(Boolean).join(' · ');
+  const left = Math.round((r.startTs - now) / 60e3);
+  const when = left >= 1440 ? 'завтра' : left > 0 ? 'через ' + durTxt(left) : left === 0 ? 'начинается сейчас' : `началось ${durTxt(-left)} назад`;
+  return [r.start + (r.end ? '–' + r.end : ''), r.cat, when, r.next ? `дальше: ${r.next.title} ${r.next.start}` : ''].filter(Boolean).join(' · ');
+}
+
+// Что можно отметить выполненным прямо из уведомления.
+export const canDone = r => ['sched', 'event', 'task', 'habit', 'due'].includes(r.kind);
+// Разбор id напоминания: вид, id пункта и день.
+export function parseRid(id) {
+  const m = /^(sched|event|task|habit|due):(.+)@(\d{4}-\d{2}-\d{2})/.exec(String(id || ''));
+  return m ? { kind: m[1], itemId: m[2], k: m[3] } : null;
 }

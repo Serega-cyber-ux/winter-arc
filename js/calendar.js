@@ -27,9 +27,9 @@ export function fold(line) {
   return out ? out + '\r\n ' + cur : cur;
 }
 
+// Одно или несколько напоминаний календаря (VALARM) — по одному на каждое «за сколько минут».
 function alarm(m, title) {
-  const n = normRemind(m); if (n === null) return [];
-  return ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + text(title), 'TRIGGER:' + (n ? '-PT' + n + 'M' : 'PT0M'), 'END:VALARM'];
+  return (normRemind(m) || []).flatMap(n => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + text(title), 'TRIGGER:' + (n ? '-PT' + n + 'M' : 'PT0M'), 'END:VALARM']);
 }
 function timed(k, start, end, durMin) {
   if (!start) { const [k2] = shift(k, '00:00', 1440); return ['DTSTART;VALUE=DATE:' + dDate(k), 'DTEND;VALUE=DATE:' + dDate(k2)]; }
@@ -64,6 +64,13 @@ export function buildICS(cfg, opts = {}) {
   cfg.tasks.forEach(x => {
     if (x.done || !x.plan || !x.plan.date || x.plan.date < t0 || !want(x)) return;
     push(x.id, x.title, timed(x.plan.date, x.plan.start, '', x.plan.start ? x.duration : null), ['DESCRIPTION:' + text('Задача WINTER ARC')], x.plan.start ? x.remind : null); n++;
+  });
+  // Привычки с временем напоминания — короткое повторяющееся событие со звонком в начале.
+  (cfg.habits || []).forEach(h => {
+    if (!h.remindAt || !h.days.length) return;
+    let d = parseKey(t0), first = '';
+    for (let i = 0; i < 7; i++, d = addDays(d, 1)) if (h.days.includes(d.getDay())) { first = key(d); break; }
+    push('habit-' + h.id, 'Пора: ' + h.title, timed(first, h.remindAt, '', 15), ['RRULE:FREQ=WEEKLY;BYDAY=' + [...h.days].sort().map(w => BYDAY[w]).join(','), 'DESCRIPTION:' + text('Привычка WINTER ARC')], [0]); n++;
   });
 
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//WINTER ARC//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + text('WINTER ARC'), ...ev.flat(), 'END:VCALENDAR'];

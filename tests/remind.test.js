@@ -12,13 +12,18 @@ const empty = () => ({ fired: {}, snooze: [] });
 const task = extra => ({ id: 't1', title: 'Отчёт', cat: 'work', priority: 2, duration: 30, due: '', goalId: '', plan: { date: K, start: '14:00' }, done: false, doneAt: 0, remind: 0, ...extra });
 
 test('normRemind: допустимые значения и мусор', () => {
-  assert.equal(normRemind(0), 0); assert.equal(normRemind('10'), 10); assert.equal(normRemind(1440), 1440);
+  assert.deepEqual(normRemind(0), [0]); assert.deepEqual(normRemind('10'), [10]); assert.deepEqual(normRemind(1440), [1440]);
   assert.equal(normRemind(''), null); assert.equal(normRemind(null), null); assert.equal(normRemind(-5), null);
   assert.equal(normRemind(2000), null); assert.equal(normRemind(7.5), null); assert.equal(normRemind(true), null); assert.equal(normRemind('abc'), null);
+  // список: без повторов, от раннего к позднему, мусор отбрасывается, не больше 5
+  assert.deepEqual(normRemind([0, 60, '10', 60, 'x', -1]), [60, 10, 0]);
+  assert.deepEqual(normRemind([0, 5, 10, 15, 30, 60, 120]), [120, 60, 30, 15, 10]);
+  assert.equal(normRemind([]), null); assert.equal(normRemind(['x']), null);
 });
 
 test('remindLabel', () => {
   assert.equal(remindLabel(0), 'в начале'); assert.equal(remindLabel(10), 'за 10 мин'); assert.equal(remindLabel(60), 'за 1 ч'); assert.equal(remindLabel(1440), 'за сутки');
+  assert.equal(remindLabel([0, 60, 10]), 'за 1 ч, за 10 мин, в начале'); assert.equal(remindLabel(null), '');
 });
 
 test('напоминание «за 10 минут» звенит ровно в 09:00 для дела в 09:10, не раньше', () => {
@@ -97,7 +102,7 @@ test('normalize сохраняет напоминания и настройку 
     schedule: [sched('A', '09:00', '', { remind: 10 }), sched('B', '09:00', '', { remind: 'x' })],
     tasks: [task({ remind: 1440 })] };
   const c = normalize(raw);
-  assert.equal(c.schedule[0].remind, 10); assert.equal(c.schedule[1].remind, null); assert.equal(c.tasks[0].remind, 1440);
+  assert.deepEqual(c.schedule[0].remind, [10]); assert.equal(c.schedule[1].remind, null); assert.deepEqual(c.tasks[0].remind, [1440]);
   assert.equal(c.settings.alarmSound, false);
   assert.equal(normalize({ ...emptyConfig(), format: FORMAT }).settings.alarmSound, true);
   S.cfg = c;

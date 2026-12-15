@@ -1,10 +1,9 @@
-// Будильник: проверяет напоминания, звенит и показывает окно, которое не закрывается, пока его не выключить
-// или не отложить. Параллельно — системное уведомление (не исчезает само, если система это поддерживает).
-// Работает, пока приложение открыто — в том числе в фоне. Сервера нет, поэтому при полностью закрытом браузере
-// разбудить приложение некому: это честно написано в настройках.
-import { S, save, onChange } from './store.js';
-import { dueReminders } from './remind.js';
-import { $, esc, key, today, fmt, parseKey, toast } from './util.js';
+// Будильник: проверяет напоминания, звенит и показывает окно, которое не закрывается, пока его не выключить,
+// не отложить или не отметить выполненным. Параллельно — системное уведомление. Работает, пока приложение открыто
+// (в том числе в фоне); при закрытом приложении уведомления присылает push-сервер (push.js, sw.js).
+import { S, save, onChange, dayLog, TONES } from './store.js';
+import { dueReminders, reminderTitle, reminderBody, canDone, parseRid } from './remind.js';
+import { $, esc, toast } from './util.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
 import { pushDone, scheduleSync } from './push.js';
@@ -21,9 +20,20 @@ function store(st) {
   try { localStorage.setItem(LS(), JSON.stringify(st)); } catch (e) {}
 }
 
+/* ---------- журнал уведомлений ---------- */
+export const LOG_EV = { ring: 'прозвенело', push: 'пришло уведомление', open: 'открыто из уведомления', off: 'выключено', snooze: 'отложено', done: 'выполнено' };
+const LG = () => 'wa3:alog:' + S.cfg.meta.id;
+export function alarmLog() { try { const a = JSON.parse(localStorage.getItem(LG())); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+export function logEvent(id, title, ev, at = Date.now()) {
+  const a = alarmLog(); a.unshift({ at, id: String(id).slice(0, 200), title: String(title || '').slice(0, 160), ev });
+  a.sort((x, y) => y.at - x.at);
+  try { localStorage.setItem(LG(), JSON.stringify(a.slice(0, 80))); } catch (e) {}
+}
+export function clearAlarmLog() { try { localStorage.removeItem(LG()); } catch (e) {} }
+
 const A = []; // звенящие сейчас
 
-/* ---------- звук: сигнал синтезируется Web Audio, файлы не нужны ---------- */
+/* ---------- звук: мелодии синтезируются Web Audio, файлы не нужны ---------- */
 // Сигналы расписываются на ~70 секунд вперёд по часам аудио: даже если браузер замедлит таймеры
 // фоновой вкладки, звук не прервётся.
 let ctx = null, master = null, until = 0, pump = null;
@@ -33,24 +43,34 @@ export function unlockAudio() {
     if (ctx.state === 'suspended') ctx.resume().then(() => { if (A.length) renderAlarms(); }).catch(() => {});
   } catch (e) {}
 }
-function beepAt(t) {
-  [[988, 0], [784, .22], [988, .44]].forEach(([f, o]) => {
-    const osc = ctx.createOscillator(), g = ctx.createGain();
-    osc.type = 'triangle'; osc.frequency.value = f;
-    g.gain.setValueAtTime(.0001, t + o); g.gain.exponentialRampToValueAtTime(.5, t + o + .02); g.gain.exponentialRampToValueAtTime(.0001, t + o + .2);
-    osc.connect(g); g.connect(master); osc.start(t + o); osc.stop(t + o + .22);
-  });
+function note(out, t, f, len, type = 'sine', peak = .5) {
+  const osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.type = type; osc.frequency.value = f;
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+  osc.connect(g); g.connect(out); osc.start(t); osc.stop(t + len + .02);
 }
+// Мелодия: один такт, начиная с t. Возвращает длину такта (с паузой).
+const MELODY = {
+  classic: (o, t) => { [[988, 0], [784, .22], [988, .44]].forEach(([f, d]) => note(o, t + d, f, .2, 'triangle')); return 1.6; },
+  chime: (o, t) => { [1047, 1319, 1568, 2093].forEach((f, i) => note(o, t + i * .18, f, .7, 'sine', .4)); return 2.2; },
+  digital: (o, t) => { [0, .14, .28, .42].forEach(d => note(o, t + d, 2000, .08, 'square', .18)); return 1.2; },
+  soft: (o, t) => { note(o, t, 523, 1, 'sine', .45); note(o, t + .5, 659, 1.1, 'sine', .4); return 2.6; },
+  rise: (o, t) => { [440, 554, 659, 880].forEach((f, i) => note(o, t + i * .18, f, .17, 'sine', .3 + i * .1)); return 1.8; },
+  bell: (o, t) => { [[660, .5], [1320, .2], [1980, .1]].forEach(([f, p]) => note(o, t, f, 1.9, 'sine', p)); return 2.4; },
+  retro: (o, t) => { [659, 784, 1047, 784].forEach((f, i) => note(o, t + i * .11, f, .1, 'square', .15)); return 1.4; },
+  marimba: (o, t) => { [[523, 0], [659, .16], [784, .32]].forEach(([f, d]) => { note(o, t + d, f, .3, 'sine', .5); note(o, t + d, f * 4, .08, 'sine', .12); }); return 1.6; }
+};
+const tone = () => MELODY[S.cfg.settings.notify.tone] || MELODY.classic;
 function fill() {
   if (!ctx || !master) return;
-  const now = ctx.currentTime; if (until < now) until = now + .05;
-  while (until < now + 70) { beepAt(until); until += 1.6; }
+  const now = ctx.currentTime, play = tone(); if (until < now) until = now + .05;
+  while (until < now + 70) until += play(master, until);
   if (navigator.vibrate && document.visibilityState === 'visible') try { navigator.vibrate([400, 200, 400, 200, 800]); } catch (e) {}
 }
 function soundOn() {
   if (master || !S.cfg.settings.alarmSound) return;
   unlockAudio(); if (!ctx) return;
-  master = ctx.createGain(); master.gain.value = 1; master.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = S.cfg.settings.notify.volume; master.connect(ctx.destination);
   until = 0; fill(); pump = setInterval(fill, 5000);
 }
 function soundOff() {
@@ -59,6 +79,14 @@ function soundOff() {
   try { navigator.vibrate && navigator.vibrate(0); } catch (e) {}
 }
 const soundBlocked = () => S.cfg.settings.alarmSound && (!ctx || ctx.state !== 'running');
+// Прослушать мелодию: два такта с текущей громкостью.
+export function previewTone(name = S.cfg.settings.notify.tone) {
+  unlockAudio(); if (!ctx) { toast('Этот браузер не умеет воспроизводить звук.', 'bad'); return; }
+  const g = ctx.createGain(); g.gain.value = S.cfg.settings.notify.volume; g.connect(ctx.destination);
+  const play = MELODY[name] || MELODY.classic, t = ctx.currentTime + .05, len = play(g, t); play(g, t + len);
+  setTimeout(() => { try { g.disconnect(); } catch (e) {} }, (len * 2 + 2.5) * 1000);
+}
+export const toneNames = TONES;
 
 /* ---------- мигающий заголовок вкладки ---------- */
 let flashT = null, title0 = '';
@@ -71,15 +99,17 @@ export async function askPermission() {
   if (!('Notification' in window)) return 'unsupported';
   try { return await Notification.requestPermission(); } catch (e) { return Notification.permission; }
 }
+// Кнопки в уведомлении (Android, компьютер; на iPhone Apple их не показывает).
+export const noteActions = r => canDone(r) ? [{ action: 'done', title: '✓ Выполнено' }, { action: 'snooze', title: 'Отложить 10 мин' }] : [{ action: 'off', title: 'Понятно' }];
 const sysNotes = {};
 async function sysNotify(r) {
   if (notifyState() !== 'granted') return;
-  const opts = { body: whenText(r, Date.now()), tag: r.id, requireInteraction: true, renotify: true, silent: false, vibrate: [400, 200, 400, 200, 800], icon: 'icon-192.png', badge: 'icon-192.png', data: { id: r.id } };
+  const opts = { body: reminderBody(r, Date.now()), tag: r.id, requireInteraction: true, renotify: true, silent: false, vibrate: [400, 200, 400, 200, 800], icon: 'icon-192.png', badge: 'icon-192.png', data: { id: r.id, title: reminderTitle(r) } };
   try {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-    if (reg) { await reg.showNotification('Напоминание: ' + r.title, { ...opts, actions: [{ action: 'snooze', title: 'Отложить 10 мин' }, { action: 'off', title: 'Выключить' }] }); return; }
+    if (reg) { await reg.showNotification(reminderTitle(r), { ...opts, actions: noteActions(r) }); return; }
   } catch (e) {}
-  try { const n = new Notification('Напоминание: ' + r.title, opts); n.onclick = () => { window.focus(); n.close(); }; sysNotes[r.id] = n; } catch (e) {}
+  try { const n = new Notification(reminderTitle(r), opts); n.onclick = () => { window.focus(); n.close(); }; sysNotes[r.id] = n; } catch (e) {}
 }
 async function sysClose(id) {
   if (sysNotes[id]) { try { sysNotes[id].close(); } catch (e) {} delete sysNotes[id]; }
@@ -87,80 +117,105 @@ async function sysClose(id) {
 }
 
 /* ---------- окно будильника ---------- */
-const dur = m => m >= 60 ? Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '') : m + ' мин';
-const KIND = { task: 'Задача', event: 'Разовое дело', sched: 'Расписание', test: 'Проверка' };
-export function whenText(r, now) {
-  if (r.kind === 'test') return 'Так будет выглядеть и звучать напоминание.';
-  const t = r.start + (r.end ? '–' + r.end : ''), day = r.k === key(today()) ? '' : fmt(parseKey(r.k), { weekday: 'short', day: 'numeric', month: 'short' }) + ', ';
-  const d = Math.round((r.startTs - now) / 60e3);
-  return day + t + ' · ' + (d > 0 ? `начнётся через ${dur(d)}` : d === 0 ? 'начинается сейчас' : `началось ${dur(-d)} назад`);
-}
+const KIND = { task: 'Задача', event: 'Разовое дело', sched: 'Расписание', habit: 'Привычка', due: 'Срок задачи', morning: 'Утренняя сводка', evening: 'Вечерний итог', test: 'Проверка' };
+export const whenText = (r, now) => reminderBody(r, now);
+const summary = r => r.kind === 'morning' || r.kind === 'evening';
 export function renderAlarms() {
   const box = $('#alarms'); if (!box) return;
   if (!A.length) { box.innerHTML = ''; return; }
   const now = Date.now();
+  const btns = r => canDone(r)
+    ? `<button class="btn p" data-a="al-done" data-v="${esc(r.id)}">${ic('check')} Выполнено</button><button class="btn" data-a="al-off" data-v="${esc(r.id)}">Выключить</button>`
+    : summary(r) ? `<button class="btn p" data-a="al-day" data-v="${esc(r.id)}">Открыть день</button><button class="btn" data-a="al-off" data-v="${esc(r.id)}">Понятно</button>`
+    : `<button class="btn p" data-a="al-off" data-v="${esc(r.id)}">${ic('check')} Выключить</button>`;
   box.innerHTML = `<div class="alarm-ov"><div class="alarm-box" role="alertdialog" aria-modal="true" aria-labelledby="al-h">
     <div class="alarm-bell">${ic('bell')}</div><h2 id="al-h">${A.length > 1 ? 'Напоминания · ' + A.length : 'Напоминание'}</h2>
-    ${A.map(r => `<div class="alarm-item"><div class="mu xs">${KIND[r.kind] || ''}</div><div class="tt">${esc(r.title)}</div><div class="mu sm">${esc(whenText(r, now))}</div>
-      <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn p" data-a="al-off" data-v="${esc(r.id)}">${ic('check')} Выключить</button><button class="btn" data-a="al-snooze" data-v="${esc(r.id)}" data-m="5">Отложить 5 мин</button><button class="btn" data-a="al-snooze" data-v="${esc(r.id)}" data-m="10">10 мин</button></div></div>`).join('')}
+    ${A.map(r => `<div class="alarm-item"><div class="mu xs">${KIND[r.kind] || ''}${r.important ? ' · важное' : ''}</div><div class="tt">${esc(r.title)}</div><div class="mu sm">${esc(reminderBody(r, now))}</div>
+      <div class="row wrap" style="margin-top:10px;gap:8px">${btns(r)}<button class="btn" data-a="al-snooze" data-v="${esc(r.id)}" data-m="5">Отложить 5 мин</button><button class="btn" data-a="al-snooze" data-v="${esc(r.id)}" data-m="10">10 мин</button></div></div>`).join('')}
     ${A.length > 1 ? `<button class="btn ghost" style="margin-top:12px" data-a="al-off-all">Выключить все</button>` : ''}
     ${soundBlocked() ? `<button class="btn p" style="margin-top:14px;width:100%" data-a="al-sound">🔊 Включить звук</button><div class="mu xs" style="margin-top:6px">Браузер включает звук только после нажатия на экран.</div>` : ''}
   </div></div>`;
 }
 
-/* ---------- срабатывание, выключение, откладывание ---------- */
+/* ---------- срабатывание, выключение, откладывание, выполнено ---------- */
 function ring(list) {
   let added = false;
-  list.forEach(r => { if (!A.some(a => a.id === r.id)) { A.push(r); added = true; sysNotify(r); } });
+  list.forEach(r => { if (!A.some(a => a.id === r.id)) { A.push(r); added = true; sysNotify(r); if (r.kind !== 'test') logEvent(r.id, reminderTitle(r), 'ring'); } });
   if (added) { soundOn(); flashOn(); }
   renderAlarms();
 }
-// Напоминания, которые выключили или отложили прямо в системном уведомлении, пока приложение было закрыто
-// (sw.js записывает их в IndexedDB «wa_sw»): переносим в «выключенные», чтобы не звенеть второй раз.
-function takeHandled() {
+// Что сделали в уведомлениях, пока приложение было закрыто (sw.js пишет это в IndexedDB «wa_sw»):
+// handled — выключенные напоминания, actions — «Выполнено», log — пришедшие и открытые уведомления.
+const SW_STORES = ['handled', 'actions', 'log'];
+function swData() {
   return new Promise(res => {
+    const out = { handled: {}, actions: {}, log: [] };
     try {
-      const rq = indexedDB.open('wa_sw', 1);
-      rq.onupgradeneeded = () => rq.result.createObjectStore('handled');
-      rq.onerror = () => res({});
+      const rq = indexedDB.open('wa_sw', 2);
+      rq.onupgradeneeded = () => SW_STORES.forEach(n => { if (!rq.result.objectStoreNames.contains(n)) rq.result.createObjectStore(n); });
+      rq.onerror = () => res(out);
       rq.onsuccess = () => {
-        const db = rq.result, out = {};
+        const db = rq.result;
         try {
-          const tx = db.transaction('handled', 'readwrite'), os = tx.objectStore('handled'), cur = os.openCursor();
-          cur.onsuccess = () => { const c = cur.result; if (c) { out[c.key] = c.value; c.continue(); } else os.clear(); };
+          const tx = db.transaction(SW_STORES, 'readwrite');
+          SW_STORES.forEach(n => {
+            const os = tx.objectStore(n), cur = os.openCursor();
+            cur.onsuccess = () => { const c = cur.result; if (c) { if (n === 'log') out.log.push(c.value); else out[n][c.key] = c.value; c.continue(); } else os.clear(); };
+          });
           tx.oncomplete = () => { db.close(); res(out); }; tx.onerror = () => { db.close(); res(out); };
         } catch (e) { db.close(); res(out); }
       };
-    } catch (e) { res({}); }
+    } catch (e) { res(out); }
   });
+}
+// Отметить пункт выполненным по id напоминания.
+export function applyDone(id) {
+  const p = parseRid(id); if (!p) return false;
+  const c = S.cfg;
+  if (p.kind === 'task' || p.kind === 'due') { const t = c.tasks.find(x => x.id === p.itemId); if (!t) return false; t.done = true; t.doneAt = t.doneAt || Date.now(); }
+  else if (p.kind === 'habit') { if (!c.habits.some(h => h.id === p.itemId)) return false; dayLog(p.k, true).h[p.itemId] = 1; }
+  else { if (![...c.schedule, ...c.events].some(x => x.id === p.itemId)) return false; dayLog(p.k, true).s[p.itemId] = 1; }
+  return true;
 }
 export async function tick() {
   if (!S.cfg) return;
-  const h = typeof indexedDB !== 'undefined' ? await takeHandled() : {};
+  const sw = typeof indexedDB !== 'undefined' ? await swData() : { handled: {}, actions: {}, log: [] };
+  sw.log.forEach(e => e && e.id && logEvent(e.id, e.title, e.ev, e.at));
+  const doneIds = Object.keys(sw.actions).filter(id => sw.actions[id] === 'done');
+  let changed = false;
+  doneIds.forEach(id => { if (applyDone(id)) changed = true; });
+  const h = { ...sw.handled }; doneIds.forEach(id => { h[id] = Date.now(); });
   if (Object.keys(h).length) { const st = load(); Object.assign(st.fired, h); st.snooze = st.snooze.filter(s => !h[s.id]); store(st); }
+  if (changed) { save(); UI.render(); toast('Отмечено выполненным из уведомления', 'ok'); }
   const due = dueReminders(Date.now(), load());
   if (due.length || A.length) ring(due);
 }
 function after() { if (!A.length) { soundOff(); flashOff(); } renderAlarms(); }
-function off(id) {
-  const i = A.findIndex(a => a.id === id); if (i >= 0) A.splice(i, 1);
-  if (!id.startsWith('test:')) { const st = load(); st.fired[id] = Date.now(); st.snooze = st.snooze.filter(s => s.id !== id); store(st); pushDone(id); }
+function off(id, ev = 'off') {
+  const i = A.findIndex(a => a.id === id), r = i >= 0 ? A.splice(i, 1)[0] : null;
+  if (!id.startsWith('test:')) { const st = load(); st.fired[id] = Date.now(); st.snooze = st.snooze.filter(s => s.id !== id); store(st); pushDone(id); if (r || ev === 'done') logEvent(id, r ? reminderTitle(r) : '', ev); }
   sysClose(id); after();
+}
+function done(id) {
+  if (applyDone(id)) { save(); UI.render(); toast('Отмечено выполненным', 'ok'); }
+  off(id, 'done');
 }
 function snooze(id, m) {
   const i = A.findIndex(a => a.id === id); if (i < 0) return;
   const r = A.splice(i, 1)[0];
   if (r.kind === 'test') { setTimeout(() => ring([{ ...r }]), m * 60e3); }
-  else { const st = load(); st.snooze = st.snooze.filter(s => s.id !== id); st.snooze.push({ ...r, at: Date.now() + m * 60e3 }); store(st); scheduleSync(); }
+  else { const st = load(); st.snooze = st.snooze.filter(s => s.id !== id); st.snooze.push({ ...r, at: Date.now() + m * 60e3 }); store(st); scheduleSync(); logEvent(id, reminderTitle(r), 'snooze'); }
   sysClose(id); after();
 }
 export function testAlarm() {
   const now = Date.now(), d = new Date();
-  ring([{ id: 'test:' + now, kind: 'test', title: 'Проверка напоминания', k: key(today()), start: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), end: '', startTs: now, at: now }]);
+  ring([{ id: 'test:' + now, kind: 'test', title: 'Проверка напоминания', k: '', start: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), end: '', startTs: now, at: now }]);
 }
 
 on({
   'al-off': el => off(el.dataset.v),
+  'al-done': el => done(el.dataset.v),
+  'al-day': el => { off(el.dataset.v); UI.tab = 'home'; UI.render(); },
   'al-off-all': () => [...A].forEach(r => off(r.id)),
   'al-snooze': el => snooze(el.dataset.v, +el.dataset.m || 5),
   'al-perm': async () => {
@@ -171,9 +226,12 @@ on({
     UI.render();
   },
   'al-test': () => { unlockAudio(); testAlarm(); },
-  'al-sound': () => { unlockAudio(); soundOff(); soundOn(); renderAlarms(); }
+  'al-sound': () => { unlockAudio(); soundOff(); soundOn(); renderAlarms(); },
+  'al-preview': () => previewTone()
 });
 export function setAlarmSound(v) { S.cfg.settings.alarmSound = !!v; save(); if (!v) soundOff(); else if (A.length) soundOn(); renderAlarms(); }
+// Новая мелодия или громкость — сразу и для звенящего сейчас сигнала.
+export function restartSound() { if (master) { soundOff(); soundOn(); } }
 
 /* ---------- запуск ---------- */
 export function initAlarms() {
@@ -182,10 +240,15 @@ export function initAlarms() {
   // Кнопки в системном уведомлении (обрабатывает sw.js и присылает сюда).
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => {
     const m = e.data; if (!m || m.type !== 'alarm' || !m.id) return;
-    if (m.action === 'off') off(m.id); else if (m.action === 'snooze') snooze(m.id, 10);
+    if (m.action === 'done') done(m.id);
+    else if (m.action === 'off') off(m.id);
+    else if (m.action === 'snooze') snooze(m.id, 10);
+    else if (m.action === 'open') { logEvent(m.id, m.title || '', 'open'); if (/^(morning|evening)@/.test(m.id)) { UI.tab = 'home'; UI.render(); } }
   });
   onChange(kind => { if (kind === 'switch') { A.length = 0; soundOff(); flashOff(); renderAlarms(); } tick(); });
   document.addEventListener('visibilitychange', tick);
   setInterval(tick, 15000);
   tick();
+  // Открыли приложение нажатием на утреннюю или вечернюю сводку — сразу показать день.
+  if (/[?&]go=home/.test(location.search)) { UI.tab = 'home'; history.replaceState(null, '', location.pathname); }
 }

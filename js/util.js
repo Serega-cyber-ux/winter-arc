@@ -23,9 +23,12 @@ export const isKey = k => /^\d{4}-\d{2}-\d{2}$/.test(k || '');
 export const isTime = t => /^\d{1,2}:\d{2}$/.test(t || '');
 export function mins(t) { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : -1; }
 // Напоминание: за сколько минут до начала (0–1440, целое) или null — без напоминания.
+// Напоминания дела: список «за сколько минут до начала» (0 — в момент начала), до 5 штук, без повторов,
+// от раннего к позднему. Старый формат (одно число) тоже принимается. Пусто — null.
+const oneRemind = v => { if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null; const n = +v; return Number.isInteger(n) && n >= 0 && n <= 1440 ? n : null; };
 export function normRemind(v) {
-  if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
-  const n = +v; return Number.isInteger(n) && n >= 0 && n <= 1440 ? n : null;
+  const a = [...new Set((Array.isArray(v) ? v : [v]).map(oneRemind).filter(n => n !== null))].sort((x, y) => y - x).slice(0, 5);
+  return a.length ? a : null;
 }
 export const hhmm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 export const fmt = (d, o) => d.toLocaleDateString('ru-RU', o);
