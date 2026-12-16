@@ -107,7 +107,9 @@ test('несколько напоминаний у дела — нескольк
 test('pushPayload: тестовое push добавляется первым, прошедшее — нет', () => {
   fresh();
   assert.equal(pushPayload(NOW, [], NOW + 60e3)[0].id, 'test:push');
-  assert.equal(pushPayload(NOW, [], NOW - 1).length, 0);
+  assert.equal(pushPayload(NOW, [], NOW - 1).filter(r => r.id === 'test:push').length, 0);
+  // в пустой конфигурации есть только напоминание об обзоре недели — без повторов, как у сводок
+  assert.ok(pushPayload(NOW, [], 0, { repeatTimes: 3, repeatEvery: 5 }).every(r => r.id.startsWith('review@') && !r.rep));
 });
 
 test('explainStatus: понятные объяснения результата отправки', () => {

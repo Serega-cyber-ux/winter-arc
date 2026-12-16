@@ -8,6 +8,7 @@ import { UI, on, head, sw, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
 import { NCHANGES } from './notifysettings.js';
 import { featuresCard, FCHANGES } from './featureui.js';
+import { JCHANGES, TCHANGES, RCHANGES } from './progressui.js';
 import { buildICS } from './calendar.js';
 import { isOn } from './features.js';
 import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect, pushTest, pushStatus, explainStatus } from './push.js';
@@ -174,6 +175,7 @@ export const SCHANGES = {
   ...THCHANGES,
   ...NCHANGES,
   ...FCHANGES,
+  ...JCHANGES, ...TCHANGES, ...RCHANGES,
   's-name': el => { S.cfg.profile.name = el.value.trim().slice(0, 60); save(); },
   's-cfg': el => { S.cfg.meta.name = el.value.trim().slice(0, 60) || 'Конфигурация'; save(); UI.render(); },
   's-set': el => {

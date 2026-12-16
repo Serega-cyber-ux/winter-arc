@@ -34,6 +34,15 @@ export const FEATURES = [
   { id: 'calendar', g: 'plan', name: 'Календарь', tab: 'calendar', desc: 'Месяц с цветом выполнения по дням и окном дня.' },
 
   { id: 'stats', g: 'progress', name: 'Статистика', tab: 'stats', desc: 'Выполнение по дням, дням недели, категориям и привычкам.' },
+  { id: 'focus', g: 'progress', name: 'Таймер фокуса', deps: ['tasks'], desc: 'Помодоро в задаче: считает реальное время, не сбивается при сворачивании и перезапуске. В статистике — «планировал 30 мин, ушло 50».',
+    data: c => Object.values(c.log).filter(d => d.fz).length, wipe: c => { Object.values(c.log).forEach(d => { delete d.fz; }); c.tasks.forEach(t => { t.spent = 0; }); c.focus.run = null; c.focus.brk = null; } },
+  { id: 'review', g: 'progress', name: 'Еженедельный обзор', desc: 'Раз в неделю: что сделано, какие привычки проседают, какие цели стоят; сразу набросать план на следующую неделю.' },
+  { id: 'journal', g: 'progress', name: 'Дневник дня', tab: 'journal', desc: 'Настроение, энергия, качество сна (1–5) и часы сна. Связи с выполнением — когда данных достаточно.',
+    data: c => Object.values(c.log).filter(d => d.j).length, wipe: c => { Object.values(c.log).forEach(d => { delete d.j; }); } },
+  { id: 'trackers', g: 'progress', name: 'Трекеры чисел', tab: 'trackers', desc: 'Вес, рост, вода, шаги, отжимания и свои: единица, график, необязательная цель. Каждый трекер убирается отдельно.',
+    data: c => Object.values(c.log).filter(d => d.t).length, wipe: c => { Object.values(c.log).forEach(d => { delete d.t; }); } },
+  { id: 'goalauto', g: 'progress', name: 'Прогресс целей из задач', deps: ['goals', 'tasks'], desc: 'Цель заполняется, когда выполняются привязанные к ней задачи. Шаг и задача с одинаковым названием считаются один раз.' },
+  { id: 'challenge', g: 'progress', name: 'Челлендж «Winter Arc»', tab: 'season', desc: 'Сезон из трёх этапов, значки за серии и итоговая страница сезона.' },
 
   { id: 'h-tiles', g: 'home', name: 'Сводка дня', desc: 'Плитки на главной: процент за сегодня, серия, день сезона, открытые задачи.' },
   { id: 'h-next', g: 'home', name: 'Далее', desc: 'Ближайшее дело сегодня.' },
@@ -44,6 +53,7 @@ export const FEATURES = [
   { id: 'h-rules', g: 'home', name: 'Правила дня', desc: 'Список ваших правил на каждый день.',
     data: c => c.rules.length, wipe: c => { c.rules = []; } },
   { id: 'h-free', g: 'home', name: 'Свободное время', desc: 'Свободные окна выбранного дня.' },
+  { id: 'h-journal', g: 'home', name: 'Дневник на главной', deps: ['journal'], desc: 'Оценка дня прямо на главной.' },
 
   { id: 'notify', g: 'notify', name: 'Напоминания', tab: 'notify', desc: 'Сигнал со звуком в открытом приложении, системные уведомления, сводки, тихие часы. Если убрать — ничего не звенит, а напоминания в делах сохраняются.' },
   { id: 'push', g: 'notify', name: 'Push при закрытом приложении', deps: ['notify'], desc: 'Уведомления с вашего сервера, когда приложение закрыто. Если убрать — сервер перестанет присылать напоминания этого устройства.' },

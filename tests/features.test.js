@@ -11,7 +11,7 @@ globalThis.Notification = { permission: 'default' };
 Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'test', platform: '', maxTouchPoints: 0 }, configurable: true });
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.location = { protocol: 'https:', search: '', pathname: '/' };
-globalThis.document = { documentElement: { style: { setProperty() {}, removeProperty() {} }, dataset: {} }, body: { style: {} }, querySelector: s => (s === '#modal' ? MODAL : null), addEventListener() {}, getElementById: () => null };
+globalThis.document = { documentElement: { style: { setProperty() {}, removeProperty() {} }, dataset: {} }, body: { style: {} }, querySelectorAll: () => [], querySelector: s => (s === '#modal' ? MODAL : null), addEventListener() {}, getElementById: () => null };
 const MODAL = { innerHTML: '' };
 
 const { fresh, dayKey, sched } = await import('./helpers.js');
@@ -30,7 +30,8 @@ const { buildICS } = await import('../js/calendar.js');
 const { splitTomorrow } = await import('../js/notifysettings.js');
 await import('../js/alarm.js');
 
-const VIEWS = { home: V.viewHome, schedule: V.viewSchedule, tasks: V.viewTasks, habits: V.viewHabits, goals: V.viewGoals, calendar: V.viewCalendar, stats: V.viewStats, notify: SEC.viewNotify, look: SEC.viewLook, data: SEC.viewData, settings: SEC.viewSettings };
+const PU = await import('../js/progressui.js');
+const VIEWS = { home: V.viewHome, schedule: V.viewSchedule, tasks: V.viewTasks, habits: V.viewHabits, goals: V.viewGoals, calendar: V.viewCalendar, stats: V.viewStats, journal: PU.viewJournal, trackers: PU.viewTrackers, season: PU.viewSeason, notify: SEC.viewNotify, look: SEC.viewLook, data: SEC.viewData, settings: SEC.viewSettings };
 const ALLCH = { ...CHANGES, ...PCHANGES, ...SCHANGES };
 
 function filled() {
@@ -46,6 +47,10 @@ function filled() {
   c.priorities.push('Здоровье'); c.rules.push('Без телефона утром');
   c.settings.notify.morning = '23:59';
   dayLog(dayKey(-1), true).s['s_Зарядка'] = 1;
+  dayLog(dayKey(-1), true).j = { mood: 4, sleepH: 7 };
+  dayLog(dayKey(-1), true).t = { water: 2 }; dayLog(dayKey(-2), true).t = { water: 1.5 };
+  dayLog(dayKey(-1), true).fz = { t1: 1200 }; c.tasks[0].spent = 1200;
+  c.focus.run = { task: 't1', start: Date.now() - 60e3, sig: 0 };
   return c;
 }
 // Все разделы, которые сейчас видны в меню, показываются без ошибок; у кнопок есть обработчики;
@@ -73,13 +78,13 @@ test('по умолчанию включено всё', () => {
 
 test('каждую функцию можно убрать и вернуть — разделы работают, данные целы', () => {
   for (const f of F.FEATURES) {
-    const c = filled(), before = JSON.stringify({ s: c.schedule, e: c.events, t: c.tasks, g: c.goals, h: c.habits, p: c.priorities, r: c.rules, l: c.log, tp: c.templates });
+    const c = filled(), before = JSON.stringify({ s: c.schedule, e: c.events, t: c.tasks, g: c.goals, h: c.habits, p: c.priorities, r: c.rules, l: c.log, tp: c.templates, tr: c.trackers });
     F.setFeature(f.id, false);
     assert.equal(F.isOn(f.id), false, f.id);
     checkAll('без ' + f.id);
     F.setFeature(f.id, true);
     assert.equal(F.isOn(f.id), true);
-    assert.equal(JSON.stringify({ s: c.schedule, e: c.events, t: c.tasks, g: c.goals, h: c.habits, p: c.priorities, r: c.rules, l: c.log, tp: c.templates }), before, 'данные изменились: ' + f.id);
+    assert.equal(JSON.stringify({ s: c.schedule, e: c.events, t: c.tasks, g: c.goals, h: c.habits, p: c.priorities, r: c.rules, l: c.log, tp: c.templates, tr: c.trackers }), before, 'данные изменились: ' + f.id);
   }
 });
 

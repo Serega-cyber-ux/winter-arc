@@ -35,6 +35,11 @@ function findRelDate(s, base) {
     m = new RegExp(`${W}(?:в|во|к|до)\\s+(?:${re})[а-я]*${E}`, 'iu').exec(s);
     if (m) { let d = base; for (let i = 0; i < 7; i++, d = addDays(d, 1)) if (d.getDay() === n) break; return { date: key(d), strip: s.replace(m[0], ' '), byWeekday: true }; }
   }
+  // День недели без предлога: «пн 19:00 тренировка», «пятница отчёт» — ближайший такой день.
+  for (const [n, re] of WD) {
+    m = new RegExp(`${W}(?:${re})[а-я]*\\.?${E}`, 'iu').exec(s);
+    if (m) { let d = base; for (let i = 0; i < 7; i++, d = addDays(d, 1)) if (d.getDay() === n) break; return { date: key(d), strip: s.replace(m[0], ' '), byWeekday: true }; }
+  }
   return null;
 }
 

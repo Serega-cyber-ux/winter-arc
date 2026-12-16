@@ -48,7 +48,7 @@ export function remindersBetween(from, to) {
   const out = [], f = new Date(from), t = new Date(to), n = nf();
   let d = new Date(f.getFullYear(), f.getMonth(), f.getDate());
   const last = addDays(new Date(t.getFullYear(), t.getMonth(), t.getDate()), 2); // «за сутки» и «накануне срока» — для следующих дней
-  const add = r => { if (r.at >= from && r.at <= to && (r.important || r.kind === 'morning' || r.kind === 'evening' || !inQuiet(r.at))) out.push(r); };
+  const add = r => { if (r.at >= from && r.at <= to && (r.important || r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review' || !inQuiet(r.at))) out.push(r); };
   for (; d <= last; d = addDays(d, 1)) {
     const k = key(d), L = dayItems(k);
     L.forEach((it, i) => {
@@ -74,6 +74,9 @@ export function remindersBetween(from, to) {
       });
     });
     if (n.morning) { const st = startAt(k, n.morning); add({ id: `morning@${k}`, kind: 'morning', itemId: '', k, title: 'План на сегодня', start: n.morning, end: '', remind: 0, startTs: st, at: st, sum: daySummary(k) }); }
+    // Еженедельный обзор — в свой день и время, если ещё не пройден.
+    const rv = S.cfg.review;
+    if (isOn('review') && rv && w === rv.day && rv.last !== k) { const st = startAt(k, rv.time); add({ id: `review@${k}`, kind: 'review', itemId: '', k, title: 'Обзор недели', start: rv.time, end: '', remind: 0, startTs: st, at: st }); }
     if (n.evening) { const st = startAt(k, n.evening); add({ id: `evening@${k}`, kind: 'evening', itemId: '', k, title: 'Итог дня', start: n.evening, end: '', remind: 0, startTs: st, at: st, sum: daySummary(k) }); }
   }
   return out.sort((a, b) => a.at - b.at);
@@ -89,7 +92,7 @@ export function dueReminders(now, state) {
 
 /* ---------- текст уведомления ---------- */
 const durTxt = m => m >= 60 ? Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '') : m + ' мин';
-const PREFIX = { habit: 'Пора: ', due: 'Срок задачи: ', test: '', morning: '', evening: '' };
+const PREFIX = { habit: 'Пора: ', due: 'Срок задачи: ', test: '', morning: '', evening: '', review: '' };
 export const reminderTitle = r => (r.kind in PREFIX ? PREFIX[r.kind] : '🔔 ') + r.title;
 // now — момент показа: в окне приложения «через сколько» считается от текущего времени, в push — от момента отправки.
 export function reminderBody(r, now = r.at) {
@@ -108,6 +111,7 @@ export function reminderBody(r, now = r.at) {
     if (s.habits) parts.push(`привычки ${s.hDone} из ${s.habits}`);
     return parts.join(' · ') + '. Отметьте, что успели.';
   }
+  if (r.kind === 'review') return 'Пять минут: что получилось за неделю, что проседает, план на следующую.';
   if (r.kind === 'habit') return [r.start, r.cat, 'привычка — отметьте после выполнения'].filter(Boolean).join(' · ');
   if (r.kind === 'due') return [r.before ? 'Срок завтра' : 'Срок сегодня', r.cat, r.priority ? PRIORITY[r.priority].toLowerCase() + ' приоритет' : ''].filter(Boolean).join(' · ');
   const left = Math.round((r.startTs - now) / 60e3);

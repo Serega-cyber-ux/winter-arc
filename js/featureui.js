@@ -5,6 +5,7 @@ import { S, save, snapshot } from './store.js';
 import { FEATURES, GROUPS, FMAP, isOn, ownOn, tabOn, dependents, missingDeps, setFeature, dataCount, wipeData } from './features.js';
 import { UI, on, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
+import { trackerRows } from './progressui.js';
 
 export const WHERE = 'Вернуть можно в «Настройках» → «Функции приложения».';
 const name = id => (FMAP[id] ? FMAP[id].name : id);
@@ -24,7 +25,7 @@ export function featuresCard() {
       <label class="switch" title="${own ? 'Убрать' : 'Вернуть'}"><input type="checkbox" data-c="feat-sw" data-v="${f.id}" ${own ? 'checked' : ''} aria-label="${esc(f.name)}"><span></span></label></div>`;
   };
   return `<div class="card" id="feats"><div class="card-h"><div><h2>Функции приложения</h2><div class="mu xs" style="margin-top:3px">Уберите то, чем не пользуетесь: функция исчезнет из меню, главной, форм, статистики и напоминаний. Данные при этом сохраняются и вернутся, когда вы включите её снова. «Главная», «Данные» и «Настройки» остаются всегда.</div></div><span class="mu sm" style="flex:none">включено ${on_} из ${total}</span></div>
-    ${GROUPS.map(([g, gname]) => { const L = FEATURES.filter(f => f.g === g); return L.length ? `<div class="feat-g">${gname}</div>${L.map(row).join('')}` : ''; }).join('')}
+    ${GROUPS.map(([g, gname]) => { const L = FEATURES.filter(f => f.g === g); return L.length ? `<div class="feat-g">${gname}</div>${L.map(f => row(f) + (f.id === 'trackers' ? trackerRows() : '')).join('')}` : ''; }).join('')}
     ${on_ < total ? `<button class="btn sm" style="margin-top:12px" data-a="feat-all">${ic('check')} Включить всё</button>` : ''}</div>`;
 }
 

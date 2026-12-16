@@ -89,6 +89,10 @@ test('быстрый ввод: дата, время, напоминание, п�
   assert.deepEqual([q.kind, q.title, q.repeat], ['task', 'Оплатить интернет', { k: 'month', d: 1 }]);
   q = parseQuick('отчёт до пятницы важно', now);
   assert.deepEqual([q.kind, q.title, q.due, q.priority, q.important], ['task', 'Отчёт', '2026-12-18', 1, true]);
+  q = parseQuick('пн 19:00 тренировка', now);
+  assert.deepEqual([q.kind, q.title, q.date], ['event', 'Тренировка', '2026-12-21']);
+  q = parseQuick('пятница отчёт сдать', now);
+  assert.deepEqual([q.kind, q.date], ['task', '2026-12-18']);
   q = parseQuick('купить молоко', now);
   assert.deepEqual([q.kind, q.title, q.date], ['task', 'Купить молоко', '']);
   q = parseQuick('звонок в 9 утра', now);

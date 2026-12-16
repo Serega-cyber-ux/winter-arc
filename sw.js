@@ -1,8 +1,8 @@
 // Офлайн-режим: сначала сеть (чтобы обновления приходили сразу), при отсутствии сети — сохранённая копия.
 // Данные пользователя здесь не хранятся — только файлы приложения.
-const C = 'wa-pro-v12';
+const C = 'wa-pro-v13';
 const F = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icon-192.png', './icon-180.png', './icon-512.png',
-  './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js', './js/progress.js', './js/progressui.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -30,7 +30,7 @@ const logEv = (id, title, ev) => id && !/^test:/.test(id) ? idbPut('log', { at: 
 // Сервер больше не повторяет это уведомление.
 const stopRepeat = d => d.server && d.device ? fetch(d.server + '/done', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: d.device, id: d.id }) }).catch(() => {}) : Promise.resolve();
 const canDone = id => /^(sched|event|task|habit|due):/.test(id || '');
-const isSummary = id => /^(morning|evening)@/.test(id || '');
+const isSummary = id => /^(morning|evening|review)@/.test(id || '');
 // Кнопки видны на Android и компьютере; на iPhone Apple кнопки в веб-уведомлениях не показывает.
 const NOTE = (body, data) => ({ body, tag: data.id, data, requireInteraction: true, renotify: true, silent: false, vibrate: [400, 200, 400, 200, 800], icon: 'icon-192.png', badge: 'icon-192.png',
   actions: canDone(data.id) ? [{ action: 'done', title: '✓ Выполнено' }, { action: 'snooze', title: 'Отложить 10 мин' }] : [{ action: 'off', title: 'Понятно' }] });

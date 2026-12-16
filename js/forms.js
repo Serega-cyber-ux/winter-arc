@@ -104,6 +104,7 @@ on({
 });
 
 /* ---------- окно дня ---------- */
+UI.refreshDay = () => refreshModalDay();
 function refreshModalDay() { if (UI.modal && UI.modal.day) { const m = $('#modal .modal'); if (m) m.innerHTML = dayModal(UI.modal.day); } }
 on({
   'open-day': el => { UI.modal = { day: el.dataset.d }; openModal(dayModal(el.dataset.d), true); UI.modal = { day: el.dataset.d }; },
@@ -243,11 +244,11 @@ on({
     const g = id && findIn('goals', id), old = g ? g.steps : [];
     const steps = val('m-steps').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 50).map(t => { const o = old.find(s => s.t === t); return o || { id: uid('st'), t, d: false }; });
     const data = { title, horizon: val('m-hz'), priority: +val('m-pr'), due: val('m-due'), cat: val('m-cat'), steps, note: val('m-note') };
-    if (g) Object.assign(g, data); else S.cfg.goals.push({ id: uid('g'), ...data, progress: 0 });
+    if (g) Object.assign(g, data); else S.cfg.goals.push({ id: uid('g'), ...data, progress: 0, touched: Date.now() });
     save(); closeModal(); toast('Цель сохранена', 'ok'); rerender();
   },
   'del-goal': el => { if (!ask('Удалить цель? Задачи по ней останутся, но без привязки.')) return; const id = el.dataset.v; S.cfg.goals = S.cfg.goals.filter(g => g.id !== id); S.cfg.tasks.forEach(t => { if (t.goalId === id) t.goalId = ''; }); save(); closeModal(); rerender(); },
-  'tog-step': el => { const g = findIn('goals', el.dataset.g), s = g && g.steps.find(x => x.id === el.dataset.v); if (s) { s.d = !s.d; save(); rerender(); } }
+  'tog-step': el => { const g = findIn('goals', el.dataset.g), s = g && g.steps.find(x => x.id === el.dataset.v); if (s) { s.d = !s.d; g.touched = Date.now(); save(); rerender(); } }
 });
 
 /* ---------- привычки ---------- */
@@ -278,7 +279,7 @@ on({
 /* ---------- изменения через поля (data-c) ---------- */
 export const CHANGES = {
   'show-free': el => { UI.showFree = el.checked; rerender(); },
-  'goal-progress': el => { const g = findIn('goals', el.dataset.v); if (g) { g.progress = +el.value; save(); rerender(); } },
+  'goal-progress': el => { const g = findIn('goals', el.dataset.v); if (g) { g.progress = +el.value; g.touched = Date.now(); save(); rerender(); } },
   'day-note': el => { const lg = dayLog(el.dataset.d, true); lg.note = el.value.slice(0, 1000); save(); toast('Заметка сохранена', 'ok'); },
   'stat-dummy': () => {}
 };

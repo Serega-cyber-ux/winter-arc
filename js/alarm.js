@@ -119,9 +119,9 @@ async function sysClose(id) {
 }
 
 /* ---------- окно будильника ---------- */
-const KIND = { task: 'Задача', event: 'Разовое дело', sched: 'Расписание', habit: 'Привычка', due: 'Срок задачи', morning: 'Утренняя сводка', evening: 'Вечерний итог', test: 'Проверка' };
+const KIND = { task: 'Задача', event: 'Разовое дело', sched: 'Расписание', habit: 'Привычка', due: 'Срок задачи', morning: 'Утренняя сводка', evening: 'Вечерний итог', review: 'Обзор недели', test: 'Проверка' };
 export const whenText = (r, now) => reminderBody(r, now);
-const summary = r => r.kind === 'morning' || r.kind === 'evening';
+const summary = r => r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review';
 export function renderAlarms() {
   const box = $('#alarms'); if (!box) return;
   if (!A.length) { box.innerHTML = ''; return; }
@@ -246,7 +246,7 @@ export function initAlarms() {
     if (m.action === 'done') done(m.id);
     else if (m.action === 'off') off(m.id);
     else if (m.action === 'snooze') snooze(m.id, 10);
-    else if (m.action === 'open') { logEvent(m.id, m.title || '', 'open'); if (/^(morning|evening)@/.test(m.id)) { UI.tab = 'home'; UI.render(); } }
+    else if (m.action === 'open') { logEvent(m.id, m.title || '', 'open'); if (/^(morning|evening|review)@/.test(m.id)) { UI.tab = 'home'; UI.render(); } }
   });
   onChange(kind => { if (kind === 'switch') { A.length = 0; soundOff(); flashOff(); renderAlarms(); } tick(); });
   document.addEventListener('visibilitychange', tick);
