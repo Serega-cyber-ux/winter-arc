@@ -4,7 +4,7 @@ import { S, boot, save, onChange, readBackup, legacyData } from './store.js';
 import { applyTheme } from './themes.js';
 import { UI, ACTIONS, on, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
-import { viewHome, viewSchedule, viewCalendar, viewGoals, viewHabits, viewTasks, viewStats } from './views.js';
+import { viewHome, viewSchedule, viewCalendar, viewGoals, viewHabits, viewTasks, viewStats, afterSchedule, schedN, isLow } from './views.js';
 import { CHANGES } from './forms.js';
 import { PCHANGES, addPersonFiles, legacyToDraft } from './personalize.js';
 import { SCHANGES, restoreDialog } from './settings.js';
@@ -28,7 +28,7 @@ const TABS = [
 const GROUPS = [['plan', 'Планирование'], ['progress', 'Прогресс'], ['app', 'Приложение']];
 // Убранные функции не показываются в меню. «Главная», «Данные», «Настройки» есть всегда.
 const tabs = () => TABS.filter(t => tabOn(t[0]));
-const navBtn = ([id, n, i]) => `<button class="nav-btn ${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}">${ic(i)}<span>${n}</span></button>`;
+const navBtn = ([id, n, i]) => `<button class="nav-btn ${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}" title="${n}" aria-label="${n}">${ic(i)}<span>${n}</span></button>`;
 const grouped = list => GROUPS.map(([g, name]) => { const L = list.filter(t => t[4] === g); return L.length ? `<div class="nav-grp">${name}</div>${L.map(navBtn).join('')}` : ''; }).join('');
 // Нижняя панель телефона: «Главная» и три первых включённых раздела планирования, остальное — в «Ещё».
 const MOBILE_ORDER = ['home', 'schedule', 'tasks', 'habits', 'goals', 'calendar', 'stats'];
@@ -54,6 +54,7 @@ function render() {
   // Переход сразу к нужной карточке раздела (например, плашка «Конфигурация» → «Данные → Конфигурации»).
   if (UI.scrollTo) { const el = document.getElementById(UI.scrollTo); UI.scrollTo = ''; if (el) el.scrollIntoView({ block: 'start' }); }
   m.dataset.tab = t[0];
+  if (t[0] === 'schedule') afterSchedule(same);
   renderFocusBar();
   document.title = t[1] + ' · WINTER ARC';
 }
@@ -85,6 +86,40 @@ document.addEventListener('change', e => {
   try { fn(el, e); } catch (err) { console.error(err); toast(err.message || String(err), 'bad'); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').innerHTML) closeModal(); });
+
+/* ---------- поворот экрана ---------- */
+// При повороте страница не перерисовывается: открытое окно и введённый текст остаются как есть.
+// Сохраняем место прокрутки: запоминаем карточку у верха экрана (и в окне — поле или верхний элемент)
+// и после смены раскладки возвращаем её на то же место.
+const ANCH = '.card, .item, .stat, .habit, .banner, .top, .prev-sec, .fl, .in, .md, .wh';
+const pick = (root, top) => { const r = root ? root.getBoundingClientRect() : { left: 0, width: innerWidth }; for (let y = top + 4; y < top + 160; y += 12) { const e = document.elementFromPoint(r.left + Math.min(r.width / 2, 120), y); const a = e && e.closest(ANCH); if (a && (!root || root.contains(a))) return { el: a, y: a.getBoundingClientRect().top - top }; } return null; };
+let anch = { w: innerWidth, page: null, modal: null };
+const remember = () => {
+  if (innerWidth !== anch.w) return; // раскладка уже меняется — не перезаписываем
+  const mm = $('#modal .modal');
+  anch = { w: innerWidth, page: $('#modal').innerHTML ? anch.page : pick(null, 0), modal: mm ? pick(mm, mm.getBoundingClientRect().top) : null };
+};
+let rq = 0; const later = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; remember(); }); };
+window.addEventListener('scroll', later, { passive: true });
+document.addEventListener('scroll', e => { if (e.target && e.target.classList && e.target.classList.contains('modal')) later(); }, { capture: true, passive: true });
+let lastN = 0;
+const relayout = () => {
+  if (innerWidth === anch.w) return;
+  const a = anch; anch = { ...a, w: innerWidth };
+  // Расписание: на узком экране по умолчанию 3 дня, на широком — неделя.
+  const nk = schedN() + (isLow() ? 'l' : '');
+  if (UI.tab === 'schedule' && nk !== lastN) render();
+  lastN = nk;
+  requestAnimationFrame(() => {
+    if (a.page && a.page.el.isConnected) window.scrollBy(0, a.page.el.getBoundingClientRect().top - a.page.y);
+    const mm = $('#modal .modal'), f = document.activeElement;
+    if (mm && f && mm.contains(f) && /INPUT|TEXTAREA|SELECT/.test(f.tagName)) f.scrollIntoView({ block: 'center' });
+    else if (mm && a.modal && a.modal.el.isConnected) mm.scrollTop += a.modal.el.getBoundingClientRect().top - mm.getBoundingClientRect().top - a.modal.y;
+    remember();
+  });
+};
+window.addEventListener('resize', relayout);
+window.addEventListener('orientationchange', () => setTimeout(relayout, 120));
 
 /* ---------- файлы: резервные копии и импорт ---------- */
 $('#f-backup').addEventListener('change', async e => {
@@ -118,7 +153,7 @@ onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = 
   keepHistory();
   try { UI.legacyHidden = !!sessionStorage.getItem('wa3:legacy-hidden'); } catch (e) {}
   applyTheme(S.cfg.theme);
-  render();
+  render(); lastN = schedN() + (isLow() ? 'l' : ''); remember();
   if (restored) toast('Данные восстановлены из резервного хранилища браузера.', 'ok');
   initAlarms();
   initPush();

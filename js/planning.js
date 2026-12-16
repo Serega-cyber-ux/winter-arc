@@ -21,7 +21,7 @@ const quickKinds = () => [['task', 'задачей', isOn('tasks')], ['event', '
 export function quickBar() {
   if (!isOn('quick') || !quickKinds().length) return '';
   return `<div class="card quick"><div class="row" style="gap:8px"><input class="in grow" id="q-in" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Быстро: завтра 19:00 тренировка, напомни за 10 мин" aria-label="Быстрый ввод одной строкой"><button class="btn p" data-a="q-go" aria-label="Разобрать и добавить">${ic('plus')}<span class="hide-sm"> Добавить</span></button>${rmX('quick')}</div>
-    <div class="mu xs" style="margin-top:6px">Дата, время, повтор и напоминание распознаются на устройстве, без интернета. Перед сохранением откроется форма — там всё можно поправить.</div></div>`;
+    <div class="mu xs qhint" style="margin-top:6px">Дата, время, повтор и напоминание распознаются на устройстве, без интернета. Перед сохранением откроется форма — там всё можно поправить.</div></div>`;
 }
 function openQuick(q, kind) {
   const kinds = quickKinds(); if (!kinds.length) return;

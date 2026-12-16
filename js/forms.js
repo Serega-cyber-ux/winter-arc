@@ -54,7 +54,7 @@ export function schedForm(x, kind, pre = '') {
   <label class="fl" for="m-title">Название</label><input class="in" id="m-title" value="${esc(x.title || '')}" maxlength="120" autofocus>
   ${isEv ? `<label class="fl" for="m-date">Дата</label><input class="in" type="date" id="m-date" value="${esc(x.date || key(today()))}">`
     : `<div class="fl">Дни недели</div><div id="m-days">${dayChips(x.days || [], 'm-day')}</div>`}
-  <div class="grid g3"><div><label class="fl" for="m-start">Начало</label><input class="in" type="time" id="m-start" value="${esc(x.start || '')}"></div><div><label class="fl" for="m-end">Конец</label><input class="in" type="time" id="m-end" value="${esc(x.end || '')}"></div><div></div></div>${remSel(x, n)}${remHint()}
+  <div class="grid g3"><div><label class="fl" for="m-start">Начало</label><input class="in" type="time" id="m-start" value="${esc(x.start || '')}"></div><div><label class="fl" for="m-end">Конец</label><input class="in" type="time" id="m-end" value="${esc(x.end || '')}"></div></div>${remSel(x, n)}${remHint()}
   <div class="grid g2"><div><label class="fl" for="m-type">Тип</label><select class="in" id="m-type">${opts(TYPES, x.type || 'activity')}</select></div><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(x.cat || 'other')}</select></div></div>
   <div class="mu xs" style="margin-top:6px">«Занятость» — работа, учёба и другое время, которое нельзя занимать задачами. «Занятие» отмечается и учитывается в прогрессе. «Отдых» не отмечается.</div>
   ${isEv ? '' : `<div class="grid g2"><div><label class="fl" for="m-from">Действует с</label><input class="in" type="date" id="m-from" value="${esc(x.from || '')}"></div><div><label class="fl" for="m-until">Действует до</label><input class="in" type="date" id="m-until" value="${esc(x.until || '')}"></div></div>`}
@@ -112,9 +112,11 @@ on({
   'day-prev': () => { UI.day = key(addDays(parseKey(UI.day), -1)); rerender(); },
   'day-next': () => { UI.day = key(addDays(parseKey(UI.day), 1)); rerender(); },
   'day-today': () => { UI.day = key(today()); rerender(); },
-  'wk-prev': () => { UI.weekOf = addDays(UI.weekOf, -7); rerender(); },
-  'wk-next': () => { UI.weekOf = addDays(UI.weekOf, 7); rerender(); },
-  'wk-now': () => { UI.weekOf = weekStart(today()); rerender(); },
+  'wk-prev': () => { UI.weekOf = addDays(UI.weekOf, -7); UI.wIdx = 7; rerender(); },
+  'wk-next': () => { UI.weekOf = addDays(UI.weekOf, 7); UI.wIdx = 0; rerender(); },
+  'wk-now': () => { UI.weekOf = weekStart(today()); UI.wIdx = undefined; rerender(); },
+  // Вид расписания: 1 день, 3 дня или неделя (запоминается для узкого и широкого экрана отдельно).
+  'wk-n': el => { try { localStorage.setItem('wa3:sched-n:' + (window.matchMedia('(max-width:560px)').matches ? 'narrow' : 'wide'), el.dataset.v); } catch (e) {} rerender(); },
   'm-prev': () => { UI.month = new Date(UI.month.getFullYear(), UI.month.getMonth() - 1, 1); rerender(); },
   'm-next': () => { UI.month = new Date(UI.month.getFullYear(), UI.month.getMonth() + 1, 1); rerender(); },
   'm-now': () => { UI.month = new Date(today().getFullYear(), today().getMonth(), 1); rerender(); }
