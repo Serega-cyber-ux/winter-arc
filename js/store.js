@@ -49,6 +49,16 @@ export const NOTIFY = {
   tone: 'classic', volume: .8 // мелодия и громкость сигнала в открытом приложении
 };
 export const TONES = { classic: 'Классический', chime: 'Колокольчики', digital: 'Цифровой', soft: 'Мягкий', rise: 'Нарастающий', bell: 'Колокол', retro: 'Ретро-игра', marimba: 'Маримба' };
+// Первый день пользования: самый ранний из дня создания конфигурации, дня с реальными отметками
+// (дела, привычки, заметка, дневник, трекеры, фокус) и дня выполнения задачи. Дни раньше него — «нет данных»:
+// они не считаются проваленными. Нужен для старых данных и резервных копий, где этого поля ещё нет.
+export function useStart(c) {
+  const real = d => d && (Object.keys(d.s || {}).length || Object.keys(d.h || {}).length || d.note || d.j || d.t || d.fz);
+  const L = [key(new Date(+c.meta.created || Date.now()))];
+  const marks = Object.keys(c.log || {}).filter(k => real(c.log[k])).sort(); if (marks[0]) L.push(marks[0]);
+  (c.tasks || []).forEach(t => { if (t.done && +t.doneAt > 0) L.push(key(new Date(+t.doneAt))); });
+  return L.sort()[0];
+}
 export function emptyConfig(name = 'Моя конфигурация') {
   const t = today();
   return {
@@ -70,7 +80,7 @@ export function emptyConfig(name = 'Моя конфигурация') {
     focus: { run: null, brk: null, work: 25, rest: 5 }, // таймер фокуса: идёт сейчас (с какого момента), перерыв, длины
     review: { day: 0, time: '19:00', last: '' },          // еженедельный обзор: день недели, время, когда был последний
     features: {},             // выключенные функции: { id: false }; всё, чего здесь нет, включено
-    hist: { from: '', to: '' }, // прошлые дни с from по to зафиксированы (log[k].f) — см. schedule.js freezePast
+    hist: { from: '', to: '', start: key(t) }, // start — первый день пользования; прошлые дни с from по to зафиксированы (log[k].f) — см. schedule.js
     log: {}
   };
 }
@@ -153,6 +163,8 @@ export function normalize(raw) {
     if (d.j && typeof d.j === 'object') { const j = {}; ['mood', 'energy', 'sleepQ'].forEach(x => { const v = Math.round(+d.j[x]); if (v >= 1 && v <= 5) j[x] = v; }); const h = +d.j.sleepH; if (h > 0 && h <= 24) j.sleepH = Math.round(h * 4) / 4; if (Object.keys(j).length) o.j = j; }
     // Трекеры: { id трекера: число }. Фокус: { id задачи: секунды }.
     if (d.t && typeof d.t === 'object') { const t = {}; Object.keys(d.t).slice(0, 100).forEach(x => { const v = +d.t[x]; if (d.t[x] !== null && d.t[x] !== '' && Number.isFinite(v) && Math.abs(v) < 1e9) t[str(x, 40)] = v; }); if (Object.keys(t).length) o.t = t; }
+    // Перенесённые с этого дня дела: { id: { k: 'task'|'event', t: название, c: категория } }.
+    if (d.mv && typeof d.mv === 'object') { const v = {}; Object.keys(d.mv).slice(0, 200).forEach(x => { const m = d.mv[x] || {}; if (m.k === 'task' || m.k === 'event') v[str(x, 60)] = { k: m.k, t: str(m.t, 160), c: str(m.c, 40) }; }); if (Object.keys(v).length) o.mv = v; }
     if (d.fz && typeof d.fz === 'object') { const z = {}; Object.keys(d.fz).slice(0, 200).forEach(x => { const v = Math.round(+d.fz[x]); if (v > 0 && v <= 86400) z[str(x, 60)] = v; }); if (Object.keys(z).length) o.fz = z; }
     c.log[k] = o;
   });
@@ -165,7 +177,7 @@ export function normalize(raw) {
   c.features = {};
   Object.keys(raw.features && typeof raw.features === 'object' ? raw.features : {}).forEach(k => { if (/^[a-z0-9-]{1,40}$/.test(k) && raw.features[k] === false) c.features[k] = false; });
   const hs = raw.hist || {};
-  c.hist = { from: isKey(hs.from) ? hs.from : '', to: isKey(hs.to) ? hs.to : '' };
+  c.hist = { from: isKey(hs.from) ? hs.from : '', to: isKey(hs.to) ? hs.to : '', start: isKey(hs.start) ? hs.start : useStart(c) };
   c.version = VERSION;
   return c;
 }
@@ -198,6 +210,8 @@ function writeRoot() { const j = JSON.stringify(S.root); idbSet(ROOT, j); return
 function writeCfg(c) { const j = JSON.stringify(c); idbSet(PFX + c.meta.id, j); return lsSet(PFX + c.meta.id, j); }
 
 export function save() {
+  // Перед записью: учесть перенос дел с сегодняшнего и прошлых дней (см. schedule.js trackMoves).
+  if (S.beforeSave) try { S.beforeSave(); } catch (e) { console.error(e); }
   const c = S.cfg; c.meta.updated = Date.now();
   const okCfg = writeCfg(c);
   const e = S.root.list.find(x => x.id === c.meta.id);

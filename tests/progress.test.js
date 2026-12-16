@@ -13,7 +13,7 @@ const MODAL = { innerHTML: '' };
 globalThis.document = { documentElement: { style: { setProperty() {}, removeProperty() {} }, dataset: {} }, body: { style: {} }, querySelector: s => (s === '#modal' ? MODAL : null), querySelectorAll: () => [], addEventListener() {}, getElementById: () => null };
 globalThis.confirm = () => true;
 
-const { fresh, dayKey, sched } = await import('./helpers.js');
+const { fresh, dayKey, sched, since } = await import('./helpers.js');
 const { S, normalize, dayLog, DEFAULT_TRACKERS } = await import('../js/store.js');
 const P = await import('../js/progress.js');
 const U = await import('../js/progressui.js');
@@ -76,7 +76,7 @@ test('таймер переживает перезапуск: запуск хр�
 });
 
 test('дневник: связи только при достаточных данных, с числом дней и без слова «причина»', () => {
-  const c = fresh();
+  const c = since(fresh(), -20);
   c.schedule.push(sched('Дело', '10:00', '11:00'), sched('Дело2', '12:00', '13:00'));
   for (let i = 1; i <= 10; i++) dayLog(dayKey(-i), true).j = { sleepH: 6 };
   freezePast();
@@ -113,7 +113,7 @@ test('трекеры: по умолчанию, значения, отдельн�
 });
 
 test('еженедельный обзор: когда показывать, что проседает, план на неделю', () => {
-  const c = fresh();
+  const c = since(fresh(), -13);
   const now = new Date(); c.review = { day: now.getDay(), time: '00:00', last: '' };
   assert.equal(P.reviewDue(now), true);
   c.review.last = key(today());
@@ -134,7 +134,7 @@ test('еженедельный обзор: когда показывать, чт
 });
 
 test('сезон: три этапа, лучшая серия, значки, итоги', () => {
-  const c = fresh();
+  const c = since(fresh(), -10);
   c.settings.season = { start: dayKey(-29), end: dayKey(60) };
   c.schedule.push(sched('Дело', '10:00', '11:00'));
   for (let i = 1; i <= 10; i++) dayLog(dayKey(-i), true).s['s_Дело'] = 1;

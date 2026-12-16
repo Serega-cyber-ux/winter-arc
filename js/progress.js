@@ -106,7 +106,7 @@ export function reviewData(now = today()) {
   const a = +parseKey(from), b = +addDays(parseKey(to), 1);
   const tasks = isOn('tasks') ? c.tasks.filter(t => t.done && t.doneAt >= a && t.doneAt < b) : [];
   const rate = (hb, L) => { const due = L.filter(k => habitDue(hb, k)); return due.length ? { r: pct(due.filter(k => dayLog(k).h[hb.id]).length, due.length), n: due.length } : null; };
-  const habits = isOn('habits') ? c.habits.map(hb => ({ hb, now: rate(hb, D), was: rate(hb, prev) })).filter(x => x.now && (x.now.r < 60 || (x.was && x.was.r - x.now.r >= 20))) : [];
+  const habits = isOn('habits') ? c.habits.map(hb => ({ hb, now: rate(hb, D), was: rate(hb, prev) })).filter(x => x.now && x.now.n >= 3 && (x.now.r < 60 || (x.was && x.was.n >= 3 && x.was.r - x.now.r >= 20))) : []; // меньше 3 дней данных — рано делать выводы
   const stalled = isOn('goals') ? c.goals.filter(g => goalProgress(g) < 100 && Date.now() - goalTouched(g) > 7 * 864e5) : [];
   return { from, to, p: pct(done, tot), done, tot, tasks, habits, stalled, focus: isOn('focus') ? focusSeconds(from, to) : 0 };
 }

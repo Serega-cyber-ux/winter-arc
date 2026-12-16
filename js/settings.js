@@ -165,7 +165,7 @@ on({
     if (!window.confirm('Очистить текущую конфигурацию: расписание, цели, привычки, задачи, историю? Оформление и настройки останутся. Перед очисткой сохранится точка отката.')) return;
     const c = S.cfg, e = emptyConfig(c.meta.name);
     snapshot();
-    Object.assign(c, { schedule: [], events: [], goals: [], habits: [], tasks: [], priorities: [], rules: [], notes: '', log: {}, hist: { from: '', to: '' }, profile: e.profile });
+    Object.assign(c, { schedule: [], events: [], goals: [], habits: [], tasks: [], priorities: [], rules: [], notes: '', log: {}, hist: { from: '', to: '', start: key(today()) }, profile: e.profile });
     save(); toast('Конфигурация очищена. Вернуть можно кнопкой «Отменить последнее применение» вверху раздела «Данные».'); UI.render();
   }
 });

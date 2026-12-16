@@ -3,10 +3,12 @@
 // повтор — recur.js. Результат показывается в обычной форме задачи или дела, где его можно поправить.
 import { key, parseKey, addDays, today, pad } from './util.js';
 import { findTime, findDate, guessCat, guessType, priorityOf, durationOf, tidy } from './parse.js';
-import { parseRepeat } from './recur.js';
+import { parseRepeat, WD_WORDS, dayRe } from './recur.js';
 
 const W = '(?<![\\p{L}])', E = '(?![\\p{L}])';
-const WD = [[1, 'понедельник|пн'], [2, 'вторник|вт'], [3, 'сред|ср'], [4, 'четверг|чт'], [5, 'пятниц|пт'], [6, 'суббот|сб'], [0, 'воскресень|вс']];
+// Дни недели — только целыми словами (см. WD_WORDS в recur.js): «встреча», «чтение», «сбор» — не дни.
+const WD = WD_WORDS.map(d => [d[0], dayRe(d)]);
+const DAY_ANY = WD.map(d => d[1]).join('|');
 const NUMW = { 'один': 1, 'одну': 1, 'два': 2, 'две': 2, 'три': 3, 'четыре': 4, 'пять': 5, 'шесть': 6, 'семь': 7, 'десять': 10, 'пятнадцать': 15, 'двадцать': 20, 'тридцать': 30, 'сорок': 40 };
 
 // Напоминания: «напомни за 10 мин», «напомнить за час и за 5 минут», «напомни в момент начала».
@@ -32,12 +34,14 @@ function findRelDate(s, base) {
   m = new RegExp(`${W}через\\s+(\\d{1,3}|один|два|две|три|четыре|пять|шесть|семь|десять)?\\s*(дн[ея]й|дня|день|недел[юиь]|месяц[а-я]*)${E}`, 'iu').exec(s);
   if (m) { const n = m[1] ? (NUMW[m[1].toLowerCase()] || +m[1]) : 1, u = m[2].toLowerCase(); const d = /^нед/.test(u) ? addDays(base, 7 * n) : /^мес/.test(u) ? new Date(base.getFullYear(), base.getMonth() + n, base.getDate()) : addDays(base, n); return { date: key(d), strip: s.replace(m[0], ' ') }; }
   for (const [n, re] of WD) {
-    m = new RegExp(`${W}(?:в|во|к|до)\\s+(?:${re})[а-я]*${E}`, 'iu').exec(s);
+    m = new RegExp(`${W}(?:в|во|к|до)\\s+(?:${re})`, 'iu').exec(s);
     if (m) { let d = base; for (let i = 0; i < 7; i++, d = addDays(d, 1)) if (d.getDay() === n) break; return { date: key(d), strip: s.replace(m[0], ' '), byWeekday: true }; }
   }
   // День недели без предлога: «пн 19:00 тренировка», «пятница отчёт» — ближайший такой день.
   for (const [n, re] of WD) {
-    m = new RegExp(`${W}(?:${re})[а-я]*\\.?${E}`, 'iu').exec(s);
+    m = new RegExp(`${W}(?:${re})`, 'iu').exec(s);
+    // «среда» без предлога и без времени — скорее слово («среда обитания»), а не день недели.
+    if (m && n === 3 && /^среда$/i.test(m[0].trim()) && !/\d{1,2}:\d{2}/.test(s)) m = null;
     if (m) { let d = base; for (let i = 0; i < 7; i++, d = addDays(d, 1)) if (d.getDay() === n) break; return { date: key(d), strip: s.replace(m[0], ' '), byWeekday: true }; }
   }
   return null;
@@ -47,6 +51,8 @@ function findRelDate(s, base) {
 export function parseQuick(text, now = new Date()) {
   const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let s = ' ' + String(text || '').replace(/\s+/g, ' ').trim() + ' ';
+  // «14.30» — время, если это не может быть датой (минуты больше 12): «встреча 14.30» → 14:30.
+  s = s.replace(/(?<![\d.:])(\d{1,2})\.(\d{2})(?![\d.])/g, (x, h, mm) => (+h < 24 && +mm < 60 && (+mm > 12 || +h > 31)) ? `${h}:${mm}` : x);
   const q = { kind: '', title: '', date: '', due: '', start: '', end: '', remind: null, repeat: null, days: [], duration: 0, priority: 2, important: false, cat: 'other', type: 'activity', found: [] };
   const explicitTask = new RegExp(`${W}(задач[а-я]*|todo)${E}\\s*:?`, 'iu');
   const isTask = explicitTask.test(s) || new RegExp(`${W}(сделать|купить|оплатить|заплатить|отправить|написать|подготовить|закончить|сдать|дедлайн|срок)${E}`, 'iu').test(s);
@@ -54,11 +60,19 @@ export function parseQuick(text, now = new Date()) {
   const rem = findRemind(s); if (rem) { q.remind = rem.remind.length ? rem.remind : null; s = rem.strip; q.found.push('напоминание'); }
   const rep = parseRepeat(s); if (rep) { s = rep.strip; q.found.push('повтор'); }
   // «до пятницы», «к 20 декабря» — срок задачи, а не время дела.
-  const dueWord = new RegExp(`${W}(?:до|к)\\s+(?=\\d|понед|вторн|сред|четв|пятн|субб|воскр|пн|вт|ср|чт|пт|сб|вс|завтра|послезавтра)`, 'iu').test(s);
+  // Срок — только «до/к» перед датой или днём недели; «до 19:30» — это конец времени, «до встречи» — слова.
+  const dueWord = new RegExp(`${W}(?:до|к)\\s+(?:${DAY_ANY}|(?:завтра|послезавтра)${E}|\\d{1,2}(?:\\.\\d{1,2}(?![\\d:])|\\s+(?:январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)))`, 'iu').test(s);
   const rel = findRelDate(s, base); if (rel) { q.date = rel.date; s = rel.strip; }
   if (!q.date) { const d = findDate(s); if (d) { q.date = d.date; s = d.strip; } }
-  const tm = findTime(s); if (tm) { q.start = tm.start; q.end = tm.end; s = tm.strip; }
-  const dur = durationOf(s); if (dur >= 5 && dur <= 600) { q.duration = dur; s = s.replace(/\(?\s*(?:на\s+)?\d+(?:[.,]\d+)?\s*(ч|час[а-я]*|h|hours?|мин[а-я]*|min|m)(?![\p{L}])\.?\)?/iu, ' '); }
+  // Предлог перед временем («в 18:00», «к 9:00») к названию не относится.
+  s = s.replace(new RegExp(`${W}(?:в|во|к)\\s+(?=\\d{1,2}:\\d{2})`, 'iu'), ' ');
+  const tm = findTime(s); if (tm) { q.start = tm.start; q.end = tm.end; s = tm.strip.replace(new RegExp(`${W}(?:с|со)\\s*(?=\\s|$)`, 'iu'), ' '); }
+  // Длительность словами: «на час», «на полчаса», «на полтора часа», «на два часа».
+  const wd = new RegExp(`${W}на\\s+(полчаса|полтора\\s+часа|час|(один|одну|два|две|три|четыре|пять)\\s+час[а-я]*)${E}`, 'iu').exec(s);
+  if (wd) { const w = wd[1].toLowerCase(); q.duration = w === 'полчаса' ? 30 : /^полтора/.test(w) ? 90 : w === 'час' ? 60 : 60 * NUMW[wd[2].toLowerCase()]; s = s.replace(wd[0], ' '); }
+  const dur = q.duration ? 0 : durationOf(s); if (dur >= 5 && dur <= 600) { q.duration = dur; s = s.replace(/\(?\s*(?:на\s+)?\d+(?:[.,]\d+)?\s*(ч|час[а-я]*|h|hours?|мин[а-я]*|min|m)(?![\p{L}])\.?\)?/iu, ' '); }
+  // Дело со временем начала и длительностью, но без конца: конец = начало + длительность.
+  if (q.start && !q.end && q.duration) { const e = (+q.start.slice(0, 2) * 60 + +q.start.slice(3) + q.duration) % 1440; q.end = pad(Math.floor(e / 60)) + ':' + pad(e % 60); }
   q.priority = priorityOf(s); q.important = /важн|срочн|!!/i.test(s);
   q.title = tidy(s.replace(new RegExp(`${W}(?:в|во|на|к|до|с)\\s*$`, 'iu'), ' ')).replace(/^\p{Ll}/u, c => c.toUpperCase());
   q.cat = guessCat(q.title); q.type = guessType(q.title);

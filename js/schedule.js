@@ -23,6 +23,9 @@ export function snapshotDay(k) {
   const s = liveSched(k).map(x => [x.id, x.title, x.cat, x.type, x.start, x.end]), h = liveHabits(k).map(x => [x.id, x.title, x.cat]);
   return s.length || h.length ? { s, h } : null;
 }
+// День до начала пользования (hist.start): данных нет — регулярных дел и привычек в нём нет,
+// в процентах, сериях, статистике, обзоре и сезоне он не участвует.
+export const beforeStart = k => { const s = S.cfg && S.cfg.hist && S.cfg.hist.start; return !!s && k < s; };
 // Снимок прошлого дня или null, если день считается по текущим данным (сегодня, будущее, очень старые дни).
 export function frozen(k) {
   const h = S.cfg && S.cfg.hist;
@@ -37,7 +40,8 @@ export function freezePast(now = today()) {
   let start;
   if (h.to) start = key(addDays(parseKey(h.to), 1));
   else {
-    const first = [Object.keys(c.log).sort()[0], c.settings.season.start].filter(Boolean).sort()[0] || y;
+    // С первого дня пользования; дни раньше него не фиксируются — в них «нет данных».
+    const first = h.start || [Object.keys(c.log).sort()[0], c.settings.season.start].filter(Boolean).sort()[0] || y;
     const lim = key(addDays(now, -730));
     start = first < lim ? lim : first > y ? y : first;
     h.from = start;
@@ -55,7 +59,8 @@ export function freezePast(now = today()) {
 export function dayItems(k) {
   const c = S.cfg, L = [], fz = frozen(k);
   if (isOn('schedule')) {
-    if (fz) fz.s.forEach(([id, title, ct, type, start, end]) => { const x = c.schedule.find(y => y.id === id); L.push({ kind: 'sched', id, ref: x || { id, title }, title, cat: ct, type, start, end, past: true }); });
+    if (beforeStart(k)) { /* до начала пользования регулярных дел нет */ }
+    else if (fz) fz.s.forEach(([id, title, ct, type, start, end]) => { const x = c.schedule.find(y => y.id === id); L.push({ kind: 'sched', id, ref: x || { id, title }, title, cat: ct, type, start, end, past: true }); });
     else liveSched(k).forEach(x => L.push({ kind: 'sched', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }));
     c.events.forEach(x => { if (x.date === k) L.push({ kind: 'event', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }); });
   }
@@ -64,13 +69,44 @@ export function dayItems(k) {
 }
 // Привычки дня: прошлые дни — по снимку (удалённая привычка остаётся в своих днях), остальные — по текущим.
 export function dayHabits(k) {
-  if (!isOn('habits')) return [];
+  if (!isOn('habits') || beforeStart(k)) return [];
   const fz = frozen(k);
   if (!fz) return liveHabits(k);
   return fz.h.map(([id, title, ct]) => S.cfg.habits.find(x => x.id === id) || { id, title, cat: ct, days: [], remindAt: '', past: true });
 }
 // Стояла ли привычка в этот день.
-export const habitDue = (hb, k) => { const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
+export const habitDue = (hb, k) => { if (beforeStart(k)) return false; const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
+
+/* ---------- перенос не поднимает процент дня ----------
+   Если невыполненную задачу или разовое дело убрали с сегодняшнего или прошлого дня (перенос на завтра,
+   «в свободные окна», «Снять с плана», смена даты в форме), оно остаётся в итоге того дня как перенесённое
+   и невыполненное: log[день].mv[id]. Если дело вернули на тот же день (в том числе «Отменить»), запись
+   убирается, и оно снова считается один раз как обычное. Перенос между будущими днями ничего не записывает. */
+let prevMoves = null, prevCfg = null;
+const moveState = c => {
+  const m = new Map();
+  c.tasks.forEach(t => { if (!t.done) m.set(t.id, { d: t.plan ? t.plan.date : '', k: 'task', t: t.title, c: t.cat, a: true }); });
+  c.events.forEach(e => m.set(e.id, { d: e.date, k: 'event', t: e.title, c: e.cat, a: e.type === 'activity' }));
+  return m;
+};
+export function trackMoves(now = today()) {
+  const c = S.cfg; if (!c) return;
+  const cur = moveState(c), T = key(now);
+  if (prevMoves && prevCfg === c) cur.forEach((x, id) => {
+    const p = prevMoves.get(id); if (!p || p.d === x.d) return;
+    if (p.d && p.d <= T && p.a && !beforeStart(p.d)) { const lg = dayLog(p.d, true); (lg.mv = lg.mv || {})[id] = { k: x.k, t: String(x.t).slice(0, 160), c: x.c }; }
+    const back = x.d && c.log[x.d] && c.log[x.d].mv;
+    if (back && back[id]) { delete back[id]; if (!Object.keys(back).length) delete c.log[x.d].mv; }
+  });
+  prevMoves = cur; prevCfg = c;
+}
+S.beforeSave = () => trackMoves();
+// Перенесённые с дня k дела (их нет в плане дня, но они входят в его итог невыполненными).
+export function movedFrom(k) {
+  const mv = (S.cfg.log[k] || {}).mv; if (!mv) return [];
+  const here = new Set(dayItems(k).map(it => it.id));
+  return Object.keys(mv).filter(id => !here.has(id) && (mv[id].k === 'task' ? isOn('tasks') : isOn('schedule'))).map(id => ({ id, ...mv[id] }));
+}
 
 // Статус пункта: 1 — выполнено, 2 — пропущено, 0 — в плане.
 export function itemState(k, it) {
@@ -81,10 +117,11 @@ export function itemState(k, it) {
 export const counts = it => it.type === 'activity';
 
 export function dayProgress(k) {
+  if (beforeStart(k)) return { done: 0, total: 0, p: 0, hasMarks: false, nodata: true };
   const L = dayItems(k).filter(counts), c = S.cfg;
   const H = dayHabits(k), lg = dayLog(k);
   const done = L.filter(it => itemState(k, it) === 1).length + H.filter(h => lg.h[h.id]).length;
-  const total = L.length + H.length;
+  const total = L.length + H.length + movedFrom(k).length;
   return { done, total, p: total ? done / total : 0, hasMarks: !!(c.log[k] && (Object.keys(c.log[k].s).length || Object.keys(c.log[k].h).length)) };
 }
 
