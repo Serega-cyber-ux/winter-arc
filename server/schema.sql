@@ -20,3 +20,10 @@ CREATE TABLE IF NOT EXISTS reminders (
 CREATE INDEX IF NOT EXISTS idx_reminders_at ON reminders (at);
 -- Результат последней отправки на устройство (для диагностики). Сервер создаёт таблицу и сам.
 CREATE TABLE IF NOT EXISTS delivery (device TEXT PRIMARY KEY, status INTEGER, info TEXT, at INTEGER, rid TEXT);
+-- Синхронизация между устройствами (таблицы создаются и сами при первом запросе, см. src/sync.js).
+CREATE TABLE IF NOT EXISTS sync_spaces (id TEXT PRIMARY KEY, auth TEXT NOT NULL, epoch INTEGER NOT NULL DEFAULT 1, rev INTEGER NOT NULL DEFAULT 0, created INTEGER, used INTEGER);
+CREATE TABLE IF NOT EXISTS sync_records (space TEXT NOT NULL, rid TEXT NOT NULL, rev INTEGER NOT NULL, blob TEXT NOT NULL, PRIMARY KEY (space, rid));
+CREATE INDEX IF NOT EXISTS sync_records_rev ON sync_records (space, rev);
+CREATE TABLE IF NOT EXISTS sync_history (space TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, blob TEXT NOT NULL, PRIMARY KEY (space, id));
+CREATE TABLE IF NOT EXISTS sync_devices (space TEXT NOT NULL, device TEXT NOT NULL, PRIMARY KEY (space, device));
+CREATE TABLE IF NOT EXISTS sync_ract (space TEXT NOT NULL, rid TEXT NOT NULL, act TEXT NOT NULL, at INTEGER NOT NULL, title TEXT, body TEXT, upd INTEGER NOT NULL, PRIMARY KEY (space, rid));

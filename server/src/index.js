@@ -6,6 +6,7 @@
 // Переменные окружения (wrangler secret put …): VAPID_PUBLIC, VAPID_PRIVATE (строка из npm run keys или JWK), VAPID_SUBJECT (mailto:…).
 // Необязательно: ALLOWED_ORIGIN — адрес приложения (например https://user.github.io), чтобы принимать запросы только с него.
 import { sendPush, checkVapid } from './webpush.js';
+import { handleSync, spaceOf, remindAct, filterByActs } from './sync.js';
 
 const GRACE = 2 * 3600e3;          // старше — уже не отправляем
 const MAX_REM = 600;               // напоминаний на устройство за один раз
@@ -70,6 +71,8 @@ async function handle(req, env) {
   }
 
   let b = {}; if (req.method !== 'GET') { try { b = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); } }
+  // Синхронизация между устройствами (зашифрованные записи) — см. sync.js.
+  if (req.method === 'POST' && pathname.startsWith('/s/')) return handleSync(pathname, b, env.DB, (o, st) => json(o, st, h), now);
   if (!isDevice(b.device)) return json({ error: 'device' }, 400, h);
   const db = env.DB;
 
@@ -77,7 +80,8 @@ async function handle(req, env) {
   if (req.method === 'PUT' && pathname === '/sync') {
     const sub = validSub(b.sub); if (!sub) return json({ error: 'subscription' }, 400, h);
     if (!Array.isArray(b.reminders) || b.reminders.length > MAX_REM) return json({ error: 'reminders' }, 400, h);
-    const list = b.reminders.map(cleanRem).filter(r => r && r.at > now - 60e3);
+    // Устройство в хранилище синхронизации: учесть «Сделано» и «Отложить», нажатые на других устройствах.
+    const list = (await filterByActs(db, b.device, b.reminders.map(cleanRem).filter(Boolean), now)).filter(r => r.at > now - 60e3);
     await ensureJournal(db);
     const st = [
       db.prepare('INSERT INTO devices (id, sub, server, updated) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET sub = ?2, server = ?3, updated = ?4').bind(b.device, JSON.stringify(sub), str(b.server, 300), now),
@@ -95,11 +99,14 @@ async function handle(req, env) {
     if (!dev) return json({ error: 'unknown device' }, 404, h);
     await ensureJournal(db);
     await db.prepare('INSERT INTO reminders (device, rid, at, title, body, snooze) VALUES (?1, ?2, ?3, ?4, ?5, 1) ON CONFLICT(device, rid) DO UPDATE SET at = ?3, title = ?4, body = ?5, snooze = 1, n = 0').bind(b.device, r.id, r.at, r.title, r.body).run();
+    const sp = await spaceOf(db, b.device); if (sp) await remindAct(db, sp, b.device, { rid: r.id, act: 's', at: r.at, title: r.title, body: r.body }, now);
     return json({ ok: true }, 200, h);
   }
   // Напоминание выключили в приложении или отреагировали на уведомление — не присылать его повторно.
   if (req.method === 'POST' && pathname === '/done') {
     await db.prepare('DELETE FROM reminders WHERE device = ?1 AND rid = ?2').bind(b.device, str(b.id, 200)).run();
+    // Устройство в хранилище синхронизации: на других устройствах это напоминание тоже больше не звонит.
+    const sp = await spaceOf(db, b.device); if (sp && !String(b.id).startsWith('test:')) await remindAct(db, sp, b.device, { rid: str(b.id, 200), act: 'd' }, now);
     return json({ ok: true }, 200, h);
   }
   // Отключение push на устройстве: удалить подписку и все напоминания.

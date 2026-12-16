@@ -2,7 +2,7 @@
 // не отложить или не отметить выполненным. Параллельно — системное уведомление. Работает, пока приложение открыто
 // (в том числе в фоне); при закрытом приложении уведомления присылает push-сервер (push.js, sw.js).
 import { S, save, onChange, dayLog, TONES } from './store.js';
-import { dueReminders, reminderTitle, reminderBody, canDone, parseRid } from './remind.js';
+import { dueReminders, reminderTitle, reminderBody, canDone, parseRid, remindersBetween } from './remind.js';
 import { $, esc, toast } from './util.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
@@ -23,7 +23,7 @@ function store(st) {
 }
 
 /* ---------- журнал уведомлений ---------- */
-export const LOG_EV = { ring: 'прозвенело', push: 'пришло уведомление', open: 'открыто из уведомления', off: 'выключено', snooze: 'отложено', done: 'выполнено' };
+export const LOG_EV = { remote: 'снято или отложено на другом устройстве', ring: 'прозвенело', push: 'пришло уведомление', open: 'открыто из уведомления', off: 'выключено', snooze: 'отложено', done: 'выполнено' };
 const LG = () => 'wa3:alog:' + S.cfg.meta.id;
 export function alarmLog() { try { const a = JSON.parse(localStorage.getItem(LG())); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 export function logEvent(id, title, ev, at = Date.now()) {
@@ -196,7 +196,10 @@ export async function tick() {
 function after() { if (!A.length) { soundOff(); flashOff(); } renderAlarms(); }
 function off(id, ev = 'off') {
   const i = A.findIndex(a => a.id === id), r = i >= 0 ? A.splice(i, 1)[0] : null;
-  if (!id.startsWith('test:')) { const st = load(); st.fired[id] = Date.now(); st.snooze = st.snooze.filter(s => s.id !== id); store(st); pushDone(id); if (r || ev === 'done') logEvent(id, r ? reminderTitle(r) : '', ev); }
+  if (!id.startsWith('test:')) {
+    const st = load(); st.fired[id] = Date.now(); st.snooze = st.snooze.filter(s => s.id !== id); store(st); pushDone(id); if (r || ev === 'done') logEvent(id, r ? reminderTitle(r) : '', ev);
+    if (S.syncRemind && ev !== 'remote') S.syncRemind(id, 'd', 0, r ? reminderTitle(r) : ''); // и на других устройствах больше не звонит
+  }
   sysClose(id); after();
 }
 function done(id) {
@@ -207,9 +210,33 @@ function snooze(id, m) {
   const i = A.findIndex(a => a.id === id); if (i < 0) return;
   const r = A.splice(i, 1)[0];
   if (r.kind === 'test') { setTimeout(() => ring([{ ...r }]), m * 60e3); }
-  else { const st = load(); st.snooze = st.snooze.filter(s => s.id !== id); st.snooze.push({ ...r, at: Date.now() + m * 60e3 }); store(st); scheduleSync(); logEvent(id, reminderTitle(r), 'snooze'); }
+  else {
+    const at = Date.now() + m * 60e3, st = load(); st.snooze = st.snooze.filter(s => s.id !== id); st.snooze.push({ ...r, at }); store(st); scheduleSync(); logEvent(id, reminderTitle(r), 'snooze');
+    if (S.syncRemind) S.syncRemind(id, 's', at, reminderTitle(r), reminderBody(r, at)); // на других устройствах — в новое время
+  }
   sysClose(id); after();
 }
+// «Сделано» и «Отложить», нажатые на другом устройстве (из синхронизации): здесь это напоминание не звонит
+// в старое время. Если устройство было без интернета и не узнало — оно позвонит, как обычно.
+export function applyRemoteActs(items) {
+  if (!S.cfg || !items || !items.length) return;
+  items.forEach(a => { if (a.act === 'd' && A.some(x => x.id === a.rid)) off(a.rid, 'remote'); });
+  const st = load(), now = Date.now(); let ch = false, L = null;
+  items.forEach(a => {
+    const id = a.rid; if (!id) return;
+    if (a.act === 'd') {
+      if (!st.fired[id]) { st.fired[id] = a.upd || now; ch = true; }
+      if (st.snooze.some(x => x.id === id)) { st.snooze = st.snooze.filter(x => x.id !== id); ch = true; }
+    } else if (a.act === 's' && !st.snooze.some(x => x.id === id && x.at === a.at)) {
+      L = L || remindersBetween(now - 2 * 864e5, now + 2 * 864e5);
+      const r = A.find(x => x.id === id) || L.find(x => x.id === id); if (!r) return;
+      st.snooze = st.snooze.filter(x => x.id !== id); st.snooze.push({ ...r, at: a.at }); ch = true;
+      const i = A.findIndex(x => x.id === id); if (i >= 0) { A.splice(i, 1); sysClose(id); after(); logEvent(id, reminderTitle(r), 'remote'); }
+    }
+  });
+  if (ch) store(st);
+}
+S.applyRemoteActs = items => applyRemoteActs(items);
 export function testAlarm() {
   const now = Date.now(), d = new Date();
   ring([{ id: 'test:' + now, kind: 'test', title: 'Проверка напоминания', k: '', start: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), end: '', startTs: now, at: now }]);

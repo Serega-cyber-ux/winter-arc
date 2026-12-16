@@ -1,11 +1,15 @@
 // Разделы «Приложения»: Уведомления, Персонализация, Данные, Настройки. Каждый отвечает за одну тему;
 // карточки берутся из своих модулей, здесь только порядок.
 import { UI, head } from './ui.js';
+import { S } from './store.js';
+import { sync } from './syncapp.js';
+const syncOn = () => sync.on();
 import { appearanceCard } from './appearance.js';
 import { notifyMain, notifyIphone, notifyLog } from './notifysettings.js';
 import { importSection } from './personalize.js';
 import { isOn } from './features.js';
 import { rmBtn } from './featureui.js';
+import { syncCard } from './syncapp.js';
 import { card, viewSettings, profileCard, calendarCard, pushCard, aiCard, configsCard, backupsCard, dangerCard } from './settings.js';
 
 // Внешний вид: цветовая гамма, шрифты, фон, форма — и обращение по имени.
@@ -23,10 +27,10 @@ export function viewNotify() {
 
 // Данные: импорт из файлов, ключ ИИ для импорта, конфигурации, резервные копии, очистка (в самом низу).
 export function viewData() {
-  const h = head('Данные', 'Всё хранится только на этом устройстве. Резервная копия — единственный способ перенести данные.');
+  const h = head('Данные', S.cfg && syncOn() ? 'Данные хранятся на этом устройстве и синхронизируются в зашифрованном виде через ваш сервер.' : 'Всё хранится только на этом устройстве. Перенести данные можно резервной копией или синхронизацией.');
   const imp = isOn('import') ? importSection() : '';
   if (UI.draft && imp) return h + imp;
-  return h + imp + (isOn('ai') ? `<div style="margin-top:14px">${aiCard()}</div>` : '') + configsCard() + backupsCard() + dangerCard();
+  return h + imp + (isOn('ai') ? `<div style="margin-top:14px">${aiCard()}</div>` : '') + syncCard() + configsCard() + backupsCard() + dangerCard();
 }
 
 export { viewSettings };
