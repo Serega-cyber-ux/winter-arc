@@ -9,6 +9,7 @@ import { UI, on, catOptions, dayChips, openModal, closeModal } from './ui.js';
 import { dayModal } from './views.js';
 import { ic } from './icons.js';
 import { isOn } from './features.js';
+import { showTip, MARKS_TIP } from './start.js';
 import { setTaskDone, repeatText, firstOnOrAfter } from './recur.js';
 
 const val = id => { const e = $('#' + id); return e ? e.value.trim() : ''; };
@@ -127,7 +128,7 @@ on({
   'tog-item': el => {
     const k = el.dataset.d, id = el.dataset.v;
     if (el.dataset.k === 'task') { const t = findIn('tasks', id); if (t) doneToast(setTaskDone(t, !t.done)); }
-    else { const lg = dayLog(k, true), s = lg.s[id] || 0; if (s === 2) delete lg.s[id]; else lg.s[id] = s + 1; }
+    else { const lg = dayLog(k, true), s = lg.s[id] || 0; if (s === 2) delete lg.s[id]; else lg.s[id] = s + 1; showTip('marks', MARKS_TIP); }
     save(); refreshModalDay(); rerender();
   },
   'tog-habit': el => { const lg = dayLog(el.dataset.d, true), id = el.dataset.v; if (lg.h[id]) delete lg.h[id]; else lg.h[id] = 1; save(); refreshModalDay(); rerender(); }
@@ -170,16 +171,21 @@ function readRepeat() {
   if (k === 'month') return normRepeat({ k, d: +val('m-rd') }) || err('Число месяца — от 1 до 31.');
   return normRepeat({ k });
 }
+// Раздел «Ещё» открыт, если в нём что-то заполнено (отличается от значений по умолчанию).
+export const moreFilled = t => !!((t.priority && t.priority !== 2) || (t.duration && t.duration !== 30) || (t.cat && t.cat !== 'other') || t.goalId || (t.sub && t.sub.length) || t.repeat);
 export function taskForm(t = {}, pre = '') {
   const n = !t.id, goals = S.cfg.goals.map(g => `<option value="${esc(g.id)}"${g.id === t.goalId ? ' selected' : ''}>${esc(g.title)}</option>`).join('');
   openModal(`${formHead(n ? 'Новая задача' : 'Задача', n ? '' : 'del-task', t.id)}${pre}<input type="hidden" id="m-id" value="${esc(t.id || '')}">
   <label class="fl" for="m-title">Что сделать</label><input class="in" id="m-title" value="${esc(t.title || '')}" maxlength="160" autofocus>
-  <div class="grid g3"><div><label class="fl" for="m-pr">Приоритет</label><select class="in" id="m-pr">${opts(PRIORITY, t.priority || 2)}</select></div><div><label class="fl" for="m-dur">Длительность, мин</label><input class="in" type="number" min="5" max="600" step="5" id="m-dur" value="${t.duration || 30}"></div><div><label class="fl" for="m-due">Срок</label><input class="in" type="date" id="m-due" value="${esc(t.due || '')}"></div></div>
+  <div class="grid g3"><div><label class="fl" for="m-pd">День</label><input class="in" type="date" id="m-pd" value="${esc(t.plan ? t.plan.date : '')}"></div><div><label class="fl" for="m-ps">Время</label><input class="in" type="time" id="m-ps" value="${esc(t.plan ? t.plan.start : '')}"></div><div><label class="fl" for="m-due">Срок</label><input class="in" type="date" id="m-due" value="${esc(t.due || '')}"></div></div>
+  <div class="mu xs" style="margin-top:4px">День и время — когда делать, срок — до какого дня. Всё необязательно${isOn('autoplan') ? ', задачи можно распланировать автоматически' : ''}.</div>
+  ${remSel(t, n)}${remHint()}<div id="m-free" class="chips" style="margin-top:8px"></div>
+  <details class="more" id="m-more"${moreFilled(t) ? ' open' : ''}><summary>Ещё: приоритет, длительность, категория${isOn('goals') ? ', цель' : ''}${isOn('recur') ? ', повтор' : ''}${isOn('subtasks') ? ', подзадачи' : ''}</summary>
+  <div class="grid g2"><div><label class="fl" for="m-pr">Приоритет</label><select class="in" id="m-pr">${opts(PRIORITY, t.priority || 2)}</select></div><div><label class="fl" for="m-dur">Длительность, мин</label><input class="in" type="number" min="5" max="600" step="5" id="m-dur" value="${t.duration || 30}"></div></div>
   <div class="grid g2"><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(t.cat || 'other')}</select></div>${isOn('goals') ? `<div><label class="fl" for="m-goal">Цель</label><select class="in" id="m-goal"><option value="">— без цели —</option>${goals}</select></div>` : ''}</div>
-  <div class="prev-sec"><div class="row between"><b>Когда делать</b><span class="mu xs">${isOn('autoplan') ? 'необязательно — можно распланировать автоматически' : 'необязательно'}</span></div>
-  <div class="grid g3"><div><label class="fl" for="m-pd">День</label><input class="in" type="date" id="m-pd" value="${esc(t.plan ? t.plan.date : '')}"></div><div><label class="fl" for="m-ps">Время</label><input class="in" type="time" id="m-ps" value="${esc(t.plan ? t.plan.start : '')}"></div></div>${remSel(t, n)}${remHint()}<div id="m-free" class="chips" style="margin-top:8px"></div></div>
   ${isOn('recur') ? repeatField(t.repeat) : ''}
   ${isOn('subtasks') ? `<label class="fl" for="m-sub">Подзадачи — по одной в строке <span class="mu">(прогресс задачи считается по отмеченным)</span></label><textarea class="in" id="m-sub" rows="3" placeholder="Собрать данные&#10;Написать черновик">${esc((t.sub || []).map(x => x.t).join('\n'))}</textarea>` : ''}
+  </details>
   ${errBox}<div class="acts"><button class="btn p" data-a="save-task">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
   showFree(); remPast();
 }
@@ -203,7 +209,7 @@ on({
     const force = !!(el && el.dataset.force);
     const id = val('m-id'), title = val('m-title'), dur = Math.round(+val('m-dur')), due = val('m-due'), pd = val('m-pd'), ps = val('m-ps');
     if (!title) return err('Введите задачу.');
-    if (!(dur >= 5 && dur <= 600)) return err('Длительность — от 5 до 600 минут.');
+    if (!(dur >= 5 && dur <= 600)) { if ($('#m-more')) $('#m-more').open = true; return err('Длительность — от 5 до 600 минут.'); }
     if (ps && !pd) return err('Укажите день для выбранного времени.');
     if (pd && due && pd > due) return err('День выполнения позже срока.');
     const old = id && findIn('tasks', id);

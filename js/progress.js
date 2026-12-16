@@ -2,7 +2,7 @@
 // трекеры, еженедельный обзор, сезон «Winter Arc» и значки. Интерфейс — в progressui.js.
 import { S, dayLog, DEFAULT_TRACKERS } from './store.js';
 import { key, parseKey, addDays, today, pct, isKey } from './util.js';
-import { dayProgress, dayHabits, habitDue, goodDay, seasonInfo } from './schedule.js';
+import { dayProgress, dayHabits, habitDue, goodDay, seasonInfo, dayOff } from './schedule.js';
 import { isOn } from './features.js';
 
 const T = () => key(today());
@@ -126,7 +126,7 @@ export function season() {
   }).filter(Boolean);
   // Лучшая серия дней от 60% в сезоне и идеальные дни (100%).
   let run = 0, best = 0, perfect = 0;
-  days.filter(k => k <= t).forEach(k => { const x = q[k]; if (goodDay(k)) { run++; best = Math.max(best, run); } else if (k < t) run = 0; if (x && x.total && x.p >= 1) perfect++; });
+  days.filter(k => k <= t).forEach(k => { const x = q[k]; if (dayOff(k)) return; if (goodDay(k)) { run++; best = Math.max(best, run); } else if (k < t) run = 0; if (x && x.total && x.p >= 1) perfect++; });
   const a = +parseKey(s.start), b = +addDays(parseKey(s.end), 1);
   const tasks = S.cfg.tasks.filter(x => x.done && x.doneAt >= a && x.doneAt < b).length;
   const focus = focusSeconds(s.start, s.end < t ? s.end : t);

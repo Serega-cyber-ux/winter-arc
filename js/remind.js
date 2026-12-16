@@ -6,7 +6,7 @@
 //   due     — срок задачи (settings.notify.dueTime): в день срока и, если включено, накануне;
 //   morning — утренняя сводка дня, evening — вечерний итог.
 // Тихие часы (settings.notify.quietFrom–quietTo) глушат всё, кроме важных дел и сводок.
-import { dayItems, itemState, counts, dayHabits } from './schedule.js';
+import { dayItems, itemState, counts, dayHabits, dayOff } from './schedule.js';
 import { isOn } from './features.js';
 import { S, cat, dayLog, PRIORITY } from './store.js';
 import { key, parseKey, addDays, mins, normRemind } from './util.js';
@@ -54,7 +54,8 @@ export function remindersBetween(from, to) {
   const out = [], f = new Date(from), t = new Date(to), n = nf();
   let d = new Date(f.getFullYear(), f.getMonth(), f.getDate());
   const last = addDays(new Date(t.getFullYear(), t.getMonth(), t.getDate()), 2); // «за сутки» и «накануне срока» — для следующих дней
-  const add = r => { if (r.at >= from && r.at <= to && (r.important || r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review' || !inQuiet(r.at))) out.push(r); };
+  // В день отдыха или болезни напоминания молчат — кроме «Важное».
+  const add = r => { if (!r.important && (dayOff(r.k) || dayOff(key(new Date(r.at))))) return; if (r.at >= from && r.at <= to && (r.important || r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review' || !inQuiet(r.at))) out.push(r); };
   for (; d <= last; d = addDays(d, 1)) {
     const k = key(d), L = dayItems(k);
     L.forEach((it, i) => {
