@@ -49,6 +49,8 @@ export function emptyConfig(name = 'Моя конфигурация') {
     categories: clone(BASE_CATS),
     schedule: [], events: [], goals: [], habits: [], tasks: [],
     priorities: [], rules: [], notes: '',
+    features: {},             // выключенные функции: { id: false }; всё, чего здесь нет, включено
+    hist: { from: '', to: '' }, // прошлые дни с from по to зафиксированы (log[k].f) — см. schedule.js freezePast
     log: {}
   };
 }
@@ -70,6 +72,16 @@ function normNotify(n) {
   };
 }
 const num = (v, def, lo, hi) => { const n = v === '' || v === null || v === undefined || typeof v === 'boolean' ? NaN : +v; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
+
+// Снимок дня (log[k].f): какие регулярные дела и привычки стояли в этот день — чтобы прошлые проценты и серии
+// не менялись, когда привычку или регулярное дело добавляют, меняют или удаляют.
+// s: [id, название, категория, тип, начало, конец], h: [id, название, категория].
+function normFrozen(f) {
+  if (!f || typeof f !== 'object') return null;
+  const s = arr(f.s).filter(a => Array.isArray(a) && a[0]).slice(0, 200).map(a => [str(a[0], 60), str(a[1], 120), str(a[2], 40) || 'other', TYPES[a[3]] ? a[3] : 'activity', isTime(a[4]) ? a[4] : '', isTime(a[5]) ? a[5] : '']);
+  const h = arr(f.h).filter(a => Array.isArray(a) && a[0]).slice(0, 200).map(a => [str(a[0], 60), str(a[1], 120), str(a[2], 40) || 'other']);
+  return { s, h };
+}
 
 export function normalize(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('Файл не похож на конфигурацию WINTER ARC.');
@@ -110,8 +122,13 @@ export function normalize(raw) {
     Object.keys(d.s || {}).forEach(i => { if (d.s[i] === 1 || d.s[i] === 2) o.s[i] = d.s[i]; });
     Object.keys(d.h || {}).forEach(i => { if (d.h[i] === 1) o.h[i] = 1; });
     if (d.note) o.note = str(d.note, 1000);
+    const f = normFrozen(d.f); if (f) o.f = f;
     c.log[k] = o;
   });
+  c.features = {};
+  Object.keys(raw.features && typeof raw.features === 'object' ? raw.features : {}).forEach(k => { if (/^[a-z0-9-]{1,40}$/.test(k) && raw.features[k] === false) c.features[k] = false; });
+  const hs = raw.hist || {};
+  c.hist = { from: isKey(hs.from) ? hs.from : '', to: isKey(hs.to) ? hs.to : '' };
   c.version = VERSION;
   return c;
 }

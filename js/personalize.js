@@ -7,6 +7,7 @@ import { aiReady, aiAnalyze } from './ai.js';
 import { PRESETS, applyTheme } from './themes.js';
 import { UI, on, head, catOptions, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
+import { isOn, FMAP } from './features.js';
 import { restoreDialog } from './settings.js';
 
 const opts = (obj, sel) => Object.entries(obj).map(([v, n]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${esc(n)}</option>`).join('');
@@ -48,6 +49,9 @@ function preview(d) {
     ${(UI.pErrors || []).map(e => `<div class="banner bad" style="margin-top:10px">${esc(e)}</div>`).join('')}
     ${isEmptyDraft(d) ? '<div class="banner bad" style="margin-top:12px">В файлах не нашлось данных, которые можно уверенно распознать. Проверьте нераспознанные строки ниже, добавьте заголовки разделов или используйте разбор с ИИ.</div>' : `<div class="mu sm" style="margin-top:10px">Снимите галочки с лишнего и исправьте ошибки. Ничего не применится, пока вы не нажмёте «Применить».</div>`}
   </div>`;
+  // Найдено то, что относится к убранной функции: данные сохранятся, но будут скрыты до включения.
+  const hid = [['schedule', 'schedule'], ['goals', 'goals'], ['habits', 'habits'], ['tasks', 'tasks'], ['priorities', 'h-prio'], ['rules', 'h-rules']].filter(([k, f]) => d[k].length && !isOn(f)).map(([, f]) => '«' + FMAP[f].name + '»');
+  if (hid.length) h += `<div class="banner">${ic('eyeoff')}<div class="grow">Сейчас убраны: ${hid.join(', ')}. Найденное для них сохранится, но будет скрыто, пока вы не включите их в «Настройках» → «Функции приложения».</div></div>`;
   if (d.name) h += sec('Имя', `<input class="in" data-c="dr-name" value="${esc(d.name)}" maxlength="60" style="max-width:320px">`);
   if (sched.length) h += sec(`Расписание · ${count(sched)}`, `${warn ? `<div class="banner" style="margin-bottom:10px">Требуют внимания: ${warn}. Такие строки отмечены.</div>` : ''}
     <div class="prow mu xs" style="border:0"><span></span><span>Название</span><span>Дни или дата</span><span>Начало</span><span>Конец</span><span>Тип</span><span>Категория</span></div>

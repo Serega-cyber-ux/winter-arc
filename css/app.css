@@ -220,3 +220,14 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .rng{width:100%;accent-color:var(--accent)}
 .mytheme{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}.mytheme:last-child{border:0}
 .mytheme .sw{display:flex;gap:3px}.mytheme .sw i{width:16px;height:16px;border-radius:5px;border:1px solid rgba(128,128,128,.3)}
+/* Атрибут hidden скрывает элемент всегда — даже если у класса свой display (например, .banner{display:flex}). */
+[hidden]{display:none!important}
+/* Функции приложения */
+.feat-g{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px;font-weight:600}
+.feat{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border)}
+.feat .switch{margin-top:2px}
+.feat.off>.grow>.row b{opacity:.6}
+.ib.rm{width:28px;height:28px;background:transparent;border-color:transparent;opacity:.55}
+.ib.rm:hover,.ib.rm:focus-visible{opacity:1;border-color:var(--border)}
+.ib.rm svg{width:14px;height:14px}
+.tiles{position:relative}.tiles>.ib.rm{position:absolute;top:18px;right:4px}

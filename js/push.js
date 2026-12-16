@@ -5,6 +5,7 @@
 import { S, onChange } from './store.js';
 import { remindersBetween, reminderTitle, reminderBody } from './remind.js';
 import { b64uToBytes, randomHex } from './util.js';
+import { isOn } from './features.js';
 
 const LS = 'wa3:push', TEST = 'wa3:push-test';
 const HORIZON = 14 * 864e5, MAX = 600;
@@ -22,6 +23,8 @@ export const pushBody = r => reminderBody(r, r.at);
 // Что отправить на сервер: напоминания с now по now+14 дней, отложенные в приложении и тестовое.
 // rep — повторять уведомление, пока его не откроют или не выключат (кроме сводок и проверки).
 export function pushPayload(now, snoozed = [], testAt = 0, notify = (S.cfg && S.cfg.settings.notify) || {}) {
+  // Убрали «Push» или «Напоминания» — на сервер уходит пустой список, и он перестаёт присылать уведомления.
+  if (!isOn('push')) return [];
   const out = [], seen = new Set(), times = notify.repeatTimes || 0;
   const add = (r, at) => {
     if (seen.has(r.id) || at <= now) return; seen.add(r.id);

@@ -47,8 +47,10 @@ export function buildICS(cfg, opts = {}) {
   const ev = [];
   const push = (uid, title, when, extra, remind) => ev.push(['BEGIN:VEVENT', 'UID:' + uid + '@winter-arc', 'DTSTAMP:' + stamp, 'SUMMARY:' + text(title), ...when, ...extra, ...alarm(remind, title), 'END:VEVENT']);
   let n = 0;
+  // opts.feat — какие функции включены: убранные разделы в файл не попадают.
+  const F = opts.feat || {}, off = id => F[id] === false;
 
-  cfg.schedule.forEach(x => {
+  if (!off('schedule')) cfg.schedule.forEach(x => {
     if (!want(x) || !x.days.length) return;
     // первое повторение — не раньше сегодняшнего дня и даты «действует с»
     let d = parseKey(x.from && x.from > t0 ? x.from : t0), first = '';
@@ -57,16 +59,16 @@ export function buildICS(cfg, opts = {}) {
     const rule = 'RRULE:FREQ=WEEKLY;BYDAY=' + [...x.days].sort().map(w => BYDAY[w]).join(',') + (x.until ? ';UNTIL=' + dDate(x.until) + 'T235959' : '');
     push(x.id, x.title, timed(first, x.start, x.end), [rule, ...(x.note ? ['DESCRIPTION:' + text(x.note)] : []), ...(catName(x.cat) ? ['CATEGORIES:' + text(catName(x.cat))] : [])], x.start ? x.remind : null); n++;
   });
-  cfg.events.forEach(x => {
+  if (!off('schedule')) cfg.events.forEach(x => {
     if (!want(x) || x.date < t0) return;
     push(x.id, x.title, timed(x.date, x.start, x.end), [...(x.note ? ['DESCRIPTION:' + text(x.note)] : []), ...(catName(x.cat) ? ['CATEGORIES:' + text(catName(x.cat))] : [])], x.start ? x.remind : null); n++;
   });
-  cfg.tasks.forEach(x => {
+  if (!off('tasks')) cfg.tasks.forEach(x => {
     if (x.done || !x.plan || !x.plan.date || x.plan.date < t0 || !want(x)) return;
     push(x.id, x.title, timed(x.plan.date, x.plan.start, '', x.plan.start ? x.duration : null), ['DESCRIPTION:' + text('Задача WINTER ARC')], x.plan.start ? x.remind : null); n++;
   });
   // Привычки с временем напоминания — короткое повторяющееся событие со звонком в начале.
-  (cfg.habits || []).forEach(h => {
+  if (!off('habits')) (cfg.habits || []).forEach(h => {
     if (!h.remindAt || !h.days.length) return;
     let d = parseKey(t0), first = '';
     for (let i = 0; i < 7; i++, d = addDays(d, 1)) if (h.days.includes(d.getDay())) { first = key(d); break; }
