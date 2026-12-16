@@ -143,3 +143,13 @@ test('13. день отдыха ставится с главной и из ка�
   const n = normalize(JSON.parse(JSON.stringify(c))); assert.equal(n.log[T].off, 'sick');
   ACTIONS['day-off']({ dataset: { d: T, v: '' } }); assert.equal(S_.dayOff(T), '');
 });
+test('13. в день отдыха push-сервер тоже не получает обычные напоминания, только «Важное»', async () => {
+  const { pushPayload } = await import('../js/push.js');
+  const c = since(fresh(), -1);
+  c.events.push({ id: 'e1', title: 'Обычное', cat: 'other', type: 'activity', date: dayKey(1), start: '10:00', end: '', note: '', remind: [0], important: false });
+  c.events.push({ id: 'e2', title: 'Срочное', cat: 'other', type: 'activity', date: dayKey(1), start: '11:00', end: '', note: '', remind: [0], important: true });
+  const now = +parseKey(dayKey(0)) + 12 * 36e5, ids = () => JSON.stringify(pushPayload(now));
+  assert.match(ids(), /e1/);
+  S_.setDayOff(dayKey(1), 'rest');
+  assert.doesNotMatch(ids(), /e1/); assert.match(ids(), /e2/);
+});
