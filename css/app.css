@@ -240,7 +240,7 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 /* Атрибут hidden скрывает элемент всегда — даже если у класса свой display (например, .banner{display:flex}). */
 [hidden]{display:none!important}
 /* Функции приложения */
-.feat-g{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px;font-weight:600}
+div.feat-g{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 4px;font-weight:600}
 .feat{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border)}
 .feat .switch{margin-top:2px}
 .feat.off>.grow>.row b{opacity:.6}
@@ -359,3 +359,18 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .chip.past{opacity:.4;cursor:not-allowed}
 /* «Статистика»: день без данных — пунктирная рамка вместо столбика 0%. */
 .bars i{min-width:0}.bars i.nd{height:100%;background:repeating-linear-gradient(to top,var(--border) 0 3px,transparent 3px 7px);opacity:.7}
+/* Этап 3: старт, «Ещё» в форме задачи, группы функций, «пропущено», день отдыха. */
+.steps{display:flex;gap:6px;margin-top:10px}.steps i{flex:1;height:4px;border-radius:99px;background:var(--border)}.steps i.on{background:var(--accent)}
+details.more{border-top:1px solid var(--border);margin-top:14px;padding-top:10px}
+details.more>summary,details.feat-g>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:36px}
+details.more>summary::-webkit-details-marker,details.feat-g>summary::-webkit-details-marker{display:none}
+details.more>summary{font-size:13.5px;color:var(--muted)}
+details.more>summary::before,details.feat-g>summary::before{content:'';width:7px;height:7px;flex:none;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;margin:0 4px 0 2px}
+details[open].more>summary::before,details[open].feat-g>summary::before{transform:rotate(45deg)}
+details.feat-g{border-top:1px solid var(--border);margin-top:6px}
+details.feat-g>summary{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:8px 0}
+details.feat-g>summary .mu{text-transform:none;letter-spacing:0;font-weight:400}
+.tag.skip{color:var(--muted);background:transparent;border:1px dashed var(--border)}
+.banner.off{border-color:var(--accent2);background:color-mix(in srgb,var(--accent2) 10%,transparent)}
+.md.off{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--accent2) 22%,var(--surface2)) 0 5px,var(--surface2) 5px 10px)}
+.legend i.lg-off{background:repeating-linear-gradient(135deg,var(--accent2) 0 2px,var(--surface2) 2px 4px)}

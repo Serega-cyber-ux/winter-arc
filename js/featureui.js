@@ -12,8 +12,10 @@ const name = id => (FMAP[id] ? FMAP[id].name : id);
 const names = L => L.map(f => '«' + esc(f.name) + '»').join(', ');
 
 // Кнопка «Убрать» в шапке раздела и маленький крестик на карточке главной.
-export const rmBtn = id => `<button class="btn sm ghost" data-a="feat-off" data-v="${id}" title="Убрать «${esc(name(id))}». ${WHERE}">${ic('eyeoff')} Убрать</button>`;
-export const rmX = id => `<button class="ib rm" data-a="feat-off" data-v="${id}" aria-label="Убрать карточку «${esc(name(id))}»" title="Убрать карточку. ${WHERE}">${ic('x')}</button>`;
+// На рабочих экранах кнопок «Убрать» и крестиков больше нет: функции отключаются только в «Настройках».
+// Функции оставлены, чтобы места вызова не менялись.
+export const rmBtn = () => '';
+export const rmX = () => '';
 
 export function featuresCard() {
   const total = FEATURES.length, on_ = FEATURES.filter(f => ownOn(f.id)).length;
@@ -25,7 +27,8 @@ export function featuresCard() {
       <label class="switch" title="${own ? 'Убрать' : 'Вернуть'}"><input type="checkbox" data-c="feat-sw" data-v="${f.id}" ${own ? 'checked' : ''} aria-label="${esc(f.name)}"><span></span></label></div>`;
   };
   return `<div class="card" id="feats"><div class="card-h"><div><h2>Функции приложения</h2><div class="mu xs" style="margin-top:3px">Уберите то, чем не пользуетесь: функция исчезнет из меню, главной, форм, статистики и напоминаний. Данные при этом сохраняются и вернутся, когда вы включите её снова. «Главная», «Данные» и «Настройки» остаются всегда.</div></div><span class="mu sm" style="flex:none">включено ${on_} из ${total}</span></div>
-    ${GROUPS.map(([g, gname]) => { const L = FEATURES.filter(f => f.g === g); return L.length ? `<div class="feat-g">${gname}</div>${L.map(f => row(f) + (f.id === 'trackers' ? trackerRows() : '')).join('')}` : ''; }).join('')}
+    ${GROUPS.map(([g, gname]) => { const L = FEATURES.filter(f => f.g === g); if (!L.length) return ''; const n = L.filter(f => ownOn(f.id)).length, open = (UI.featOpen || []).includes(g);
+      return `<details class="feat-g"${open ? ' open' : ''}><summary data-a="feat-grp" data-v="${g}"><span class="grow">${gname}</span><span class="mu xs">включено ${n} из ${L.length}</span></summary>${L.map(f => row(f) + (f.id === 'trackers' ? trackerRows() : '')).join('')}</details>`; }).join('')}
     ${on_ < total ? `<button class="btn sm" style="margin-top:12px" data-a="feat-all">${ic('check')} Включить всё</button>` : ''}</div>`;
 }
 
@@ -51,6 +54,8 @@ function askOff(id) {
 }
 
 on({
+  // Запоминаем раскрытые группы, чтобы после переключения функция не пряталась.
+  'feat-grp': el => { const g = el.dataset.v, L = UI.featOpen || (UI.featOpen = []), i = L.indexOf(g); if (i >= 0) L.splice(i, 1); else L.push(g); },
   'feat-off': el => askOff(el.dataset.v),
   'feat-off-ok': el => turnOff(el.dataset.v),
   'feat-all': () => { FEATURES.forEach(f => setFeature(f.id, true)); save(); toast('Все функции включены', 'ok'); UI.render(); },

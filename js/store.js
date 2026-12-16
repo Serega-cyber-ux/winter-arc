@@ -53,7 +53,7 @@ export const TONES = { classic: 'Классический', chime: 'Колоко
 // (дела, привычки, заметка, дневник, трекеры, фокус) и дня выполнения задачи. Дни раньше него — «нет данных»:
 // они не считаются проваленными. Нужен для старых данных и резервных копий, где этого поля ещё нет.
 export function useStart(c) {
-  const real = d => d && (Object.keys(d.s || {}).length || Object.keys(d.h || {}).length || d.note || d.j || d.t || d.fz);
+  const real = d => d && (Object.keys(d.s || {}).length || Object.keys(d.h || {}).length || d.note || d.j || d.t || d.fz || d.off);
   const L = [key(new Date(+c.meta.created || Date.now()))];
   const marks = Object.keys(c.log || {}).filter(k => real(c.log[k])).sort(); if (marks[0]) L.push(marks[0]);
   (c.tasks || []).forEach(t => { if (t.done && +t.doneAt > 0) L.push(key(new Date(+t.doneAt))); });
@@ -64,7 +64,7 @@ export function emptyConfig(name = 'Моя конфигурация') {
   return {
     format: FORMAT, version: VERSION,
     meta: { id: uid('c'), name, created: Date.now(), updated: Date.now(), lastBackup: 0 },
-    profile: { name: '' },
+    profile: { name: '', tips: [] },
     theme: { preset: 'cinematic', overrides: {}, description: '' },
     settings: {
       dayStart: '07:00', dayEnd: '23:00', maxTaskHours: 3, bufferMin: 15, overloadHours: 10, alarmSound: true,
@@ -122,6 +122,8 @@ export function normalize(raw) {
   const m = raw.meta || {};
   c.meta = { id: str(m.id, 40) || c.meta.id, name: str(m.name, 60) || 'Конфигурация', created: +m.created || Date.now(), updated: +m.updated || Date.now(), lastBackup: +m.lastBackup || 0 };
   c.profile.name = str(raw.profile && raw.profile.name, 60);
+  // Показанные подсказки и пройденный старт: ['start', 'marks'].
+  c.profile.tips = arr(raw.profile && raw.profile.tips).map(x => str(x, 20)).filter(Boolean).slice(0, 30);
   const th = raw.theme || {};
   c.theme = { preset: str(th.preset, 30) || 'cinematic', overrides: sanitizeOverrides(th.overrides), description: str(th.description, 2000) };
   const s = raw.settings || {};
@@ -158,6 +160,8 @@ export function normalize(raw) {
     Object.keys(d.s || {}).forEach(i => { if (d.s[i] === 1 || d.s[i] === 2) o.s[i] = d.s[i]; });
     Object.keys(d.h || {}).forEach(i => { if (d.h[i] === 1) o.h[i] = 1; });
     if (d.note) o.note = str(d.note, 1000);
+    // День отдыха или болезни: не входит в проценты и серию, напоминания молчат (кроме важных).
+    if (d.off === 'rest' || d.off === 'sick') o.off = d.off;
     const f = normFrozen(d.f); if (f) o.f = f;
     // Дневник: оценки 1–5 и часы сна.
     if (d.j && typeof d.j === 'object') { const j = {}; ['mood', 'energy', 'sleepQ'].forEach(x => { const v = Math.round(+d.j[x]); if (v >= 1 && v <= 5) j[x] = v; }); const h = +d.j.sleepH; if (h > 0 && h <= 24) j.sleepH = Math.round(h * 4) / 4; if (Object.keys(j).length) o.j = j; }

@@ -75,7 +75,10 @@ export function dayHabits(k) {
   return fz.h.map(([id, title, ct]) => S.cfg.habits.find(x => x.id === id) || { id, title, cat: ct, days: [], remindAt: '', past: true });
 }
 // Стояла ли привычка в этот день.
-export const habitDue = (hb, k) => { if (beforeStart(k)) return false; const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
+// День отдыха или болезни: 'rest' | 'sick' | ''.
+export const dayOff = k => (S.cfg.log[k] && S.cfg.log[k].off) || '';
+export function setDayOff(k, v) { if (v === 'rest' || v === 'sick') dayLog(k, true).off = v; else if (S.cfg.log[k]) delete S.cfg.log[k].off; }
+export const habitDue = (hb, k) => { if (beforeStart(k) || dayOff(k)) return false; const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
 
 /* ---------- перенос не поднимает процент дня ----------
    Если невыполненную задачу или разовое дело убрали с сегодняшнего или прошлого дня (перенос на завтра,
@@ -118,6 +121,7 @@ export const counts = it => it.type === 'activity';
 
 export function dayProgress(k) {
   if (beforeStart(k)) return { done: 0, total: 0, p: 0, hasMarks: false, nodata: true };
+  const off = dayOff(k); if (off) return { done: 0, total: 0, p: 0, hasMarks: false, off };
   const L = dayItems(k).filter(counts), c = S.cfg;
   const H = dayHabits(k), lg = dayLog(k);
   // Задача без даты считается в дне, когда её выполнили, — один раз; невыполненные без даты процент не снижают.
@@ -215,7 +219,8 @@ export const goodDay = k => { const q = dayProgress(k); return q.total > 0 && q.
 export function streak(end = today()) {
   let s = 0, d = end;
   if (!goodDay(key(d))) d = addDays(d, -1);
-  for (let i = 0; i < 400; i++) { if (goodDay(key(d))) { s++; d = addDays(d, -1); } else break; }
+  // День отдыха или болезни серию не обрывает и не увеличивает.
+  for (let i = 0; i < 400; i++) { const k = key(d); if (dayOff(k)) { d = addDays(d, -1); continue; } if (goodDay(k)) { s++; d = addDays(d, -1); } else break; }
   return s;
 }
 // Ближайшее дело дня после nowMin, которое ещё не выполнено и не отмечено «пропущено».
