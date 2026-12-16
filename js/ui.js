@@ -27,3 +27,17 @@ on({
   'close-ov': (el, e) => { if (e.target === el) closeModal(); },
   'close': () => closeModal()
 });
+
+/* ---------- видимая область и клавиатура ---------- */
+// Окна занимают видимую часть экрана (--vvh, --vvt): когда открыта клавиатура, окно сжимается над ней,
+// а кнопки «Сохранить» и «Отмена», закреплённые внизу окна, остаются видны.
+const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+const setVV = () => { try { const r = document.documentElement.style; r.setProperty('--vvh', Math.round(vv ? vv.height : innerHeight) + 'px'); r.setProperty('--vvt', Math.round(vv ? vv.offsetTop : 0) + 'px'); } catch (e) {} };
+setVV();
+try { if (vv) { vv.addEventListener('resize', setVV); vv.addEventListener('scroll', setVV); } else window.addEventListener('resize', setVV); } catch (e) {}
+// Поле в окне, получившее фокус, прокручивается в середину окна — его не закроют клавиатура и кнопки.
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('focusin', e => {
+  const f = e.target; if (!f || !/INPUT|TEXTAREA|SELECT/.test(f.tagName) || !f.closest('#modal .modal')) return;
+  if (window.matchMedia('(pointer:fine)').matches) return;
+  setTimeout(() => { if (document.activeElement === f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 320);
+});

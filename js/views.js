@@ -95,6 +95,25 @@ function layDay(L) {
     if (x.f <= x.s) { const n = T.slice(i + 1).find(y => y.s > x.s); x.f = x.s + Math.min(30, n ? n.s - x.s : 30); } });
   return T;
 }
+// Сколько дней видно в расписании: на узком экране по умолчанию 3 дня с листанием, на широком — неделя.
+// Выбор запоминается отдельно для узкого и широкого экрана (это настройка вида, не данные).
+export const isNarrow = () => window.matchMedia('(max-width:560px)').matches;
+// Низкий экран (телефон горизонтально): неделя в своей области прокрутки, открывается с начала дня.
+export const isLow = () => window.matchMedia('(max-height:500px) and (orientation:landscape) and (max-width:1100px)').matches;
+const N_KEY = () => 'wa3:sched-n:' + (isNarrow() ? 'narrow' : 'wide');
+export function schedN() { let v = 0; try { v = +localStorage.getItem(N_KEY()); } catch (e) {} return [1, 3, 7].includes(v) ? v : isNarrow() ? 3 : 7; }
+// После отрисовки: листание к сегодняшнему (или запомненному) дню и к началу дня по вертикали.
+export function afterSchedule(keep = false) {
+  const sc = document.getElementById('wscroll'); if (!sc) return;
+  const wk = sc.querySelector('.week'), col = sc.querySelector('.wh');
+  const cw = col ? col.getBoundingClientRect().width + 4 : 0;
+  if (!(keep && UI.wIdx !== undefined)) { const T = key(today()), i = [...sc.querySelectorAll('.wh')].findIndex(e => e.dataset.d === T); UI.wIdx = i < 0 ? 0 : Math.max(0, Math.min(i, 7 - schedN())); }
+  UI.wIdx = Math.max(0, Math.min(UI.wIdx, 7 - schedN()));
+  sc.scrollLeft = UI.wIdx * cw;
+  if (keep && UI.wTop !== undefined) sc.scrollTop = UI.wTop;
+  else { const h0 = +wk.dataset.h0, hh = +wk.dataset.hh, st = Math.floor(mins(S.cfg.settings.dayStart) / 60); sc.scrollTop = Math.max(0, (st - h0) * hh); }
+  if (!sc.dataset.on) { sc.dataset.on = '1'; sc.addEventListener('scroll', () => { const w = (sc.querySelector('.wh') || {}).offsetWidth; if (w) UI.wIdx = Math.round(sc.scrollLeft / (w + 4)); UI.wTop = sc.scrollTop; }, { passive: true }); }
+}
 export function viewSchedule() {
   const c = S.cfg, w0 = UI.weekOf, T = key(today()), days = [];
   let lo = mins(c.settings.dayStart), hi = mins(c.settings.dayEnd), need = 44;
@@ -103,9 +122,10 @@ export function viewSchedule() {
   let h = head('Расписание', `${esc(fmt(w0, { day: 'numeric', month: 'long' }))} — ${esc(fmt(addDays(w0, 6), { day: 'numeric', month: 'long' }))}`,
     `<button class="ib" data-a="wk-prev" aria-label="Прошлая неделя">${ic('left')}</button><button class="btn sm ghost" data-a="wk-now">Эта неделя</button><button class="ib" data-a="wk-next" aria-label="Следующая неделя">${ic('right')}</button><button class="btn" data-a="new-event">${ic('plus')} Разовое</button><button class="btn p" data-a="new-sched">${ic('plus')} Регулярное</button>${rmBtn('schedule')}`);
   if (!c.schedule.length && !c.events.length) h += `<div class="card hero">${emptyBox('week', isOn('import') ? 'Расписание пока пустое. Добавьте занятия вручную или загрузите файл в разделе «Данные».' : 'Расписание пока пустое. Добавьте занятия вручную.', `<button class="btn p" data-a="new-sched">${ic('plus')} Добавить занятие</button>${isOn('import') ? ` <button class="btn" data-a="go" data-v="data">${ic('upload')} Загрузить файл</button>` : ''}`)}</div>`;
-  h += `<div class="card" style="padding:12px 10px"><div class="row between wrap" style="margin:0 4px 10px"><div class="legend"><span><i style="background:var(--surface2)"></i>занятие</span><span><i style="border:1px dashed var(--muted)"></i>занятость</span><span><i style="outline:2px dashed var(--muted);outline-offset:-2px"></i>задача</span><span><i style="border:1px dashed var(--ok)"></i>свободно</span></div><label class="row sm mu">Свободные окна <label class="switch"><input type="checkbox" data-c="show-free" ${UI.showFree ? 'checked' : ''}><span></span></label></label></div>
-  <div class="week" style="--hh:${HH}px"><div></div>`;
-  days.forEach(x => { const ld = dayLoad(x.k), ad = x.L.filter(it => !it.start).length; h += `<div class="wh ${x.k === T ? 'td' : ''}" data-a="open-day" data-d="${x.k}">${WD_SHORT[x.d.getDay()]}<b>${x.d.getDate()}</b>${ld.over ? '<span class="tag bad">перегруз</span>' : ld.hours ? `<span class="tag">${Math.round(ld.hours)} ч</span>` : ''}${ad ? `<span class="tag">+${ad}</span>` : ''}</div>`; });
+  const N = schedN(), narrow = isNarrow(), box = N < 7 || isLow();
+  h += `<div class="card" style="padding:12px 10px"><div class="row between wrap" style="margin:0 4px 10px;gap:8px 14px"><div class="chips" role="group" aria-label="Сколько дней показывать">${[[1, '1 день'], [3, '3 дня'], [7, 'Неделя']].map(([v, n]) => `<button class="chip ${N === v ? 'on' : ''}" data-a="wk-n" data-v="${v}" aria-pressed="${N === v}">${n}</button>`).join('')}</div><div class="legend"><span><i style="background:var(--surface2)"></i>занятие</span><span><i style="border:1px dashed var(--muted)"></i>занятость</span><span><i style="outline:2px dashed var(--muted);outline-offset:-2px"></i>задача</span><span><i style="border:1px dashed var(--ok)"></i>свободно</span>${N === 7 && narrow ? '<span><b style="color:var(--bad)">!</b> перегруз</span>' : ''}</div><label class="row sm mu">Свободные окна <label class="switch"><input type="checkbox" data-c="show-free" ${UI.showFree ? 'checked' : ''}><span></span></label></label></div>
+  ${box ? `<div class="wscroll" id="wscroll" style="--n:${N}">` : ''}<div class="week ${box ? 'part' : ''}" style="--hh:${HH}px" data-h0="${h0}" data-hh="${HH}"><div class="wc"></div>`;
+  days.forEach(x => { const ld = dayLoad(x.k), ad = x.L.filter(it => !it.start).length; h += `<div class="wh ${x.k === T ? 'td' : ''}" data-a="open-day" data-d="${x.k}">${WD_SHORT[x.d.getDay()]}<b>${x.d.getDate()}</b>${ld.over ? '<span class="tag bad" title="День перегружен"><span class="lg">перегруз</span><span class="sh">!</span></span>' : ld.hours ? `<span class="tag">${Math.round(ld.hours)} ч</span>` : ''}${ad ? `<span class="tag">+${ad}</span>` : ''}</div>`; });
   h += `<div class="hrs" style="height:${H}px">`; for (let i = h0 + 1; i < h1; i++) h += `<span style="top:${(i - h0) * HH}px">${i}:00</span>`; h += '</div>';
   days.forEach(x => {
     const P = x.B.map(b => ({ b, top: (b.s - h0 * 60) / 60 * HH, ht: Math.max(18, (b.f - b.s) / 60 * HH - 2) }));
@@ -117,7 +137,7 @@ export function viewSchedule() {
     P.forEach(p => { const it = p.b.it, w = 100 / p.n, sm = p.ht < 30 || p.n > 2; h += `<div class="blk ${it.type} ${it.kind === 'task' ? 'task' : ''} ${sm ? 'sm' : ''}" data-a="edit-item" data-k="${it.kind}" data-v="${esc(it.id)}" title="${esc((it.start || '') + (it.end ? '–' + it.end : '') + ' ' + it.title)}" style="top:${p.top.toFixed(1)}px;height:${p.ht.toFixed(1)}px;left:calc(${(p.ln * w).toFixed(2)}% + ${p.ln ? 1 : 0}px);width:calc(${w.toFixed(2)}% - ${p.ln ? 1 : 0}px);background:${esc(cat(it.cat).color)}">${p.ht >= 40 && p.n < 3 ? `<i>${esc(it.start)}</i>` : ''}${esc(it.title)}</div>`; });
     h += '</div>';
   });
-  h += '</div></div>';
+  h += `</div>${box ? '</div>' : ''}</div>`;
   h += templatesCard();
   if (c.schedule.length) {
     const sorted = [...c.schedule].sort((a, b) => (mins(a.start) - mins(b.start)));
@@ -182,8 +202,8 @@ export function viewHabits() {
 /* ---------- задачи ---------- */
 function taskRow(t) {
   const g = t.goalId && isOn('goals') && S.cfg.goals.find(x => x.id === t.goalId), over = t.due && !t.done && t.due < key(today());
-  return `<div class="item s${t.done ? 1 : 0}"><span class="bd" style="background:${esc(cat(t.cat).color)}"></span><div class="grow" data-a="edit-task" data-v="${esc(t.id)}" style="cursor:pointer"><div class="tt">${esc(t.title)}</div><div class="meta">${prioTag(t.priority)}${repTag(t)}${subTag(t)}${spentTag(t)}<span>${dur(t.duration)}</span>${t.due ? `<span class="${over ? 'tag bad' : ''}">срок ${esc(fmt(parseKey(t.due), { day: 'numeric', month: 'short' }))}</span>` : ''}${t.plan ? `<span class="tag ok">${esc(fmt(parseKey(t.plan.date), { day: 'numeric', month: 'short' }))}${t.plan.start ? ' · ' + esc(t.plan.start) : ''}</span>` : ''}${g ? `<span>цель: ${esc(g.title)}</span>` : ''}</div>${subOn(t) && !t.done ? `<div class="subs">${t.sub.map(x => `<label class="sub"><button type="button" class="ck ${x.d ? 's1' : ''}" data-a="tog-sub" data-t="${esc(t.id)}" data-v="${esc(x.id)}" aria-label="Пункт выполнен">${x.d ? '✓' : ''}</button><span style="${x.d ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(x.t)}</span></label>`).join('')}<div class="bar" style="margin-top:4px"><i style="width:${pct(t.sub.filter(x => x.d).length, t.sub.length)}%"></i></div></div>` : ''}</div>
-  ${focusBtn(t)}${t.plan && !t.done ? `<button class="btn sm ghost" data-a="unplan" data-v="${esc(t.id)}">Снять с плана</button>` : ''}<button class="ck ${t.done ? 's1' : ''}" data-a="tog-task" data-v="${esc(t.id)}" aria-label="Выполнено">${t.done ? '✓' : ''}</button></div>`;
+  return `<div class="item s${t.done ? 1 : 0}"><span class="bd" style="background:${esc(cat(t.cat).color)}"></span><div class="grow" data-a="edit-task" data-v="${esc(t.id)}" style="cursor:pointer"><div class="tt">${esc(t.title)}</div><div class="meta">${prioTag(t.priority)}${repTag(t)}${subTag(t)}${spentTag(t)}<span>${dur(t.duration)}</span>${t.due ? `<span class="${over ? 'tag bad' : ''}">срок ${esc(fmt(parseKey(t.due), { day: 'numeric', month: 'short' }))}</span>` : ''}${t.plan ? `<span class="tag ok">${esc(fmt(parseKey(t.plan.date), { day: 'numeric', month: 'short' }))}${t.plan.start ? ' · ' + esc(t.plan.start) : ''}</span>` : ''}${g ? `<span>цель: ${esc(g.title)}</span>` : ''}</div>${(t.plan && !t.done) || (isOn('focus') && !t.done) ? `<div class="row wrap tacts">${focusBtn(t)}${t.plan && !t.done ? `<button class="btn sm ghost" data-a="unplan" data-v="${esc(t.id)}">Снять с плана</button>` : ''}</div>` : ''}${subOn(t) && !t.done ? `<div class="subs">${t.sub.map(x => `<label class="sub"><button type="button" class="ck ${x.d ? 's1' : ''}" data-a="tog-sub" data-t="${esc(t.id)}" data-v="${esc(x.id)}" aria-label="Пункт выполнен">${x.d ? '✓' : ''}</button><span style="${x.d ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(x.t)}</span></label>`).join('')}<div class="bar" style="margin-top:4px"><i style="width:${pct(t.sub.filter(x => x.d).length, t.sub.length)}%"></i></div></div>` : ''}</div>
+  <button class="ck ${t.done ? 's1' : ''}" data-a="tog-task" data-v="${esc(t.id)}" aria-label="Выполнено">${t.done ? '✓' : ''}</button></div>`;
 }
 export function viewTasks() {
   const c = S.cfg, T = key(today());

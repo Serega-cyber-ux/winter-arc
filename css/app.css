@@ -22,8 +22,8 @@ h3{font-size:15px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
 /* ---------- каркас ---------- */
-.app{display:grid;grid-template-columns:var(--side) 1fr;min-height:100vh}
-.side{position:sticky;top:0;height:100vh;padding:22px 14px;border-right:var(--bw) solid var(--border);display:flex;flex-direction:column;gap:4px;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+.app{display:grid;grid-template-columns:var(--side) minmax(0,1fr);min-height:100vh;min-height:100dvh}
+.side{position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:max(22px,env(safe-area-inset-top,0px)) 14px max(22px,env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px));border-right:var(--bw) solid var(--border);display:flex;flex-direction:column;gap:4px;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
 .brand{font-family:var(--font-head);font-weight:800;letter-spacing:.28em;font-size:13px;color:var(--accent);padding:4px 10px 2px;text-shadow:var(--glow)}
 .brand-sub{font-size:11px;color:var(--muted);padding:0 10px 16px}
 .nav-btn{display:flex;align-items:center;gap:11px;width:100%;padding:10px 12px;border:0;background:none;border-radius:var(--radius-sm);color:var(--muted);cursor:pointer;text-align:left;transition:background var(--dur),color var(--dur)}
@@ -33,7 +33,9 @@ h3{font-size:15px}
 .nav-grp{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:14px 12px 4px;opacity:.8}
 .cfg-pill{margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:12px;color:var(--muted);cursor:pointer;background:var(--surface)}
 .cfg-pill b{display:block;color:var(--text);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-main{min-width:0;padding:28px clamp(16px,3vw,40px) 120px;max-width:1240px;width:100%;zoom:var(--scale)}
+main{min-width:0;padding:28px clamp(16px,3vw,40px) 120px;max-width:1240px;width:100%;margin-inline:auto;zoom:var(--scale)}
+/* Широкий монитор: расписанию и календарю — больше ширины, остальные разделы по центру. */
+main[data-tab=schedule],main[data-tab=calendar]{max-width:1760px}
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
 .top .sub{color:var(--muted);margin-top:4px}
 .tabbar{display:none}
@@ -100,11 +102,21 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 /* ---------- неделя ---------- */
 .week{display:grid;grid-template-columns:40px repeat(7,minmax(0,1fr));gap:0 4px;position:relative}
 .wh{position:sticky;top:0;z-index:3;background:var(--surface);text-align:center;font-size:11.5px;color:var(--muted);padding:6px 0 8px;cursor:pointer;border-radius:var(--radius-sm)}
-.wh b{display:block;font-size:16px;color:var(--text)}.wh.td{background:var(--accent);color:var(--on-accent)}.wh.td b{color:var(--on-accent)}
-.wh .tag{margin-top:3px;padding:1px 6px;font-size:10px}
+.wh b{display:block;font-size:16px;color:var(--text)}.wh.td{background:var(--accent);color:var(--on-accent)}.wh.td b{color:var(--on-accent)}.wh.td .tag{background:rgba(0,0,0,.22);color:var(--on-accent)}
+.wh .tag{margin-top:3px;padding:1px 6px;font-size:10px;max-width:100%}
+/* «перегруз» не обрезается: в узкой колонке вместо слова — «!» (расшифровка в легенде и подсказке). */
+.wh{container-type:inline-size}.wh .tag .sh{display:none}
+@container (max-width:62px){.wh .tag .lg{display:none}.wh .tag .sh{display:inline;font-weight:800}}
+/* Расписание на 1 или 3 дня: дни листаются вбок, часы и шапка дней закреплены. */
+.wscroll{overflow:auto;max-height:max(320px,calc(var(--vvh,100dvh) - 220px));scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.week.part{--hw:34px;width:calc(var(--hw) + (100% - var(--hw)) * 7 / var(--n));grid-template-columns:var(--hw) repeat(7,minmax(0,1fr));gap:0 4px}
+.week.part .wh{scroll-snap-align:start;scroll-margin-left:calc(var(--hw) + 4px)}
+.week.part .hrs,.week.part .wc{position:sticky;left:0;z-index:2;background:var(--surface);box-shadow:4px 0 0 var(--surface)}
+.week.part .wc{top:0;z-index:4}
+.week.part .blk{font-size:11.5px}
 .hrs{position:relative}.hrs span{position:absolute;right:6px;font-size:10.5px;color:var(--muted);transform:translateY(-50%);font-variant-numeric:tabular-nums}
 .col{position:relative;border-radius:var(--radius-sm);background:repeating-linear-gradient(to bottom,var(--border) 0 1px,transparent 1px var(--hh))}
-.blk{position:absolute;border-radius:7px;padding:3px 4px;font-size:11px;line-height:1.2;font-weight:650;color:#111;overflow:hidden;cursor:pointer;overflow-wrap:anywhere;transition:filter var(--dur)}
+.blk{position:absolute;border-radius:7px;padding:3px 4px;font-size:11px;line-height:1.2;font-weight:650;color:#111;overflow:hidden;cursor:pointer;overflow-wrap:normal;word-break:normal;hyphens:manual;transition:filter var(--dur)}
 .blk:hover{filter:brightness(1.1)}.blk i{display:block;font-style:normal;font-weight:500;opacity:.75;font-size:10px}
 .blk.sm{white-space:nowrap;text-overflow:ellipsis;font-size:10px;padding:2px 4px}
 .blk.busy{opacity:.55;background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(0,0,0,.18) 6px 12px)!important}
@@ -114,7 +126,7 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 /* ---------- календарь ---------- */
 .month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .month .wd{text-align:center;font-size:11px;color:var(--muted);padding-bottom:4px}
-.md{aspect-ratio:1;border-radius:var(--radius-sm);background:var(--surface2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;font-variant-numeric:tabular-nums;border:1px solid transparent;transition:transform var(--dur)}
+.md{aspect-ratio:1;min-width:0;border-radius:var(--radius-sm);background:var(--surface2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;font-variant-numeric:tabular-nums;border:1px solid transparent;transition:transform var(--dur)}
 .md:hover{transform:translateY(-1px)}.md.td{border-color:var(--text)}.md.out{opacity:.3}.md.e{background:none;cursor:default}
 .md .ev{display:flex;gap:2px}.md .ev i{width:5px;height:5px;border-radius:50%;background:var(--accent2)}
 .md.l1{background:color-mix(in srgb,var(--bad) 35%,var(--surface2))}.md.l2{background:color-mix(in srgb,var(--warn) 40%,var(--surface2))}.md.l3{background:color-mix(in srgb,var(--ok) 45%,var(--surface2))}
@@ -145,12 +157,13 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .tcard b{font-size:13px}
 
 /* ---------- окна, уведомления ---------- */
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;animation:fade var(--dur) both}
-.modal{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--surface);border:var(--bw) solid var(--border);border-radius:var(--radius);padding:calc(20px*var(--dens));zoom:var(--scale);box-shadow:0 30px 80px -20px rgba(0,0,0,.7);animation:rise var(--dur) both}
+.ov{position:fixed;inset:0;bottom:auto;top:var(--vvt,0px);height:100vh;height:var(--vvh,100dvh);background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));animation:fade var(--dur) both}
+.modal{--mp:calc(20px*var(--dens));width:min(560px,100%);max-height:calc(100vh - 32px);max-height:100%;overflow:auto;overscroll-behavior:contain;background:var(--surface);border:var(--bw) solid var(--border);border-radius:var(--radius);padding:var(--mp);zoom:var(--scale);box-shadow:0 30px 80px -20px rgba(0,0,0,.7);animation:rise var(--dur) both}
 [data-mode=dark] .modal{background:color-mix(in srgb,var(--surface) 92%,#000)}
 .modal{backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
 .modal.wide{width:min(980px,100%)}
-.modal .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+/* Кнопки окна закреплены внизу: «Сохранить» и «Отмена» видны при любой длине формы и при открытой клавиатуре. */
+.modal .acts{display:flex;gap:8px;flex-wrap:wrap;margin:18px calc(-1*var(--mp)) calc(-1*var(--mp));padding:12px var(--mp) var(--mp);position:sticky;bottom:calc(-1*var(--mp));z-index:5;background:inherit;border-top:1px solid var(--border)}
 #toasts{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 .toast{background:var(--surface2);border:1px solid var(--border);padding:9px 15px;border-radius:var(--radius-sm);font-size:13.5px;box-shadow:var(--shadow);animation:rise var(--dur) both;max-width:90vw}
 .toast.bad{border-color:var(--bad)}.toast.ok{border-color:var(--ok)}
@@ -167,20 +180,24 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- планшеты и телефоны ---------- */
-@media (max-width:1100px){.dash{grid-template-columns:1fr}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1100px){.dash{grid-template-columns:minmax(0,1fr)}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:900px){
   .app{grid-template-columns:1fr}.side{display:none}
-  main{padding:18px 14px calc(96px + env(safe-area-inset-bottom,0px))}
-  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--border)}
+  main{padding:max(18px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--border);padding-left:max(4px,env(safe-area-inset-left,0px));padding-right:max(4px,env(safe-area-inset-right,0px))}
   .tabbar button{flex:1;border:0;background:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;padding:5px 0;cursor:pointer}
   .tabbar button.on{color:var(--text)}.tabbar button.on .icon{color:var(--accent)}
   .g3{grid-template-columns:1fr 1fr}
   .prow{grid-template-columns:26px 1fr 1fr;grid-auto-rows:auto}.prow>.pd{grid-column:2/4}
-  .modal{align-self:flex-end;border-radius:var(--radius) var(--radius) 0 0;max-height:92vh}
-  .ov{padding:0;align-items:flex-end}
+  .modal{align-self:flex-end;border-radius:var(--radius) var(--radius) 0 0;max-height:92vh;max-height:calc(100% - max(12px,env(safe-area-inset-top,0px)))}
+  .modal .acts{padding-bottom:calc(var(--mp) + env(safe-area-inset-bottom,0px))}
+  .ov{padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);align-items:flex-end}
 }
 @media (max-width:560px){
   .g2,.g3{grid-template-columns:1fr}.g4{grid-template-columns:1fr 1fr}
+  /* В окнах короткие поля — по два в ряд. */
+  .modal .g2,.modal .g3{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+  .modal .g2>*,.modal .g3>*{min-width:0}
   .week{grid-template-columns:30px repeat(7,minmax(0,1fr));gap:0 2px}.blk{font-size:9.5px;padding:2px 3px}
   .hbar{grid-template-columns:90px 1fr 44px}
   .stat b{font-size:24px}
@@ -190,8 +207,8 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .tag.bell{display:inline-flex;align-items:center;gap:3px}
 .tag .icon{width:12px;height:12px}
 #alarms{position:relative;z-index:80}
-.alarm-ov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:16px;animation:fade var(--dur) both}
-.alarm-box{width:min(460px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--surface);border:1px solid var(--accent);border-radius:var(--radius);padding:22px;box-shadow:0 0 0 4px var(--accent-soft),0 30px 80px -20px rgba(0,0,0,.8);text-align:center}
+.alarm-ov{position:fixed;inset:0;bottom:auto;top:var(--vvt,0px);height:100vh;height:var(--vvh,100dvh);z-index:80;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));animation:fade var(--dur) both}
+.alarm-box{width:min(460px,100%);max-height:calc(100vh - 32px);max-height:100%;overflow:auto;background:var(--surface);border:1px solid var(--accent);border-radius:var(--radius);padding:22px;box-shadow:0 0 0 4px var(--accent-soft),0 30px 80px -20px rgba(0,0,0,.8);text-align:center}
 [data-mode=dark] .alarm-box{background:color-mix(in srgb,var(--surface) 92%,#000)}
 .alarm-box h2{margin:6px 0 12px;font-family:var(--font-head);font-weight:var(--head-weight);letter-spacing:var(--head-spacing);text-transform:var(--head-case)}
 .alarm-bell{display:inline-flex;width:56px;height:56px;border-radius:50%;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent)}
@@ -269,3 +286,71 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .badge svg{width:24px;height:24px;color:var(--accent)}
 .badge b{font-size:12.5px}
 .warn-t{color:var(--warn)}
+
+/* ---------- телефон: область нажатия и размер шрифта полей ---------- */
+@media (pointer:coarse){
+  /* Поля не мельче 16px — иначе iPhone приближает страницу при нажатии. */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea{font-size:16px!important}
+  /* Область нажатия около 44px без изменения внешнего вида. */
+  .ck,.ib,.chip,.dchips button,.jsc button,.btn.sm,.switch{position:relative}
+  .ck::after,.ib::after,.chip::after,.dchips button::after,.jsc button::after,.btn.sm::after,.switch::after{content:"";position:absolute;inset:-7px}
+  .ib::after{inset:-5px}.ib.rm::after{inset:-8px}.btn.sm::after{inset:-6px -2px}.chip::after{inset:-7px -2px}
+  .dchips button::after{inset:-9px -2px}.jsc button::after{inset:-5px -1px}.switch::after{inset:-10px -2px}
+  .sub .ck::after{inset:-11px}
+}
+/* Строка задачи: «Фокус» и «Снять с плана» — под названием. */
+.tacts{margin-top:8px;gap:8px}
+
+/* ---------- широкий монитор: календарь не растягивается в высоту ---------- */
+@media (min-width:1200px){main[data-tab=calendar] .md{aspect-ratio:auto;height:clamp(70px,calc((100dvh - 330px) / 6),150px)}}
+
+/* ---------- телефон горизонтально (низкий экран) ---------- */
+@media (max-height:500px) and (orientation:landscape) and (max-width:1100px){
+  :root{--rail:calc(60px + env(safe-area-inset-left,0px))}
+  /* Узкое боковое меню с иконками вместо нижней панели; прокручивается, все разделы доступны. */
+  .app{grid-template-columns:var(--rail) minmax(0,1fr)}
+  .side{display:flex;width:var(--rail);gap:2px;padding:max(8px,env(safe-area-inset-top,0px)) 6px calc(8px + env(safe-area-inset-bottom,0px)) calc(6px + env(safe-area-inset-left,0px))}
+  .brand,.brand-sub,.cfg-pill,.side .grow{display:none}
+  .nav-grp{font-size:0;padding:0;margin:5px 8px;border-top:1px solid var(--border);opacity:1}
+  .nav-btn{justify-content:center;padding:0;min-height:42px;flex:none}
+  .nav-btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .tabbar{display:none}
+  main{padding:max(10px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) 14px}
+  /* Компактная шапка раздела и отступы. */
+  h1{font-size:21px}
+  .top{margin-bottom:10px;gap:8px 12px;align-items:center}.top .sub{margin-top:1px;font-size:12.5px}
+  .card{padding:calc(12px*var(--dens))}.card+.card{margin-top:10px}
+  .card-h{margin-bottom:8px}
+  #toasts{bottom:calc(14px + env(safe-area-inset-bottom,0px));left:calc(50% + var(--rail) / 2)}
+  #focusbar{bottom:calc(8px + env(safe-area-inset-bottom,0px));left:calc(50% + var(--rail) / 2);width:min(560px,calc(100% - var(--rail) - 24px))}
+  /* Шапка недели — в одну строку. */
+  .wh{padding:3px 0 4px;font-size:10.5px}.wh b{display:inline;font-size:14px;margin-left:3px}.wh .tag{margin-top:1px}
+  .wscroll{max-height:calc(var(--vvh,100dvh) - 120px)}
+  /* Главная: 4 карточки в ряд, компактный баннер, план дня ближе к верху. */
+  .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .stat{padding:10px 12px}.stat b{font-size:21px}.stat span{font-size:11.5px;line-height:1.25;display:block}.stat .bar{margin-top:6px!important}
+  .tiles>.grid,.dash{margin-top:10px!important}
+  .banner{padding:6px 10px;gap:8px;font-size:12.5px;margin-bottom:10px;line-height:1.3}.banner>.icon{display:none}.banner .btn{min-height:30px}
+  .quick{padding:8px 10px}.qhint{display:none}
+  /* Календарь: клетки ниже — месяц помещается на экран. */
+  .month{gap:4px}.month .wd{padding-bottom:2px}
+  .md{aspect-ratio:auto;height:max(30px,calc((var(--vvh,100dvh) - 196px) / 6));gap:1px;font-size:13px}
+  main[data-tab=calendar] .legend{font-size:11px;gap:4px 10px}
+  /* Окна: по центру, поля в 2–3 столбца, кнопки закреплены внизу. */
+  .ov{align-items:center;padding:6px max(10px,env(safe-area-inset-right,0px)) 6px max(10px,env(safe-area-inset-left,0px))}
+  .modal{--mp:14px;align-self:center;width:min(860px,100%);max-height:100%;border-radius:var(--radius);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:12px;align-content:start}
+  .modal>*{grid-column:1/-1;min-width:0}
+  .modal>.grid{display:contents}
+  .modal .fl{margin:8px 0 4px}
+  .modal textarea.in{min-height:56px}
+  .modal .acts{margin-top:10px;padding:10px var(--mp) var(--mp)}
+  .modal .card-h{margin-bottom:4px}
+  .alarm-box{padding:14px}.alarm-bell{width:40px;height:40px}.alarm-bell .icon{width:22px;height:22px}
+}
+@media (max-height:500px) and (orientation:landscape) and (min-width:720px) and (max-width:1100px){
+  .dash{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+}
+/* Узкий экран: длинные кнопки и метки переносятся по словам, а не уходят за край. */
+.card-h{flex-wrap:wrap}
+.tag{max-width:100%;white-space:normal}
+@media (max-width:560px){.btn{white-space:normal;text-align:center;line-height:1.2;max-width:100%}}
