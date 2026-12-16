@@ -64,7 +64,9 @@ export function carryItems(now = new Date()) {
   const c = S.cfg, T = key(today());
   const evening = mins(c.settings.notify.evening || '19:00') <= now.getHours() * 60 + now.getMinutes();
   const old = isOn('tasks') ? c.tasks.filter(t => !t.done && t.plan && t.plan.date < T).sort((a, b) => a.plan.date.localeCompare(b.plan.date)) : [];
-  const L = evening ? dayItems(T).filter(it => counts(it) && itemState(T, it) === 0 && (it.kind === 'task' || it.kind === 'event')) : [];
+  // Дела, время которых сегодня ещё не наступило, — не «не сделано».
+  const nowM = now.getHours() * 60 + now.getMinutes();
+  const L = evening ? dayItems(T).filter(it => counts(it) && itemState(T, it) === 0 && (it.kind === 'task' || it.kind === 'event') && (!it.start || mins(it.start) <= nowM)) : [];
   return { evening, old, tasks: L.filter(it => it.kind === 'task').map(it => it.ref), events: L.filter(it => it.kind === 'event').map(it => it.ref) };
 }
 export function carryCard() {
