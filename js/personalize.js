@@ -5,7 +5,7 @@ import { S, save, normalize, snapshot, hasSnapshot, undoSnapshot, TYPES, HORIZON
 import { analyze, isEmptyDraft, emptyDraft, parseJSON } from './parse.js';
 import { aiReady, aiAnalyze } from './ai.js';
 import { PRESETS, applyTheme } from './themes.js';
-import { UI, on, head, catOptions, openModal, closeModal } from './ui.js';
+import { UI, on, head, catOptions, openModal, closeModal, scroller } from './ui.js';
 import { ic } from './icons.js';
 import { isOn, FMAP } from './features.js';
 import { restoreDialog } from './settings.js';
@@ -134,7 +134,7 @@ async function run(useAI) {
       ai.sources = [...d.sources, ...ai.sources]; ai.categories = d.categories; ai.log = d.log;
       d = ai;
     }
-    UI.draft = d; UI.pErrors = errors; UI.render(); window.scrollTo(0, 0);
+    UI.draft = d; UI.pErrors = errors; UI.render(); scroller().scrollTop = 0;
   } catch (e) { toast(e.message || String(e), 'bad'); UI.render(); }
 }
 on({

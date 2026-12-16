@@ -183,8 +183,8 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 @media (max-width:1100px){.dash{grid-template-columns:minmax(0,1fr)}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:900px){
   .app{grid-template-columns:1fr}.side{display:none}
-  main{padding:max(18px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))}
-  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--border);padding-left:max(4px,env(safe-area-inset-left,0px));padding-right:max(4px,env(safe-area-inset-right,0px))}
+  main{padding:max(18px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 28px max(14px,env(safe-area-inset-left,0px))}
+  .tabbar{display:flex;position:relative;flex:none;z-index:40;padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--border);padding-left:max(4px,env(safe-area-inset-left,0px));padding-right:max(4px,env(safe-area-inset-right,0px))}
   .tabbar button{flex:1;border:0;background:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;padding:5px 0;cursor:pointer}
   .tabbar button.on{color:var(--text)}.tabbar button.on .icon{color:var(--accent)}
   .g3{grid-template-columns:1fr 1fr}
@@ -374,3 +374,15 @@ details.feat-g>summary .mu{text-transform:none;letter-spacing:0;font-weight:400}
 .banner.off{border-color:var(--accent2);background:color-mix(in srgb,var(--accent2) 10%,transparent)}
 .md.off{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--accent2) 22%,var(--surface2)) 0 5px,var(--surface2) 5px 10px)}
 .legend i.lg-off{background:repeating-linear-gradient(135deg,var(--accent2) 0 2px,var(--surface2) 2px 4px)}
+/* Телефон (вертикально и горизонтально): прокручивается только содержимое (#main), навигация стоит отдельно.
+   На iPhone при прокрутке всей страницы fixed-панель уезжает при «отскоке», при скрытии панели Safari и после клавиатуры. */
+@media (max-width:900px),(max-height:500px) and (orientation:landscape) and (max-width:1100px){
+  html{height:100%;overflow:hidden;overscroll-behavior:none}
+  body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;display:flex;flex-direction:column}
+  .app{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr)}
+  main{min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+  .side{position:relative;top:auto;height:auto}
+  /* Таймер фокуса не закрывает последние дела. */
+  body:has(#focusbar:not([hidden])) main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+}
+@media (max-height:500px) and (orientation:landscape) and (max-width:1100px){#focusbar{bottom:calc(10px + env(safe-area-inset-bottom,0px))}#toasts{bottom:calc(20px + env(safe-area-inset-bottom,0px))}}

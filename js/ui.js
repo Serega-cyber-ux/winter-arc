@@ -22,7 +22,7 @@ export function openModal(html, wide = false) {
   document.body.style.overflow = 'hidden';
   const f = $('#modal [autofocus]') || $('#modal .in'); if (f && window.matchMedia('(pointer:fine)').matches) f.focus();
 }
-export function closeModal() { $('#modal').innerHTML = ''; document.body.style.overflow = ''; UI.modal = null; }
+export function closeModal() { $('#modal').innerHTML = ''; document.body.style.overflow = ''; UI.modal = null; resetPage(); }
 on({
   'close-ov': (el, e) => { if (e.target === el) closeModal(); },
   'close': () => closeModal()
@@ -32,7 +32,12 @@ on({
 // Окна занимают видимую часть экрана (--vvh, --vvt): когда открыта клавиатура, окно сжимается над ней,
 // а кнопки «Сохранить» и «Отмена», закреплённые внизу окна, остаются видны.
 const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-const setVV = () => { try { const r = document.documentElement.style; r.setProperty('--vvh', Math.round(vv ? vv.height : innerHeight) + 'px'); r.setProperty('--vvt', Math.round(vv ? vv.offsetTop : 0) + 'px'); } catch (e) {} };
+// Что прокручивается: на телефоне — только #main (навигация стоит отдельно), на широком экране — страница.
+export const scroller = () => { const m = typeof document !== 'undefined' && document.getElementById && document.getElementById('main'); return m && typeof getComputedStyle === 'function' && /auto|scroll/.test(getComputedStyle(m).overflowY) ? m : (document.scrollingElement || document.documentElement); };
+// iPhone после клавиатуры может оставить страницу сдвинутой — тогда под навигацией пустая полоса. Возвращаем на место.
+const resetPage = () => { try { const f = document.activeElement; if (scroller() !== document.scrollingElement && (window.scrollY || window.scrollX) && !(f && /INPUT|TEXTAREA|SELECT/.test(f.tagName))) window.scrollTo(0, 0); } catch (e) {} };
+const setVV = () => { try { const r = document.documentElement.style; r.setProperty('--vvh', Math.round(vv ? vv.height : innerHeight) + 'px'); r.setProperty('--vvt', Math.round(vv ? vv.offsetTop : 0) + 'px'); } catch (e) {} resetPage(); };
+try { ['focusout', 'visibilitychange'].forEach(ev => document.addEventListener(ev, () => setTimeout(setVV, 60))); window.addEventListener('pageshow', setVV); window.addEventListener('orientationchange', () => setTimeout(setVV, 300)); } catch (e) {}
 setVV();
 try { if (vv) { vv.addEventListener('resize', setVV); vv.addEventListener('scroll', setVV); } else window.addEventListener('resize', setVV); } catch (e) {}
 // Поле в окне, получившее фокус, прокручивается в середину окна — его не закроют клавиатура и кнопки.
