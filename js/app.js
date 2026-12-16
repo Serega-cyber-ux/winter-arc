@@ -2,7 +2,7 @@
 import { $, esc, toast, readFileText } from './util.js';
 import { S, boot, save, onChange, readBackup, legacyData } from './store.js';
 import { applyTheme } from './themes.js';
-import { UI, ACTIONS, on, openModal, closeModal } from './ui.js';
+import { UI, ACTIONS, on, openModal, closeModal, scroller } from './ui.js';
 import { ic } from './icons.js';
 import { viewHome, viewSchedule, viewCalendar, viewGoals, viewHabits, viewTasks, viewStats, afterSchedule, schedN, isLow } from './views.js';
 import { CHANGES } from './forms.js';
@@ -47,10 +47,10 @@ function render() {
   if (!tabOn(UI.tab)) UI.tab = 'home';
   const t = TABS.find(x => x[0] === UI.tab) || TABS[0];
   nav();
-  const m = $('#main'), y = window.scrollY, same = m.dataset.tab === t[0];
+  const m = $('#main'), sc = scroller(), y = sc.scrollTop, same = m.dataset.tab === t[0];
   try { m.innerHTML = `<div class="view ${same ? 'still' : ''}">${t[3]()}</div>`; }
   catch (e) { console.error(e); m.innerHTML = `<div class="card"><div class="banner bad">Не удалось показать раздел: ${esc(e.message)}</div></div>`; }
-  if (same) window.scrollTo(0, y); else window.scrollTo(0, 0);
+  sc.scrollTop = same ? y : 0;
   // Переход сразу к нужной карточке раздела (например, плашка «Конфигурация» → «Данные → Конфигурации»).
   if (UI.scrollTo) { const el = document.getElementById(UI.scrollTo); UI.scrollTo = ''; if (el) el.scrollIntoView({ block: 'start' }); }
   m.dataset.tab = t[0];
@@ -102,7 +102,7 @@ const remember = () => {
 };
 let rq = 0; const later = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; remember(); }); };
 window.addEventListener('scroll', later, { passive: true });
-document.addEventListener('scroll', e => { if (e.target && e.target.classList && e.target.classList.contains('modal')) later(); }, { capture: true, passive: true });
+document.addEventListener('scroll', e => { if (e.target && (e.target.id === 'main' || (e.target.classList && e.target.classList.contains('modal')))) later(); }, { capture: true, passive: true });
 let lastN = 0;
 const relayout = () => {
   if (innerWidth === anch.w) return;
@@ -112,7 +112,7 @@ const relayout = () => {
   if (UI.tab === 'schedule' && nk !== lastN) render();
   lastN = nk;
   requestAnimationFrame(() => {
-    if (a.page && a.page.el.isConnected) window.scrollBy(0, a.page.el.getBoundingClientRect().top - a.page.y);
+    if (a.page && a.page.el.isConnected) scroller().scrollTop += a.page.el.getBoundingClientRect().top - a.page.y;
     const mm = $('#modal .modal'), f = document.activeElement;
     if (mm && f && mm.contains(f) && /INPUT|TEXTAREA|SELECT/.test(f.tagName)) f.scrollIntoView({ block: 'center' });
     else if (mm && a.modal && a.modal.el.isConnected) mm.scrollTop += a.modal.el.getBoundingClientRect().top - mm.getBoundingClientRect().top - a.modal.y;

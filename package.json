@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",
+    "e2e": "node tests/e2e/nav.cjs",
     "serve": "python3 -m http.server 8080"
   },
   "engines": { "node": ">=20" }
