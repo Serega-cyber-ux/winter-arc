@@ -43,9 +43,17 @@ export function repeatText(rep) {
 }
 
 /* ---------- разбор из текста: «каждый понедельник», «каждые 3 дня», «1-го числа» ---------- */
-const WD = [[1, 'понедельник|пн'], [2, 'вторник|вт'], [3, 'сред[ау]|ср'], [4, 'четверг|чт'], [5, 'пятниц[уа]|пт'], [6, 'суббот[уа]|сб'], [0, 'воскресень[ея]|вс']];
-const WD_RE = WD.map(w => w[1]).join('|');
-const wdOf = w => { const x = WD.find(([, re]) => new RegExp('^(?:' + re + ')', 'i').test(w)); return x ? x[0] : -1; };
+// Дни недели — только целыми словами: полное название с окончанием («среду», «по средам») или сокращение
+// («ср», «ср.»). Буквы «вс», «чт», «сб», «ср» в начале обычных слов («встреча», «чтение», «сбор», «средство»)
+// днём недели не считаются. Общий список для повторов и быстрого ввода.
+const MASC = '(?:а|у|ом|е|и|ам|ами|ах)?', FEM = '(?:а|у|е|ы|ой|ам|ами|ах)';
+export const WD_WORDS = [[1, `понедельник${MASC}`, 'пн'], [2, `вторник${MASC}`, 'вт'], [3, `сред${FEM}`, 'ср'], [4, `четверг${MASC}`, 'чт'],
+  [5, `пятниц${FEM}`, 'пт'], [6, `суббот${FEM}`, 'сб'], [0, '(?:воскресенье|воскресень(?:я|ю|ем|ям|ями|ях))', 'вс']];
+// Регулярное выражение одного дня: слово целиком, без букв сразу за ним.
+export const dayRe = ([, full, ab]) => `(?:${full}|${ab}\\.?)(?![\\p{L}])`;
+const WD = WD_WORDS;
+const WD_RE = WD.map(dayRe).join('|');
+const wdOf = w => { const x = WD.find(d => new RegExp('^(?:' + dayRe(d) + ')', 'iu').test(w)); return x ? x[0] : -1; };
 const NUMW = { 'два': 2, 'две': 2, 'три': 3, 'четыре': 4, 'пять': 5, 'шесть': 6, 'семь': 7, 'десять': 10 };
 // Возвращает { rep, strip } или null. strip — текст без найденного повтора.
 export function parseRepeat(s) {
@@ -56,9 +64,9 @@ export function parseRepeat(s) {
   if (m) return { rep: normRepeat({ k: 'every', n: NUMW[m[1].toLowerCase()] || +m[1] }), strip: t.replace(m[0], ' ') };
   m = /(?<![\p{L}])(?:каждую\s+неделю|еженедельно)(?![\p{L}])/iu.exec(t);
   if (m) return { rep: { k: 'week', days: [] }, strip: t.replace(m[0], ' '), weekly: true };
-  m = new RegExp(`(?<![\\p{L}])(?:кажд(?:ый|ую|ое|ые)|по)\\s+((?:(?:${WD_RE})[а-я]*\\.?(?:\\s*(?:,|и)\\s*)?)+)`, 'iu').exec(t);
+  m = new RegExp(`(?<![\\p{L}])(?:кажд(?:ый|ую|ое|ые)|по)\\s+((?:(?:${WD_RE})(?:\\s*(?:,|и)\\s*)?)+)`, 'iu').exec(t);
   if (m) {
-    const days = [...m[1].matchAll(new RegExp(`(${WD_RE})[а-я]*`, 'giu'))].map(x => wdOf(x[1])).filter(d => d >= 0);
+    const days = [...m[1].matchAll(new RegExp(`(?<![\\p{L}])(?:${WD_RE})`, 'giu'))].map(x => wdOf(x[0])).filter(d => d >= 0);
     if (days.length) return { rep: { k: 'week', days: [...new Set(days)] }, strip: t.replace(m[0], ' ') };
   }
   m = /(?<![\p{L}])(?:по будням|в будни)(?![\p{L}])/iu.exec(t);

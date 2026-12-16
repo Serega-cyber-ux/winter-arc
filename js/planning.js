@@ -44,7 +44,8 @@ function quickGo() {
   const el = $('#q-in'), text = el ? el.value.trim() : '';
   if (!text) { toast('Напишите, что добавить: например, «завтра 19:00 тренировка, напомни за 10 мин»'); if (el) el.focus(); return; }
   const q = parseQuick(text);
-  if (!q.title) { toast('Не нашлось названия. Добавьте, что именно сделать.', 'bad'); return; }
+  // Название не распознано (например, «в пятницу») — открываем форму с исходным текстом, а не отказываем.
+  if (!q.title) q.title = text.replace(/^\p{Ll}/u, c => c.toUpperCase()).slice(0, 160);
   el.value = '';
   openQuick(q, q.kind);
 }

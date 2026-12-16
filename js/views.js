@@ -2,7 +2,7 @@
 import { esc, key, parseKey, today, addDays, weekStart, fmt, mins, hhmm, pct, daysText, plural, WD_SHORT, WD_LONG, WD_ORDER, normRemind } from './util.js';
 import { remindLabel } from './remind.js';
 import { S, cat, dayLog, hasPersonalData, legacyData, TYPES, HORIZONS, PRIORITY } from './store.js';
-import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, taskHours, itemRange, dayHabits, habitDue } from './schedule.js';
+import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, taskHours, itemRange, dayHabits, habitDue, movedFrom } from './schedule.js';
 import { isOn } from './features.js';
 import { rmBtn, rmX } from './featureui.js';
 import { quickBar, carryCard, tplButton, tplUndoBar, templatesCard } from './planning.js';
@@ -36,6 +36,11 @@ export function itemRow(k, it, nowId = '') {
   </div>`;
 }
 
+// Перенесённые с дня дела: в плане их нет, но в итоге дня они считаются невыполненными.
+export function movedLine(k) {
+  const M = movedFrom(k); if (!M.length) return '';
+  return `<div class="mu xs" style="margin:0 0 10px">Перенесено с этого дня (в итоге дня — невыполненные): ${M.map(m => esc(m.t)).join(', ')}</div>`;
+}
 function dayPlan(k) {
   const L = dayItems(k), t = key(today()) === k, ld = dayLoad(k);
   let nowId = '';
@@ -43,7 +48,7 @@ function dayPlan(k) {
   const d = parseKey(k);
   return `<div class="card"><div class="card-h"><div class="row"><button class="ib" data-a="day-prev" aria-label="Предыдущий день">${ic('left')}</button><div><h2>${t ? 'Сегодня' : esc(fmt(d, { weekday: 'long' }))}</h2><div class="mu sm">${esc(fmt(d, { day: 'numeric', month: 'long' }))}</div></div><button class="ib" data-a="day-next" aria-label="Следующий день">${ic('right')}</button></div>
     <div class="row wrap">${ld.hours ? `<span class="tag ${ld.over ? 'bad' : ''}">${ld.over ? 'день перегружен · ' : 'занято '}${Math.round(ld.hours * 10) / 10} ч</span>` : ''}${tplButton(k)}${t ? '' : '<button class="btn sm ghost" data-a="day-today">К сегодня</button>'}</div></div>
-    ${tplUndoBar(k)}${L.length ? `<div class="items">${L.map(it => itemRow(k, it, nowId)).join('')}</div>` : emptyBox('week', !isOn('schedule') && !isOn('tasks') ? 'План дня пуст: «Расписание» и «Задачи» убраны. Вернуть их можно в «Настройках» → «Функции приложения».' : 'На этот день ничего не запланировано.', !isOn('schedule') && !isOn('tasks') ? `<button class="btn sm" data-a="go" data-v="settings" data-s="feats">${ic('apps')} Функции приложения</button>` : isOn('schedule') ? '<button class="btn sm" data-a="new-event" data-d="' + k + '">' + ic('plus') + ' Добавить дело</button>' : isOn('tasks') ? '<button class="btn sm" data-a="new-task">' + ic('plus') + ' Добавить задачу</button>' : '')}
+    ${tplUndoBar(k)}${movedLine(k)}${L.length ? `<div class="items">${L.map(it => itemRow(k, it, nowId)).join('')}</div>` : emptyBox('week', !isOn('schedule') && !isOn('tasks') ? 'План дня пуст: «Расписание» и «Задачи» убраны. Вернуть их можно в «Настройках» → «Функции приложения».' : 'На этот день ничего не запланировано.', !isOn('schedule') && !isOn('tasks') ? `<button class="btn sm" data-a="go" data-v="settings" data-s="feats">${ic('apps')} Функции приложения</button>` : isOn('schedule') ? '<button class="btn sm" data-a="new-event" data-d="' + k + '">' + ic('plus') + ' Добавить дело</button>' : isOn('tasks') ? '<button class="btn sm" data-a="new-task">' + ic('plus') + ' Добавить задачу</button>' : '')}
   </div>`;
 }
 
@@ -236,11 +241,11 @@ export function viewStats() {
   let h = head('Статистика', 'Считается по вашим отметкам. Прошлые дни — по тому, что стояло в расписании и привычках в тот день.', `${reviewBtn()}<div class="chips">${[[7, '7 дней'], [30, '30 дней'], [90, '90 дней']].map(([v, l]) => `<button class="chip ${n === v ? 'on' : ''}" data-a="stat-n" data-v="${v}">${l}</button>`).join('')}</div>${rmBtn('stats')}`);
   if (!hasPersonalData()) return h + `<div class="card">${emptyBox('stats', 'Статистика появится, когда вы начнёте отмечать выполнение.', '')}</div>`;
   h += `<div class="grid g4"><div class="stat"><b>${pct(done, tot)}%</b><span>Выполнение за период</span></div><div class="stat"><b>${streak()}</b><span>Текущая серия · дней от 60%: ${good}</span></div>${isOn('tasks') ? `<div class="stat"><b>${tdone}</b><span>Задач выполнено</span></div>` : ''}${isOn('goals') ? `<div class="stat"><b>${gavg}%</b><span>Средний прогресс целей</span></div>` : ''}</div>`;
-  h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>По дням</h2><span class="mu sm">лучший день ${best}%</span></div><div class="bars">${list.map(x => `<i style="height:${Math.max(2, Math.round(x.q.p * 100))}%;${x.q.total ? '' : 'opacity:.2'}" title="${esc(fmt(x.d, { day: 'numeric', month: 'short' }))}: ${Math.round(x.q.p * 100)}%"></i>`).join('')}</div></div>`;
+  h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>По дням</h2><span class="mu sm">лучший день ${best}%</span></div><div class="bars" style="gap:${n > 30 ? 1 : n > 7 ? 3 : 4}px">${list.map(x => x.q.total ? `<i style="height:${Math.max(2, Math.round(x.q.p * 100))}%" title="${esc(fmt(x.d, { day: 'numeric', month: 'short' }))}: ${Math.round(x.q.p * 100)}%"></i>` : `<i class="nd" title="${esc(fmt(x.d, { day: 'numeric', month: 'short' }))}: ${x.q.nodata ? 'нет данных — до начала пользования' : 'нечего отмечать'}"></i>`).join('')}</div>${list.some(x => x.q.nodata) ? '<div class="mu xs" style="margin-top:6px">Пунктир — нет данных: дни до начала пользования в проценты не входят.</div>' : ''}</div>`;
   const wd = {}; act.forEach(x => { const w = x.d.getDay(); wd[w] = wd[w] || [0, 0]; wd[w][0] += x.q.done; wd[w][1] += x.q.total; });
   h += `<div class="grid g2" style="margin-top:14px"><div class="card" style="margin:0"><div class="card-h"><h2>По дням недели</h2></div>${WD_ORDER.map(w => { const v = wd[w] ? pct(wd[w][0], wd[w][1]) : 0; return `<div class="hbar"><span>${WD_LONG[w]}</span><div class="bar"><i style="width:${v}%"></i></div><b>${wd[w] ? v + '%' : '—'}</b></div>`; }).join('')}</div>`;
   // по категориям: выполнение занятий и плановые часы в неделю
-  const cs = {}; list.forEach(x => dayItems(x.k).filter(counts).forEach(it => { const s = itemState(x.k, it); cs[it.cat] = cs[it.cat] || [0, 0]; if (x.k <= key(t)) { cs[it.cat][1]++; if (s === 1) cs[it.cat][0]++; } }));
+  const cs = {}; list.filter(x => !x.q.nodata).forEach(x => dayItems(x.k).filter(counts).forEach(it => { const s = itemState(x.k, it); cs[it.cat] = cs[it.cat] || [0, 0]; if (x.k <= key(t)) { cs[it.cat][1]++; if (s === 1) cs[it.cat][0]++; } }));
   const hrs = {}; for (let i = 0; i < 7; i++) dayItems(key(addDays(weekStart(t), i))).forEach(it => { if (it.start && it.end) { const [a, b] = itemRange(it); hrs[it.cat] = (hrs[it.cat] || 0) + (b - a) / 60; } });
   h += `<div class="card" style="margin:0"><div class="card-h"><h2>По категориям</h2><span class="mu sm">выполнение · часов в неделю</span></div>${Object.keys({ ...cs, ...hrs }).map(k => `<div class="hbar"><span class="row" style="gap:6px">${catDot(k)}${esc(cat(k).name)}</span><div class="bar"><i style="width:${cs[k] ? pct(cs[k][0], cs[k][1]) : 0}%"></i></div><b>${cs[k] && cs[k][1] ? pct(cs[k][0], cs[k][1]) + '%' : '—'}</b></div><div class="mu xs" style="margin:-4px 0 6px 130px">${hrs[k] ? Math.round(hrs[k] * 10) / 10 + ' ч в расписании на этой неделе' : ''}</div>`).join('') || '<div class="mu sm">Нет данных.</div>'}</div></div>`;
   if (c.habits.length && isOn('habits')) h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Привычки</h2></div>${c.habits.map(hb => { const s = habitStats(hb, n); return `<div class="hbar"><span>${esc(hb.title)}</span><div class="bar"><i style="width:${s.rate}%"></i></div><b>${s.rate}%</b></div>`; }).join('')}</div>`;
@@ -252,7 +257,7 @@ export function viewStats() {
 export function dayModal(k) {
   const d = parseKey(k), q = dayProgress(k), lg = dayLog(k);
   return `<div class="card-h"><div><h2>${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase()))}</h2><div class="mu sm">${q.total ? `выполнено ${q.done} из ${q.total} · ${pct(q.done, q.total)}%` : 'нет пунктов для отметки'}</div></div><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
-  <div class="items">${dayItems(k).map(it => itemRow(k, it)).join('') || '<div class="mu">Ничего не запланировано.</div>'}</div>
+  ${movedLine(k)}<div class="items">${dayItems(k).map(it => itemRow(k, it)).join('') || '<div class="mu">Ничего не запланировано.</div>'}</div>
   ${habitsCard(k).replace('class="card"', 'class="card" style="margin-top:14px;box-shadow:none"')}
   ${isOn('journal') ? `<div class="prev-sec"><b>Дневник</b><div style="margin-top:8px">${journalForm(k)}</div></div>` : ''}
   <label class="fl" for="day-note">Заметка дня</label><textarea class="in" id="day-note" data-c="day-note" data-d="${k}" placeholder="Что получилось, что мешало…">${esc(lg.note || '')}</textarea>

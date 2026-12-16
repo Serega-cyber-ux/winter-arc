@@ -13,7 +13,7 @@ import { initAlarms } from './alarm.js';
 import { initPush } from './push.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
-import { freezePast } from './schedule.js';
+import { freezePast, trackMoves } from './schedule.js';
 
 // Разделы по группам: «Планирование» — ежедневное, «Прогресс» — статистика, дневник, трекеры, сезон,
 // «Приложение» — уведомления, внешний вид, данные, настройки.
@@ -70,7 +70,8 @@ on({
 /* ---------- делегирование событий ---------- */
 // Перед любым действием прошедшие дни фиксируются: правка привычки или расписания сразу после полуночи
 // не должна задеть вчерашний день.
-const keepHistory = () => { try { if (freezePast()) save(); } catch (e) { console.error(e); } };
+// Заодно запоминаются даты дел до действия — чтобы перенос учёлся в итоге дня (schedule.js trackMoves).
+const keepHistory = () => { try { if (freezePast()) save(); trackMoves(); } catch (e) { console.error(e); } };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   const fn = ACTIONS[el.dataset.a]; if (!fn) return;

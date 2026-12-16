@@ -2,13 +2,13 @@
 // влияют только на сегодня и будущее.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fresh, dayKey, sched } from './helpers.js';
+import { fresh, dayKey, sched, since } from './helpers.js';
 import { S, normalize, dayLog } from '../js/store.js';
 import { dayProgress, freezePast, streak, dayItems, dayHabits } from '../js/schedule.js';
 
 const habit = (id, extra = {}) => ({ id, title: 'Привычка ' + id, cat: 'other', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '', important: false, ...extra });
 function setup() {
-  const c = fresh();
+  const c = since(fresh(), -5);
   c.schedule.push(sched('Зарядка', '07:00', '07:30'));
   c.habits.push(habit('h1'));
   for (let i = 1; i <= 5; i++) { const lg = dayLog(dayKey(-i), true); lg.s['s_Зарядка'] = 1; lg.h.h1 = 1; }
@@ -71,7 +71,7 @@ test('старая резервная копия (без функций и сн�
   const old = { format: 'winter-arc', version: 1, meta: { id: 'c1', name: 'Старая' }, schedule: [{ id: 's1', title: 'Работа', days: [1, 2, 3, 4, 5], start: '09:00', end: '18:00', type: 'busy' }], habits: [{ id: 'h', title: 'Вода', days: [1] }], log: { '2025-01-06': { s: { s1: 1 }, h: { h: 1 }, note: 'ок' } } };
   const c = normalize(old);
   assert.deepEqual(c.features, {});
-  assert.deepEqual(c.hist, { from: '', to: '' });
+  assert.deepEqual(c.hist, { from: '', to: '', start: '2025-01-06' }); // первый день пользования — по первой отметке
   assert.equal(c.log['2025-01-06'].note, 'ок');
   assert.equal(c.schedule[0].title, 'Работа');
   assert.equal(c.habits[0].title, 'Вода');
