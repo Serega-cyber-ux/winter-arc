@@ -57,7 +57,9 @@ export function buildICS(cfg, opts = {}) {
     for (let i = 0; i < 7; i++, d = addDays(d, 1)) if (x.days.includes(d.getDay())) { first = key(d); break; }
     if (!first || (x.until && first > x.until)) return;
     const rule = 'RRULE:FREQ=WEEKLY;BYDAY=' + [...x.days].sort().map(w => BYDAY[w]).join(',') + (x.until ? ';UNTIL=' + dDate(x.until) + 'T235959' : '');
-    push(x.id, x.title, timed(first, x.start, x.end), [rule, ...(x.note ? ['DESCRIPTION:' + text(x.note)] : []), ...(catName(x.cat) ? ['CATEGORIES:' + text(catName(x.cat))] : [])], x.start ? x.remind : null); n++;
+    // Дни, когда дело не стоит (день заменили шаблоном), — исключения повторения.
+    const ex = (x.skip || []).filter(k => k >= first).map(k => x.start ? 'EXDATE:' + dTime(k, x.start) : 'EXDATE;VALUE=DATE:' + dDate(k));
+    push(x.id, x.title, timed(first, x.start, x.end), [rule, ...ex, ...(x.note ? ['DESCRIPTION:' + text(x.note)] : []), ...(catName(x.cat) ? ['CATEGORIES:' + text(catName(x.cat))] : [])], x.start ? x.remind : null); n++;
   });
   if (!off('schedule')) cfg.events.forEach(x => {
     if (!want(x) || x.date < t0) return;

@@ -30,6 +30,16 @@ export function normRemind(v) {
   const a = [...new Set((Array.isArray(v) ? v : [v]).map(oneRemind).filter(n => n !== null))].sort((x, y) => y - x).slice(0, 5);
   return a.length ? a : null;
 }
+// Правило повтора задачи (подробно — в recur.js). Неверное правило — null.
+export function normRepeat(r) {
+  if (!r || typeof r !== 'object') return null;
+  if (r.k === 'day') return { k: 'day' };
+  if (r.k === 'week') { const days = [...new Set((Array.isArray(r.days) ? r.days : []).map(Number).filter(d => d >= 0 && d <= 6))]; return days.length ? { k: 'week', days } : null; }
+  if (r.k === 'every') { const n = Math.round(+r.n); return n >= 1 && n <= 365 ? (n === 1 ? { k: 'day' } : { k: 'every', n }) : null; }
+  if (r.k === 'month') { const d = Math.round(+r.d); return d >= 1 && d <= 31 ? { k: 'month', d } : null; }
+  return null;
+}
+
 export const hhmm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 export const fmt = (d, o) => d.toLocaleDateString('ru-RU', o);
 export const WD_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
