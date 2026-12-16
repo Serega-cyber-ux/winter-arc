@@ -2,7 +2,7 @@
 import { esc, key, parseKey, today, addDays, weekStart, fmt, mins, hhmm, pct, daysText, plural, WD_SHORT, WD_LONG, WD_ORDER, normRemind } from './util.js';
 import { remindLabel } from './remind.js';
 import { S, cat, dayLog, hasPersonalData, legacyData, TYPES, HORIZONS, PRIORITY } from './store.js';
-import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, taskHours, itemRange, dayHabits, habitDue, movedFrom } from './schedule.js';
+import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, taskHours, itemRange, dayHabits, habitDue, movedFrom, nextItem } from './schedule.js';
 import { isOn } from './features.js';
 import { rmBtn, rmX } from './featureui.js';
 import { quickBar, carryCard, tplButton, tplUndoBar, templatesCard } from './planning.js';
@@ -79,7 +79,7 @@ export function viewHome() {
     <div class="stat"><b>${si.pass}<small class="mu" style="font-size:14px"> / ${si.total}</small></b><span>День сезона · осталось ${si.left}</span><div class="bar" style="margin-top:10px"><i style="width:${Math.round(si.p * 100)}%"></i></div></div>
     ${isOn('tasks') ? `<div class="stat"><b>${c.tasks.filter(t => !t.done).length}</b><span>Открытых задач · ${c.tasks.filter(t => t.plan && t.plan.date === T && !t.done).length} на сегодня</span></div>` : ''}
   </div>${rmX('h-tiles')}</div>`;
-  const nx = dayItems(T).filter(it => it.start && mins(it.start) > new Date().getHours() * 60 + new Date().getMinutes())[0];
+  const nx = nextItem(T, new Date().getHours() * 60 + new Date().getMinutes()); // без выполненных и пропущенных
   const side = [];
   if (nx && isOn('h-next')) side.push(`<div class="card"><div class="row between"><span class="mu sm">Далее</span>${rmX('h-next')}</div><div class="row" style="margin-top:6px">${catDot(nx.cat)}<b class="grow">${esc(nx.title)}</b><span class="tag">${esc(nx.start)}</span></div></div>`);
   if (c.priorities.length && isOn('h-prio')) side.push(`<div class="card"><div class="card-h"><h2>Приоритеты</h2>${rmX('h-prio')}</div><ol style="margin:0;padding-left:20px" class="stack">${c.priorities.map(p => `<li>${esc(p)}</li>`).join('')}</ol></div>`);

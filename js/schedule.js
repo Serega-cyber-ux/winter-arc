@@ -120,8 +120,10 @@ export function dayProgress(k) {
   if (beforeStart(k)) return { done: 0, total: 0, p: 0, hasMarks: false, nodata: true };
   const L = dayItems(k).filter(counts), c = S.cfg;
   const H = dayHabits(k), lg = dayLog(k);
-  const done = L.filter(it => itemState(k, it) === 1).length + H.filter(h => lg.h[h.id]).length;
-  const total = L.length + H.length + movedFrom(k).length;
+  // Задача без даты считается в дне, когда её выполнили, — один раз; невыполненные без даты процент не снижают.
+  const U = isOn('tasks') ? c.tasks.filter(t => !t.plan && t.done && +t.doneAt > 0 && key(new Date(+t.doneAt)) === k).length : 0;
+  const done = L.filter(it => itemState(k, it) === 1).length + H.filter(h => lg.h[h.id]).length + U;
+  const total = L.length + H.length + movedFrom(k).length + U;
   return { done, total, p: total ? done / total : 0, hasMarks: !!(c.log[k] && (Object.keys(c.log[k].s).length || Object.keys(c.log[k].h).length)) };
 }
 
@@ -207,11 +209,16 @@ export function seasonInfo() {
   return { a, b, total, pass, left: Math.max(0, total - pass), p: total > 0 ? pass / total : 0 };
 }
 
-// Серия дней с выполнением от 60%.
-export function streak() {
-  let s = 0, d = today();
-  const p = k => dayProgress(k);
-  if (!p(key(d)).hasMarks || p(key(d)).p < .6) d = addDays(d, -1);
-  for (let i = 0; i < 400; i++) { const q = p(key(d)); if (q.total && q.p >= .6) { s++; d = addDays(d, -1); } else break; }
+// Хороший день — выполнено от 60% того, что было отмечать. Один расчёт для главной, «Статистики» и «Сезона».
+export const goodDay = k => { const q = dayProgress(k); return q.total > 0 && q.p >= .6; };
+// Серия хороших дней до сегодня. Сегодня входит в серию, если уже хороший; если ещё нет — серия не обрывается.
+export function streak(end = today()) {
+  let s = 0, d = end;
+  if (!goodDay(key(d))) d = addDays(d, -1);
+  for (let i = 0; i < 400; i++) { if (goodDay(key(d))) { s++; d = addDays(d, -1); } else break; }
   return s;
+}
+// Ближайшее дело дня после nowMin, которое ещё не выполнено и не отмечено «пропущено».
+export function nextItem(k, nowMin) {
+  return dayItems(k).find(it => it.start && mins(it.start) > nowMin && itemState(k, it) === 0) || null;
 }
