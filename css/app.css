@@ -354,3 +354,6 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .card-h{flex-wrap:wrap}
 .tag{max-width:100%;white-space:normal}
 @media (max-width:560px){.btn{white-space:normal;text-align:center;line-height:1.2;max-width:100%}}
+
+/* Напоминание, время которого уже прошло, выбрать нельзя. */
+.chip.past{opacity:.4;cursor:not-allowed}

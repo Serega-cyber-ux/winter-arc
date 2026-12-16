@@ -21,6 +21,12 @@ export const GRACE = 2 * 3600e3;
 
 // Момент времени дня (мс). Через конструктор Date, чтобы переход на летнее время не сдвигал часы.
 export function startAt(k, start) { const d = parseKey(k); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, mins(start)).getTime(); }
+// Какие напоминания для разового дела уже нельзя выбрать: их время прошло. Например, до начала 10 минут —
+// «за 30 минут» и «за 1 час» уже в прошлом. over — само дело уже началось или прошло.
+export function pastReminders(k, start, now = Date.now()) {
+  const s = startAt(k, start);
+  return { left: Math.ceil((s - now) / 6e4), over: s < now, past: REMIND_OPTS.map(o => o[0]).filter(m => s - m * 6e4 < now) };
+}
 export const plural = (n, a, b, c) => { const m = n % 100, l = n % 10; return n + ' ' + (m > 10 && m < 20 ? c : l === 1 ? a : l >= 2 && l <= 4 ? b : c); };
 const nf = () => (S.cfg && S.cfg.settings.notify) || {};
 

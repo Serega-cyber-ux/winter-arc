@@ -1,7 +1,7 @@
 // Формы и окна: регулярные и разовые дела, задачи (с проверкой пересечений), цели, привычки,
 // окно дня, предпросмотр автопланирования. Все изменения проходят через save().
 import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKey, mins, hhmm, fmt, toast, normRemind, normRepeat } from './util.js';
-import { REMIND_OPTS } from './remind.js';
+import { REMIND_OPTS, pastReminders } from './remind.js';
 import { notifyState } from './alarm.js';
 import { S, save, dayLog, TYPES, HORIZONS, PRIORITY } from './store.js';
 import { conflict, freeSlots, autoPlan } from './schedule.js';
@@ -25,12 +25,40 @@ const ask = t => window.confirm(t);
 // молча не сохраняются; ошибку показываем, только если напоминания выбрали вручную.
 // Функция «Напоминания» убрана — полей нет, а сохранённые напоминания дела не трогаются (см. remKeep).
 const remSel = (x, isNew) => {
-  UI.remTouched = false;
+  UI.remTouched = false; UI.remDropped = new Set();
   if (!isOn('notify')) return '';
   const cur = normRemind(x.remind) || (isNew ? S.cfg.settings.notify.defaultRemind : []);
-  return `<div class="fl">Напоминания <span class="mu">— можно выбрать несколько</span></div><div class="chips" id="m-rems">${REMIND_OPTS.map(([m, n]) => `<button type="button" class="chip ${cur.includes(m) ? 'on' : ''}" data-a="rem-tog" data-v="${m}" aria-pressed="${cur.includes(m)}">${n}</button>`).join('')}</div>
+  return `<div class="fl">Напоминания <span class="mu">— можно выбрать несколько</span></div><div class="chips" id="m-rems">${REMIND_OPTS.map(([m, n]) => `<button type="button" class="chip ${cur.includes(m) ? 'on' : ''}" data-a="rem-tog" data-v="${m}" aria-pressed="${cur.includes(m)}">${n}</button>`).join('')}</div><div class="mu xs" id="m-rpast" hidden style="margin-top:6px"></div>
   <label class="row sm" style="margin-top:10px;gap:8px"><input type="checkbox" id="m-imp" ${x.important ? 'checked' : ''} style="width:18px;height:18px"> Важное — напоминает и в тихие часы</label>`;
 };
+// Разовое дело или задача без повтора с датой и временем: напоминание, время которого уже прошло,
+// выбрать нельзя (до начала 10 минут — «за 30 минут» недоступно). Регулярные дела и повторяющиеся задачи
+// не ограничиваются: напоминание сработает в следующий раз. Возвращает true, если что-то пришлось снять.
+const leftText = m => m >= 60 ? Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '') : m + ' мин';
+function remPast() {
+  const box = $('#m-rems'); if (!box) return false;
+  const ev = !!$('#m-date'), k = ev ? val('m-date') : val('m-pd'), t = ev ? val('m-start') : val('m-ps');
+  const one = val('m-kind') !== 'sched' && !($('#m-rep') && val('m-rep')) && isKey(k) && isTime(t);
+  const st = one ? pastReminders(k, t) : null, dropped = [];
+  $$('#m-rems .chip').forEach(b => {
+    const p = !!st && !st.over && st.past.includes(+b.dataset.v);
+    b.disabled = p; b.classList.toggle('past', p); b.title = p ? 'Это время уже прошло' : '';
+    if (p && b.classList.contains('on')) { b.classList.toggle('on', false); b.setAttribute('aria-pressed', 'false'); dropped.push(b.textContent.toLowerCase()); (UI.remDropped = UI.remDropped || new Set()).add(+b.dataset.v); }
+  });
+  const h = $('#m-rpast');
+  // «Снято» показываем, пока снятое напоминание остаётся в прошлом.
+  const shown = st && !st.over ? REMIND_OPTS.filter(([m]) => UI.remDropped && UI.remDropped.has(m) && st.past.includes(m)).map(o => o[1].toLowerCase()) : [];
+  if (h) {
+    const txt = !st ? '' : st.over ? 'Время начала уже прошло — напоминания не придут.' : st.past.length ? `До начала ${leftText(st.left)} — более ранние напоминания недоступны.${shown.length ? ' Снято: ' + shown.join(', ') + '.' : ''}` : '';
+    h.textContent = txt; h.hidden = !txt;
+  }
+  return dropped.length > 0;
+}
+const PAST_ERR = 'Время части напоминаний уже прошло — они сняты. Проверьте и нажмите «Сохранить» ещё раз.';
+document.addEventListener('change', e => { if (e.target && ['m-date', 'm-start', 'm-pd', 'm-ps', 'm-rep'].includes(e.target.id)) remPast(); });
+document.addEventListener('input', e => { if (e.target && ['m-date', 'm-start', 'm-pd', 'm-ps'].includes(e.target.id)) remPast(); });
+// Пока форма открыта, время идёт: раз в полминуты проверяем ещё раз.
+{ const iv = setInterval(() => { if ($('#m-rems')) remPast(); }, 30000); if (iv && iv.unref) iv.unref(); } // unref: не держит тесты в Node
 const readRem = () => normRemind($$('#m-rems .chip.on').map(b => +b.dataset.v));
 const remCheck = (remind, hasTime, msg) => { if (remind && !hasTime) return UI.remTouched ? err(msg) : null; return remind; };
 // Напоминания и «важное» из формы — или прежние значения, если функция «Напоминания» убрана.
@@ -60,6 +88,7 @@ export function schedForm(x, kind, pre = '') {
   ${isEv ? '' : `<div class="grid g2"><div><label class="fl" for="m-from">Действует с</label><input class="in" type="date" id="m-from" value="${esc(x.from || '')}"></div><div><label class="fl" for="m-until">Действует до</label><input class="in" type="date" id="m-until" value="${esc(x.until || '')}"></div></div>`}
   <label class="fl" for="m-note">Заметка</label><textarea class="in" id="m-note" maxlength="500">${esc(x.note || '')}</textarea>
   ${errBox}<div class="acts"><button class="btn p" data-a="save-item">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
+  remPast();
 }
 on({
   'new-sched': () => schedForm({}, 'sched'),
@@ -76,6 +105,7 @@ on({
     if (start && !isTime(start) || end && !isTime(end)) return err('Время указано неверно.');
     if (end && !start) return err('Укажите время начала.');
     if (start && end && mins(end) === mins(start)) return err('Конец совпадает с началом. Если дело идёт через полночь (например, сон 23:00–07:00), просто укажите конец раньше начала.');
+    if (remPast()) return err(PAST_ERR);
     const rf = remFields(id && (findIn('events', id) || findIn('schedule', id)), start, 'Для напоминания укажите время начала.'); if (!rf) return;
     const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note'), ...rf };
     if (kind === 'event') {
@@ -151,7 +181,7 @@ export function taskForm(t = {}, pre = '') {
   ${isOn('recur') ? repeatField(t.repeat) : ''}
   ${isOn('subtasks') ? `<label class="fl" for="m-sub">Подзадачи — по одной в строке <span class="mu">(прогресс задачи считается по отмеченным)</span></label><textarea class="in" id="m-sub" rows="3" placeholder="Собрать данные&#10;Написать черновик">${esc((t.sub || []).map(x => x.t).join('\n'))}</textarea>` : ''}
   ${errBox}<div class="acts"><button class="btn p" data-a="save-task">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
-  showFree();
+  showFree(); remPast();
 }
 function showFree() {
   const box = $('#m-free'); if (!box) return;
@@ -177,6 +207,7 @@ on({
     if (ps && !pd) return err('Укажите день для выбранного времени.');
     if (pd && due && pd > due) return err('День выполнения позже срока.');
     const old = id && findIn('tasks', id);
+    if (remPast()) return err(PAST_ERR);
     const rf = remFields(old, pd && ps, 'Для напоминания укажите день и время, когда делать задачу.'); if (!rf) return;
     if (pd && ps) {
       const st = S.cfg.settings;
