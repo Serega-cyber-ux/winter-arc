@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fresh, sched } from './helpers.js';
 import { S, normalize, emptyConfig, FORMAT, dayLog } from '../js/store.js';
-import { remindersBetween, dueReminders, inQuiet, reminderTitle, reminderBody, parseRid, plural, daySummary } from '../js/remind.js';
+import { remindersBetween, dueReminders, inQuiet, reminderTitle, reminderBody, parseRid, plural, daySummary, pastReminders } from '../js/remind.js';
 import { applyDone } from '../js/alarm.js';
 import { alarmLines } from '../js/notifysettings.js';
 import { key } from '../js/util.js';
@@ -108,4 +108,14 @@ test('будильники для iPhone: строки «ЧЧ:ММ|Назван�
 test('склонение', () => {
   assert.equal(plural(1, 'дело', 'дела', 'дел'), '1 дело'); assert.equal(plural(3, 'дело', 'дела', 'дел'), '3 дела');
   assert.equal(plural(5, 'дело', 'дела', 'дел'), '5 дел'); assert.equal(plural(12, 'дело', 'дела', 'дел'), '12 дел'); assert.equal(plural(21, 'дело', 'дела', 'дел'), '21 дело');
+});
+
+test('pastReminders: до начала 10 минут — «за 15/30 минут» и раньше уже недоступны', () => {
+  const r = pastReminders(K, '18:30', at(18, 20));
+  assert.equal(r.left, 10); assert.equal(r.over, false);
+  assert.deepEqual(r.past, [15, 30, 60, 120, 1440]); // «за 10 минут» срабатывает ровно сейчас — ещё можно
+  const later = pastReminders(K14, '09:00', at(18, 20));
+  assert.deepEqual(later.past, [1440]); // завтра в 9:00: «за сутки» уже прошло, остальное можно
+  const gone = pastReminders(K, '18:00', at(18, 20));
+  assert.equal(gone.over, true);
 });
