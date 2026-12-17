@@ -2,10 +2,11 @@
 // не отложить или не отметить выполненным. Параллельно — системное уведомление. Работает, пока приложение открыто
 // (в том числе в фоне); при закрытом приложении уведомления присылает push-сервер (push.js, sw.js).
 import { S, save, onChange, dayLog, TONES } from './store.js';
-import { dueReminders, reminderTitle, reminderHead, reminderBody, canDone, parseRid } from './remind.js';
+import { dueReminders, reminderTitle, reminderBody, canDone, parseRid } from './remind.js';
 import { $, esc, toast } from './util.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
+import { reminderHead } from './remind.js';
 import { pushDone, scheduleSync } from './push.js';
 import { isOn } from './features.js';
 import { setTaskDone } from './recur.js';
