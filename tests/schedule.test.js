@@ -64,6 +64,13 @@ test('автопланировщик не ставит задачу на ноч�
   assert.ok(s >= mins('07:00') && s + 60 <= mins('23:00'), res[0].plan.start);
 });
 
+test('первый день пользования: ночной сон, начавшийся вчера, занимает время после полуночи', () => {
+  const c = fresh(); c.hist.start = dayKey(0); // пользуется с сегодняшнего дня
+  c.schedule.push(sched('Сон', '23:00', '07:00', { type: 'rest' }));
+  assert.deepEqual(busyRanges(dayKey(0)), [[0, 420], [1380, 1440]]);
+  assert.equal(freeSlots(dayKey(0)).some(([a]) => a < 420), false, 'ночью до 07:00 окон нет');
+});
+
 test('лимит задач 0 часов: автопланировщик ничего не ставит', () => {
   const c = fresh({ maxTaskHours: 0 });
   c.tasks.push({ id: 't1', title: 'Задача', cat: 'other', priority: 2, duration: 30, due: '', goalId: '', plan: null, done: false, doneAt: 0 });
