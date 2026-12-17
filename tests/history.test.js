@@ -81,3 +81,19 @@ test('пустая конфигурация не получает записей
   fresh(); freezePast();
   assert.deepEqual(Object.keys(S.cfg.log), []);
 });
+
+test('переименование регулярного дела и смена категории видны во всех днях, включая прошедшие отмеченные; проценты не меняются', () => {
+  const c = since(fresh(), -7);
+  c.schedule.push(sched('Работа', '09:00', '17:00', { id: 's_job', cat: 'work', type: 'activity' }));
+  for (let i = 1; i <= 7; i++) dayLog(dayKey(-i), true).s.s_job = 1; // отмечено «сделано» в прошлые дни
+  freezePast();
+  const before = pastP();
+  Object.assign(c.schedule[0], { title: 'Учёба', cat: 'study' });
+  for (let i = -7; i <= 3; i++) {
+    const it = dayItems(dayKey(i)).find(x => x.id === 's_job');
+    assert.ok(it, 'дело есть в дне ' + i);
+    assert.equal(it.title, 'Учёба', 'название в дне ' + i);
+    assert.equal(it.cat, 'study', 'категория в дне ' + i);
+  }
+  assert.deepEqual(pastP(), before, 'проценты прошлых дней не изменились');
+});
