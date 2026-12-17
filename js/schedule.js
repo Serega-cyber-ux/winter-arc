@@ -60,7 +60,9 @@ export function dayItems(k) {
   const c = S.cfg, L = [], fz = frozen(k);
   if (isOn('schedule')) {
     if (beforeStart(k)) { /* до начала пользования регулярных дел нет */ }
-    else if (fz) fz.s.forEach(([id, title, ct, type, start, end]) => { const x = c.schedule.find(y => y.id === id); L.push({ kind: 'sched', id, ref: x || { id, title }, title, cat: ct, type, start, end, past: true }); });
+    // Прошедший день: состав, время и тип — из снимка (проценты не меняются задним числом), а название
+    // и категория — текущие: переименованное дело называется одинаково во всех днях (как привычки).
+    else if (fz) fz.s.forEach(([id, title, ct, type, start, end]) => { const x = c.schedule.find(y => y.id === id); L.push({ kind: 'sched', id, ref: x || { id, title }, title: x ? x.title : title, cat: x ? x.cat : ct, type, start, end, past: true }); });
     else liveSched(k).forEach(x => L.push({ kind: 'sched', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }));
     c.events.forEach(x => { if (x.date === k) L.push({ kind: 'event', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }); });
   }
