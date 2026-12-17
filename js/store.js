@@ -225,7 +225,37 @@ export function save() {
   S.listeners.forEach(f => f('save'));
 }
 
-function readCfg(id) { try { return normalize(JSON.parse(lsGet(PFX + id))); } catch (e) { return null; } }
+export function readCfg(id) { try { return normalize(JSON.parse(lsGet(PFX + id))); } catch (e) { return null; } }
+export const allConfigs = () => S.root.list.map(x => (S.cfg && x.id === S.cfg.meta.id ? S.cfg : readCfg(x.id))).filter(Boolean);
+
+/* ---------- синхронизация: запись пришедших данных и копии перед ней ---------- */
+// Записать конфигурации, пришедшие с другого устройства (без события 'save' — это не правка на этом устройстве).
+// Какая конфигурация открыта, устройство помнит само; если её удалили на другом устройстве — открывается первая.
+export function syncApply(write, remove) {
+  write.forEach(c => {
+    writeCfg(c);
+    const e = S.root.list.find(x => x.id === c.meta.id);
+    if (e) { e.name = c.meta.name; e.updated = c.meta.updated; } else S.root.list.push({ id: c.meta.id, name: c.meta.name, updated: c.meta.updated });
+  });
+  remove.forEach(id => { lsSet(PFX + id, null); idbSet(PFX + id, null); S.root.list = S.root.list.filter(x => x.id !== id); });
+  if (!S.root.list.length) { const c = emptyConfig(); writeCfg(c); S.root.list.push({ id: c.meta.id, name: c.meta.name, updated: c.meta.updated }); }
+  if (!S.root.list.some(x => x.id === S.root.active)) S.root.active = S.root.list[0].id;
+  S.cfg = readCfg(S.root.active) || S.cfg;
+  S.storageOk = writeRoot() && S.storageOk;
+  S.listeners.forEach(f => f('sync'));
+}
+// Автоматическая копия всех конфигураций перед синхронизацией (в IndexedDB, последние 5; список — в localStorage).
+const SBAK = 'wa3:syncbaks', SBAK_PFX = 'wsb:';
+export const syncBackups = () => { try { const a = JSON.parse(lsGet(SBAK)); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+export function saveSyncBackup(reason) {
+  const at = Date.now(), key = SBAK_PFX + at;
+  const data = JSON.stringify({ format: BACKUP_FORMAT, version: VERSION, created: at, active: S.root.active, profiles: allConfigs() });
+  idbSet(key, data);
+  const list = [{ at, reason: String(reason).slice(0, 120), key, n: S.root.list.length }, ...syncBackups()];
+  list.slice(5).forEach(x => idbSet(x.key, null));
+  lsSet(SBAK, JSON.stringify(list.slice(0, 5)));
+}
+export async function readSyncBackup(key) { const d = await idb(); if (!d) return null; return new Promise(res => { try { const rq = d.transaction('kv').objectStore('kv').get(key); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); } catch (e) { res(null); } }); }
 
 export async function boot() {
   try { S.storageOk = lsSet('wa3:t', '1') && lsGet('wa3:t') === '1'; lsSet('wa3:t', null); } catch (e) { S.storageOk = false; }

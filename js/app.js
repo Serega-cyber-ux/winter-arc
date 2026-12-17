@@ -14,6 +14,7 @@ import { initPush } from './push.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
 import { freezePast, trackMoves } from './schedule.js';
+import { initSync } from './syncapp.js';
 
 // Разделы по группам: «Планирование» — ежедневное, «Прогресс» — статистика, дневник, трекеры, сезон,
 // «Приложение» — уведомления, внешний вид, данные, настройки.
@@ -158,6 +159,7 @@ onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = 
   if (restored) toast('Данные восстановлены из резервного хранилища браузера.', 'ok');
   initAlarms();
   initPush();
+  initSync(); // выключена по умолчанию: без кода ни одного запроса
   initFocus();
   // Перерисовка при смене дня, если вкладка открыта долго.
   let day = new Date().toDateString();

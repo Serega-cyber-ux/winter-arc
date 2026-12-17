@@ -1,7 +1,10 @@
 // Перенос не поднимает процент дня: перенесённые с сегодняшнего (и прошлого) дня дела остаются в его итоге
 // как невыполненные. Отмена переноса возвращает всё назад. Перенос между будущими днями на проценты не влияет.
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+// Часы — на 22:00 сегодняшнего дня: дела сегодня (до 15:30) уже прошли, как вечером. Иначе ночью тест падал:
+// дела, время которых не наступило, по правилу не переносятся.
+{ const d = new Date(); d.setHours(22, 0, 0, 0); mock.timers.enable({ apis: ['Date'], now: d }); }
 await import('./dom.js');
 const { fresh, dayKey } = await import('./helpers.js');
 const { S, save, dayLog } = await import('../js/store.js');
