@@ -26,7 +26,8 @@ function device(W, name, configs = [], { skew = 0, push = '' } = {}) {
     backup: reason => d.backups.push({ reason, data: clone(d.configs) }),
     device: () => ({ name, push }), onActs: items => { d.acts = items; }
   };
-  d.fetch = async (url, init) => { d.calls++; if (d.offline) throw new TypeError('Failed to fetch'); return worker.fetch(new Request(url, init), W.env); };
+  d.lag = 0; // задержка сети до сервера, мс (сервер ставит своё время позже)
+  d.fetch = async (url, init) => { d.calls++; if (d.offline) throw new TypeError('Failed to fetch'); if (d.lag) await new Promise(r => setTimeout(r, d.lag)); return worker.fetch(new Request(url, init), W.env); };
   d.now = () => Date.now() + d.skew;
   d.start = () => { d.sync = createSync({ adapter: d.adapter, fetchFn: d.fetch, now: d.now }); return d; }; // «перезапуск приложения»
   d.cfg = (i = 0) => d.configs[i];
@@ -88,6 +89,16 @@ test('одно и то же поле на двух устройствах: по�
   assert.ok(lost, 'версия компьютера в истории'); assert.match(lost.what, /Задача «Вариант компьютера»/);
   await A.sync.restore(lost); await B.sync.syncNow();
   assert.equal(B.task('t_Основная').title, 'Вариант компьютера', 'возвращённая версия пришла на телефон');
+});
+
+test('точные часы: задержка сети не сдвигает время устройства и не меняет, чья правка позже', async () => {
+  const { A, B } = await pair([withData('Основная')]);
+  A.lag = 60; await A.sync.syncNow(); A.lag = 0; // медленный запрос: оценка поправки «прыгает» на половину задержки
+  assert.ok(Math.abs(A.state.off) <= 5, 'поправка часов не уехала: ' + A.state.off);
+  A.task('t_Основная').title = 'Раньше'; await A.sync.syncNow();
+  await new Promise(r => setTimeout(r, 5));
+  B.task('t_Основная').title = 'Позже'; await B.sync.syncNow(); await A.sync.syncNow();
+  assert.equal(A.task('t_Основная').title, 'Позже'); assert.equal(B.task('t_Основная').title, 'Позже');
 });
 
 test('удалённое на одном устройстве не возвращается со второго, даже если второе долго было без интернета', async () => {

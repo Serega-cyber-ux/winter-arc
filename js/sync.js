@@ -28,7 +28,9 @@ export function createSync({ adapter, fetchFn = (...a) => fetch(...a), now = () 
     catch (e) { const err = new Error('Нет связи с сервером синхронизации.'); err.code = 'offline'; throw err; }
     let j = {}; try { j = await r.json(); } catch (e) {}
     // Поправка часов по серверу: неправильные часы устройства не влияют на порядок изменений.
-    if (j && j.now) s.off = Math.round(j.now - (t0 + now()) / 2);
+    // Оценка неточна на половину времени запроса: в этих пределах прежнюю поправку не трогаем, иначе
+    // она «прыгала» бы с каждым запросом и меняла, чья правка позже.
+    if (j && j.now) { const t1 = now(), est = Math.round(j.now - (t0 + t1) / 2); if (Math.abs(est - (s.off || 0)) > (t1 - t0) / 2 + 1) s.off = est; }
     if (!r.ok) {
       const msg = { gone: 'Хранилище не найдено: код неверный или его сменили на другом устройстве.', auth: 'Код не подходит к этому хранилищу.', epoch: 'Данные заменили на другом устройстве.' }[j.error] || 'Сервер синхронизации ответил ошибкой ' + r.status + '.';
       const err = new Error(msg); err.code = j.error || 'http'; err.epoch = j.epoch; throw err;
