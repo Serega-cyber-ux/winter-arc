@@ -73,7 +73,7 @@ test('pushPayload: будущие напоминания на 14 дней и о�
   const c = fresh(); c.schedule.push(sched('Зарядка', '08:00', '', { remind: 0 }));
   const L = pushPayload(NOW, [{ id: 'snz', title: 'Отложено', start: '09:00', end: '', remind: 0, at: NOW + 5 * 60e3 }]);
   assert.equal(L[0].id, 'snz');
-  assert.equal(L.filter(r => r.title === '🔔 Зарядка').length, 14); // сегодняшняя 08:00 уже прошла
+  assert.equal(L.filter(r => r.title === 'Сейчас: Зарядка').length, 14); // сегодняшняя 08:00 уже прошла
   assert.ok(L.every(r => !r.rep)); // повтор выключен по умолчанию
   assert.ok(L.every(r => r.at > NOW));
 });
@@ -91,7 +91,7 @@ test('pushPayload: повтор, пока не отреагируете — кр
   const c = fresh(); c.schedule.push(sched('Зарядка', '08:00', '', { remind: 0 }));
   Object.assign(c.settings.notify, { repeatTimes: 3, repeatEvery: 10, morning: '07:30' });
   const L = pushPayload(NOW, []);
-  const z = L.find(r => r.title === '🔔 Зарядка'), m = L.find(r => r.id.startsWith('morning@'));
+  const z = L.find(r => r.title === 'Сейчас: Зарядка'), m = L.find(r => r.id.startsWith('morning@'));
   assert.deepEqual(z.rep, { every: 10, times: 3 }); assert.equal(m.rep, undefined);
 });
 
@@ -119,4 +119,34 @@ test('explainStatus: понятные объяснения результата 
   assert.match(explainStatus({ known: true, pending: 1, next: NOW, last: { status: 403, info: 'BadJwtToken', at: NOW } }), /отклонил подпись.*BadJwtToken.*health/);
   assert.match(explainStatus({ known: true, pending: 1, next: NOW, last: { status: 410, at: NOW } }), /устарела/);
   assert.match(explainStatus({ known: true, pending: 1, next: NOW, last: { status: 0, info: 'Ошибка на сервере: x', at: NOW } }), /Ошибка на сервере/);
+});
+
+test('заголовок напоминания: «Через 10 минут: Тренировка» — для каждого времени напоминания своё', async () => {
+  const { reminderHead, reminderBody } = await import('../js/remind.js');
+  const r = (m, extra = {}) => ({ kind: 'sched', title: 'Тренировка', start: '19:00', end: '20:00', cat: 'Спорт', startTs: NOW + m * 60e3, at: NOW, remind: m, k: '', ...extra });
+  assert.equal(reminderHead(r(10)), 'Через 10 минут: Тренировка');
+  assert.equal(reminderHead(r(5)), 'Через 5 минут: Тренировка');
+  assert.equal(reminderHead(r(1)), 'Через 1 минуту: Тренировка');
+  assert.equal(reminderHead(r(2)), 'Через 2 минуты: Тренировка');
+  assert.equal(reminderHead(r(60)), 'Через 1 час: Тренировка');
+  assert.equal(reminderHead(r(120)), 'Через 2 часа: Тренировка');
+  assert.equal(reminderHead(r(90)), 'Через 1 ч 30 мин: Тренировка');
+  assert.equal(reminderHead(r(0)), 'Сейчас: Тренировка');
+  assert.equal(reminderHead(r(1440)), 'Завтра в 19:00: Тренировка');
+  assert.equal(reminderHead(r(-5)), 'Началось 5 мин назад: Тренировка', 'отложенное после начала');
+  assert.equal(reminderHead(r(10, { kind: 'task', title: 'Отчёт' })), 'Через 10 минут: Отчёт');
+  assert.equal(reminderHead(r(10, { kind: 'event', title: 'Врач' })), 'Через 10 минут: Врач');
+  // в тексте под заголовком «через …» не повторяется
+  assert.equal(reminderBody(r(10), NOW, true), '19:00–20:00 · Спорт');
+  // привычки, сроки и сводки — как раньше
+  assert.equal(reminderHead({ kind: 'habit', title: 'Зарядка' }), 'Пора: Зарядка');
+  assert.equal(reminderHead({ kind: 'due', title: 'Отчёт' }), 'Срок задачи: Отчёт');
+});
+
+test('push: у каждого времени напоминания свой заголовок — «Через 30 минут», «Через 10 минут», «Сейчас»', () => {
+  const c = fresh(); c.schedule.push(sched('Тренировка', '23:58', '', { remind: [30, 10, 0], days: [0, 1, 2, 3, 4, 5, 6] }));
+  const L = pushPayload(NOW, []).filter(r => r.id.includes('s_Тренировка'));
+  const heads = new Set(L.map(r => r.title));
+  assert.ok(heads.has('Через 30 минут: Тренировка') && heads.has('Через 10 минут: Тренировка') && heads.has('Сейчас: Тренировка'), [...heads].join(' / '));
+  assert.ok(L.every(r => !/через/.test(r.body)), 'в тексте не повторяется');
 });

@@ -3,7 +3,7 @@
 // (на 14 дней вперёд) — после каждого изменения данных, при открытии и раз в несколько часов.
 // На сервер уходят только названия и время напоминаний, без остальных данных конфигурации.
 import { S, onChange } from './store.js';
-import { remindersBetween, reminderTitle, reminderBody } from './remind.js';
+import { remindersBetween, reminderHead, reminderBody } from './remind.js';
 import { b64uToBytes, randomHex } from './util.js';
 import { isOn } from './features.js';
 
@@ -28,7 +28,7 @@ export function pushPayload(now, snoozed = [], testAt = 0, notify = (S.cfg && S.
   const out = [], seen = new Set(), times = notify.repeatTimes || 0;
   const add = (r, at) => {
     if (seen.has(r.id) || at <= now) return; seen.add(r.id);
-    const e = { id: r.id, at, title: reminderTitle(r), body: reminderBody(r, at) };
+    const e = { id: r.id, at, title: reminderHead(r, at), body: reminderBody(r, at, true) };
     if (times && !['morning', 'evening', 'review'].includes(r.kind)) e.rep = { every: notify.repeatEvery || 5, times };
     out.push(e);
   };

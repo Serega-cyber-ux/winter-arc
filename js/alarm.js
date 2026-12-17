@@ -2,7 +2,7 @@
 // не отложить или не отметить выполненным. Параллельно — системное уведомление. Работает, пока приложение открыто
 // (в том числе в фоне); при закрытом приложении уведомления присылает push-сервер (push.js, sw.js).
 import { S, save, onChange, dayLog, TONES } from './store.js';
-import { dueReminders, reminderTitle, reminderBody, canDone, parseRid } from './remind.js';
+import { dueReminders, reminderTitle, reminderHead, reminderBody, canDone, parseRid } from './remind.js';
 import { $, esc, toast } from './util.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
@@ -106,12 +106,13 @@ export const noteActions = r => canDone(r) ? [{ action: 'done', title: '✓ Вы
 const sysNotes = {};
 async function sysNotify(r) {
   if (notifyState() !== 'granted') return;
-  const opts = { body: reminderBody(r, Date.now()), tag: r.id, requireInteraction: true, renotify: true, silent: false, vibrate: [400, 200, 400, 200, 800], icon: 'icon-192.png', badge: 'icon-192.png', data: { id: r.id, title: reminderTitle(r) } };
+  const t = Date.now(), head = reminderHead(r, t);
+  const opts = { body: reminderBody(r, t, true), tag: r.id, requireInteraction: true, renotify: true, silent: false, vibrate: [400, 200, 400, 200, 800], icon: 'icon-192.png', badge: 'icon-192.png', data: { id: r.id, title: reminderTitle(r) } };
   try {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-    if (reg) { await reg.showNotification(reminderTitle(r), { ...opts, actions: noteActions(r) }); return; }
+    if (reg) { await reg.showNotification(head, { ...opts, actions: noteActions(r) }); return; }
   } catch (e) {}
-  try { const n = new Notification(reminderTitle(r), opts); n.onclick = () => { window.focus(); n.close(); }; sysNotes[r.id] = n; } catch (e) {}
+  try { const n = new Notification(head, opts); n.onclick = () => { window.focus(); n.close(); }; sysNotes[r.id] = n; } catch (e) {}
 }
 async function sysClose(id) {
   if (sysNotes[id]) { try { sysNotes[id].close(); } catch (e) {} delete sysNotes[id]; }
