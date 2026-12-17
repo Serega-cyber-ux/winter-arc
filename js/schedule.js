@@ -142,7 +142,10 @@ export function itemRange(it) {
 export function timedSpans(k, ignoreId = '') {
   const out = [];
   dayItems(k).forEach(it => { if (!it.start || it.id === ignoreId) return; const [s, e] = itemRange(it); out.push({ it, s, e: Math.min(e, 1440) }); });
-  dayItems(key(addDays(parseKey(k), -1))).forEach(it => { if (!it.start || it.id === ignoreId) return; const [s, e] = itemRange(it); if (e > 1440) out.push({ it, s: 0, e: e - 1440 }); });
+  const pk = key(addDays(parseKey(k), -1)), prev = dayItems(pk);
+  // Вчера — до начала пользования: в статистике регулярных дел нет, но ночной сон, начавшийся вчера, время после полуночи занимает.
+  if (beforeStart(pk) && isOn('schedule')) liveSched(pk).forEach(x => prev.push({ kind: 'sched', id: x.id, ref: x, title: x.title, cat: x.cat, type: x.type, start: x.start, end: x.end }));
+  prev.forEach(it => { if (!it.start || it.id === ignoreId) return; const [s, e] = itemRange(it); if (e > 1440) out.push({ it, s: 0, e: e - 1440 }); });
   return out.sort((a, b) => a.s - b.s);
 }
 

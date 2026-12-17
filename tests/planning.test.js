@@ -101,7 +101,9 @@ test('быстрый ввод: дата, время, напоминание, п�
   assert.deepEqual([q.kind, q.title, q.duration, q.due], ['task', 'Подготовить презентацию', 120, '2026-12-16']);
 });
 
-test('перенос невыполненного: старые задачи из «Пропущенного плана» и сегодняшние вечером', () => {
+test('перенос невыполненного: старые задачи из «Пропущенного плана» и сегодняшние вечером', (t) => {
+  // Вечер сегодняшнего дня: дела на 11:00 и 12:00 уже прошли (иначе ночью они ещё «не наступили»).
+  { const d = new Date(); d.setHours(22, 0, 0, 0); t.mock.timers.enable({ apis: ['Date'], now: d }); }
   const c = fresh(), T = dayKey(0);
   c.settings.notify.evening = '00:00'; // «вечер» уже наступил
   c.tasks.push(task('old', { plan: { date: dayKey(-3), start: '10:00' } }), task('td', { plan: { date: T, start: '11:00' } }), task('done', { plan: { date: dayKey(-2), start: '' }, done: true }));
