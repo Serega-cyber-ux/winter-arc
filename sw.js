@@ -35,10 +35,24 @@ const isSummary = id => /^(morning|evening|review)@/.test(id || '');
 const NOTE = (body, data) => ({ body, tag: data.id, data, requireInteraction: true, renotify: true, silent: false, vibrate: [400, 200, 400, 200, 800], icon: 'icon-192.png', badge: 'icon-192.png',
   actions: canDone(data.id) ? [{ action: 'done', title: '✓ Выполнено' }, { action: 'snooze', title: 'Отложить 10 мин' }] : [{ action: 'off', title: 'Понятно' }] });
 
+// «Через 10 минут: Тренировка» — через сколько считается в момент показа (как reminderHead в remind.js):
+// отложенное или повторённое уведомление не пишет «Через 10 минут», когда дело уже идёт. Время начала — в id.
+const plural = (n, a, b, c) => { const m = n % 100, l = n % 10; return n + ' ' + (m > 10 && m < 20 ? c : l === 1 ? a : l >= 2 && l <= 4 ? b : c); };
+const durTxt = m => m >= 60 ? Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '') : m + ' мин';
+const durLong = m => m < 60 ? plural(m, 'минуту', 'минуты', 'минут') : m % 60 ? durTxt(m) : plural(m / 60, 'час', 'часа', 'часов');
+function headNow(id, title) {
+  const m = /^(sched|event|task):.+@(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})-\d+$/.exec(id || '');
+  const p = /^(Через [^:]+|Сейчас|Завтра в \d{2}:\d{2}|Началось [^:]+ назад): /.exec(title || '');
+  if (!m || !p) return title;
+  const left = Math.round((new Date(+m[2], m[3] - 1, +m[4], +m[5], +m[6]).getTime() - Date.now()) / 60e3);
+  const when = left >= 1440 ? 'Завтра в ' + m[5] + ':' + m[6] : left > 0 ? 'Через ' + durLong(left) : left === 0 ? 'Сейчас' : `Началось ${durTxt(-left)} назад`;
+  return when + ': ' + title.slice(p[0].length);
+}
+
 // Push с сервера напоминаний (server/): показать уведомление, даже если приложение закрыто.
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Напоминание', body: e.data ? e.data.text() : '' }; }
-  const data = { id: d.id || 'push:' + Date.now(), server: d.server || '', device: d.device || '', title: d.title || 'Напоминание', body: d.body || '' };
+  const data = { id: d.id || 'push:' + Date.now(), server: d.server || '', device: d.device || '', title: headNow(d.id, d.title) || 'Напоминание', body: d.body || '' };
   e.waitUntil(Promise.all([self.registration.showNotification(data.title, NOTE(data.body, data)), logEv(data.id, data.title, 'push')]));
 });
 

@@ -101,8 +101,20 @@ export function dueReminders(now, state) {
 const durTxt = m => m >= 60 ? Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '') : m + ' мин';
 const PREFIX = { habit: 'Пора: ', due: 'Срок задачи: ', test: '', morning: '', evening: '', review: '' };
 export const reminderTitle = r => (r.kind in PREFIX ? PREFIX[r.kind] : '🔔 ') + r.title;
+// Через сколько начнётся — полными словами для заголовка: «Через 10 минут», «Через 1 час», «Через 1 ч 30 мин».
+const durLong = m => m < 60 ? plural(m, 'минуту', 'минуты', 'минут') : m % 60 ? durTxt(m) : plural(m / 60, 'час', 'часа', 'часов');
+const TIMED = { sched: 1, event: 1, task: 1 };
+// Заголовок уведомления: когда начнётся и какое дело — «Через 10 минут: Тренировка». У каждого времени напоминания
+// (за 30, за 10 минут, в момент начала) свой. Привычки, сроки и сводки — как раньше (reminderTitle).
+export function reminderHead(r, now = r.at) {
+  if (!TIMED[r.kind] || !r.startTs) return reminderTitle(r);
+  const left = Math.round((r.startTs - now) / 60e3);
+  const when = left >= 1440 ? 'Завтра в ' + r.start : left > 0 ? 'Через ' + durLong(left) : left === 0 ? 'Сейчас' : `Началось ${durTxt(-left)} назад`;
+  return when + ': ' + r.title;
+}
 // now — момент показа: в окне приложения «через сколько» считается от текущего времени, в push — от момента отправки.
-export function reminderBody(r, now = r.at) {
+// short — для уведомления с заголовком reminderHead: «через сколько» уже в заголовке и не повторяется.
+export function reminderBody(r, now = r.at, short = false) {
   if (r.kind === 'test') return 'Так будет выглядеть и звучать напоминание.';
   const s = r.sum;
   if (r.kind === 'morning') {
@@ -123,7 +135,7 @@ export function reminderBody(r, now = r.at) {
   if (r.kind === 'due') return [r.before ? 'Срок завтра' : 'Срок сегодня', r.cat, r.priority ? PRIORITY[r.priority].toLowerCase() + ' приоритет' : ''].filter(Boolean).join(' · ');
   const left = Math.round((r.startTs - now) / 60e3);
   const when = left >= 1440 ? 'завтра' : left > 0 ? 'через ' + durTxt(left) : left === 0 ? 'начинается сейчас' : `началось ${durTxt(-left)} назад`;
-  return [r.start + (r.end ? '–' + r.end : ''), r.cat, when, r.next ? `дальше: ${r.next.title} ${r.next.start}` : ''].filter(Boolean).join(' · ');
+  return [r.start + (r.end ? '–' + r.end : ''), r.cat, short ? '' : when, r.next ? `дальше: ${r.next.title} ${r.next.start}` : ''].filter(Boolean).join(' · ');
 }
 
 // Что можно отметить выполненным прямо из уведомления.

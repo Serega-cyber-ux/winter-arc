@@ -2,7 +2,7 @@
 // журнал уведомлений и способы получить свой звук на iPhone (будильники «Часов» через «Команды» и звук календаря).
 import { $, esc, toast, key, today, addDays, fmt } from './util.js';
 import { S, save, TONES } from './store.js';
-import { REMIND_OPTS, remindersBetween, reminderTitle, startAt } from './remind.js';
+import { REMIND_OPTS, remindersBetween, reminderHead, startAt } from './remind.js';
 import { UI, on, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
 import { isOn } from './features.js';
@@ -86,7 +86,7 @@ export function alarmLines(dayOffset = 0, now = Date.now()) {
   const seen = new Set(), out = [];
   remindersBetween(from, to).forEach(r => {
     const d = new Date(r.at), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    const line = hm + '|' + reminderTitle(r).replace(/\s*[|\r\n]+\s*/g, ' ').replace(/^🔔 /, '').slice(0, 80);
+    const line = hm + '|' + reminderHead(r).replace(/\s*[|\r\n]+\s*/g, ' ').replace(/^🔔 /, '').slice(0, 80);
     if (!seen.has(line)) { seen.add(line); out.push(line); }
   });
   return out.slice(0, 40);
