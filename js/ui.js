@@ -39,6 +39,10 @@ const resetPage = () => { try { const f = document.activeElement; if (scroller()
 const setVV = () => { try { const r = document.documentElement.style; r.setProperty('--vvh', Math.round(vv ? vv.height : innerHeight) + 'px'); r.setProperty('--vvt', Math.round(vv ? vv.offsetTop : 0) + 'px'); } catch (e) {} resetPage(); };
 try { ['focusout', 'visibilitychange'].forEach(ev => document.addEventListener(ev, () => setTimeout(setVV, 60))); window.addEventListener('pageshow', setVV); window.addEventListener('orientationchange', () => setTimeout(setVV, 300)); } catch (e) {}
 setVV();
+// Приложение с экрана «Домой»: страница во весь экран (css: html.pwa), см. tests/navlayout.test.js.
+try { document.documentElement.classList.toggle('pwa', !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches))); } catch (e) {}
+// После системного окна («Название темы», подтверждения) окно снова в фокусе — вернуть размеры и положение.
+try { window.addEventListener('focus', () => setTimeout(setVV, 60)); } catch (e) {}
 try { if (vv) { vv.addEventListener('resize', setVV); vv.addEventListener('scroll', setVV); } else window.addEventListener('resize', setVV); } catch (e) {}
 // Поле в окне, получившее фокус, прокручивается в середину окна — его не закроют клавиатура и кнопки.
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('focusin', e => {
