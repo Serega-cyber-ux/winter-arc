@@ -10,13 +10,14 @@ import { importSection } from './personalize.js';
 import { isOn } from './features.js';
 import { rmBtn } from './featureui.js';
 import { syncCard } from './syncapp.js';
+import { screenCard } from './screeninfo.js';
 import { card, viewSettings, profileCard, calendarCard, pushCard, aiCard, configsCard, backupsCard, dangerCard } from './settings.js';
 
 // Внешний вид: цветовая гамма, шрифты, фон, форма — и обращение по имени.
 export function viewLook() {
   return head('Персонализация', 'Как выглядит приложение: шаблон, цвета, фон, шрифты, плотность — и как к вам обращаться.', rmBtn('look'))
     + card('Оформление', appearanceCard(), 'Выберите шаблон и настройте под себя любые цвета, фон, шрифты, плотность и форму. Тема хранится в конфигурации и попадает в резервную копию.')
-    + profileCard();
+    + profileCard() + screenCard();
 }
 
 // Всё о напоминаниях: что и когда приходит, как доставляется при закрытом приложении, журнал.
