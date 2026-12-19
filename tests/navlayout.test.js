@@ -45,3 +45,16 @@ test('после закрытия окна и клавиатуры страни�
   assert.match(src, /export const scroller/, 'общая функция: что прокручивается — #main или страница');
   assert.match(src, /scrollTo\(0, 0\)/, 'сброс сдвига страницы после клавиатуры');
 });
+
+// iPhone, приложение с экрана «Домой»: после клавиатуры или системного окна (window.prompt — «Название темы»,
+// «Вставьте код темы») iOS может оставить видимую область короче экрана — страница высотой 100% от неё
+// укорачивается, и под нижней панелью остаётся пустая полоса. Высота страницы — весь экран (lvh), а не 100%.
+test('приложение с экрана «Домой»: высота страницы — весь экран, полоса под панелью не появляется', async () => {
+  const pwa = rule(MOBILE, 'html.pwa body');
+  assert.match(pwa, /height:100lvh/, 'в приложении с экрана «Домой» страница — во весь экран');
+  assert.match(pwa, /bottom:auto/, 'нижний край не привязан к видимой области');
+  const ui = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /navigator\.standalone/, 'iPhone: приложение с экрана «Домой» распознаётся');
+  assert.match(ui, /display-mode: ?standalone/);
+  assert.match(ui, /classList\.(add|toggle)\('pwa'/);
+});

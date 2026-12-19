@@ -382,6 +382,9 @@ details.feat-g>summary .mu{text-transform:none;letter-spacing:0;font-weight:400}
   .app{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr)}
   main{min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
   .side{position:relative;top:auto;height:auto}
+  /* Приложение с экрана «Домой» (iPhone): после клавиатуры или системного окна iOS может оставить видимую область
+     короче экрана — тогда страница в 100% укорачивается и под панелью появляется пустая полоса. Высота — весь экран. */
+  html.pwa body{bottom:auto;height:100lvh}
   /* Таймер фокуса не закрывает последние дела. */
   body:has(#focusbar:not([hidden])) main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 }

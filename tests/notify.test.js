@@ -100,6 +100,7 @@ test('будильники для iPhone: строки «ЧЧ:ММ|Назван�
   c.schedule.push(sched('Тренировка', '19:00', '', { remind: [10, 0] }));
   c.schedule.push(sched('Встреча | важная', '08:00', '', { remind: 0 }));
   c.habits.push({ id: 'h1', title: 'Зарядка', cat: 'other', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '07:00' });
+  c.review = null; // «Обзор недели» — в свой день недели; без этого по субботам тест падал (завтра — воскресенье)
   const now = new Date(); now.setHours(12, 0, 0, 0);
   assert.deepEqual(alarmLines(0, now.getTime()), ['18:50|Через 10 минут: Тренировка', '19:00|Сейчас: Тренировка']);
   assert.deepEqual(alarmLines(1, now.getTime()), ['07:00|Пора: Зарядка', '08:00|Сейчас: Встреча важная', '18:50|Через 10 минут: Тренировка', '19:00|Сейчас: Тренировка']);

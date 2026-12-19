@@ -41,7 +41,7 @@ export function initSync() {
   if (inited) return; inited = true;
   // Реакции на напоминания — на другие устройства (если синхронизация включена).
   S.syncRemind = (rid, act, at, title, body) => sync.remind(rid, act, at, title, body).catch(() => {});
-  onChange(kind => { if (kind === 'save') scheduleSync(); if (kind === 'sync' && !$('#modal').innerHTML) UI.render(); });
+  onChange(kind => { if (kind === 'save') { try { sync.mark(); } catch (e) {} scheduleSync(); } if (kind === 'sync' && !$('#modal').innerHTML) UI.render(); });
   setInterval(() => { if (sync.on() && document.visibilityState === 'visible') run(); }, 60e3);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); });
   window.addEventListener('online', () => scheduleSync(300));

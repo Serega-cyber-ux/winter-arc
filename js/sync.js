@@ -50,14 +50,18 @@ export function createSync({ adapter, fetchFn = (...a) => fetch(...a), now = () 
     return m;
   }
   // Что изменилось на этом устройстве с прошлой синхронизации.
+  // Время правки — когда изменение замечено (при сохранении, mark()), а не когда отправлено: правка, сделанная
+  // без интернета утром, не перебивает более позднюю с другого устройства. Уже ожидающая запись получает новое
+  // время, только если изменилась снова (ph — её вид при прошлой отметке). Одно время на все записи отметки.
   function markLocal(s, cur) {
+    let t = 0; const at = () => t || (t = clock(s));
     for (const [k, v] of cur) {
-      const rec = s.recs[k], h = hashOf(v);
+      const rec = s.recs[k], h = hashOf(v), p = s.pend[k];
       if (rec && !rec.x && rec.h === h) { delete s.pend[k]; continue; }
-      if (s.pend[k]) s.pend[k].t = clock(s);
-      else s.pend[k] = { g: (rec ? rec.g : 0) + 1, t: clock(s) };
+      if (p) { if (p.ph !== h) { p.t = at(); p.ph = h; } }
+      else s.pend[k] = { g: (rec ? rec.g : 0) + 1, t: at(), ph: h };
     }
-    for (const k of Object.keys(s.recs)) if (!s.recs[k].x && !cur.has(k) && !s.pend[k]) s.pend[k] = { g: s.recs[k].g + 1, t: clock(s) };
+    for (const k of Object.keys(s.recs)) if (!s.recs[k].x && !cur.has(k) && (!s.pend[k] || s.pend[k].ph !== null)) s.pend[k] = { g: s.pend[k] ? s.pend[k].g : s.recs[k].g + 1, t: at(), ph: null };
     for (const k of Object.keys(s.pend)) if (!cur.has(k) && (!s.recs[k] || s.recs[k].x)) delete s.pend[k];
   }
   const envOf = (s, k, cur) => ({ k, v: cur.has(k) ? cur.get(k) : null, g: s.pend[k].g, t: s.pend[k].t, d: s.dev });
@@ -163,6 +167,11 @@ export function createSync({ adapter, fetchFn = (...a) => fetch(...a), now = () 
   const api = {
     on: () => !!(st() && st().on),
     state: () => st(),
+    // Сохранение на устройстве: запомнить время изменений сейчас (без сети). Отправка — потом, syncNow().
+    mark() {
+      const s = st(); if (!s || !s.on || running) return;
+      markLocal(s, current(s)); put(s);
+    },
     async syncNow() {
       const s = st(); if (!s || !s.on) return null;
       if (running) return running;

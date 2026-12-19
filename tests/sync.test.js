@@ -17,7 +17,7 @@ const task = (id, title) => ({ id, title, cat: 'other', priority: 2, duration: 3
 
 function world() { return { env: { DB: makeD1(), VAPID_PUBLIC: 'x', VAPID_PRIVATE: 'x' } }; }
 // Устройство: свои конфигурации, своё состояние синхронизации, свои часы, может быть без интернета.
-function device(W, name, configs = [], { skew = 0, push = '' } = {}) {
+function device(W, name, configs = [], { skew = 0, push = '', lag = 0 } = {}) {
   const d = { name, configs: configs.map(c => normalize(clone(c))), state: null, backups: [], acts: [], offline: false, skew, calls: 0 };
   d.adapter = {
     getState: () => d.state, setState: s => { d.state = s ? JSON.parse(JSON.stringify(s)) : null; },
@@ -26,7 +26,7 @@ function device(W, name, configs = [], { skew = 0, push = '' } = {}) {
     backup: reason => d.backups.push({ reason, data: clone(d.configs) }),
     device: () => ({ name, push }), onActs: items => { d.acts = items; }
   };
-  d.lag = 0; // задержка сети до сервера, мс (сервер ставит своё время позже)
+  d.lag = lag; // задержка сети до сервера, мс (сервер ставит своё время позже)
   d.fetch = async (url, init) => { d.calls++; if (d.offline) throw new TypeError('Failed to fetch'); if (d.lag) await new Promise(r => setTimeout(r, d.lag)); return worker.fetch(new Request(url, init), W.env); };
   d.now = () => Date.now() + d.skew;
   d.start = () => { d.sync = createSync({ adapter: d.adapter, fetchFn: d.fetch, now: d.now }); return d; }; // «перезапуск приложения»
@@ -79,9 +79,9 @@ test('одновременные изменения разных записей:
 
 test('одно и то же поле на двух устройствах: побеждает более позднее, проигравшее — в истории, его можно вернуть', async () => {
   const { A, B } = await pair([withData('Основная')]);
-  A.task('t_Основная').title = 'Вариант компьютера';
+  A.task('t_Основная').title = 'Вариант компьютера'; A.sync.mark(); // сохранение — как в приложении
   await new Promise(r => setTimeout(r, 5));
-  B.task('t_Основная').title = 'Вариант телефона';
+  B.task('t_Основная').title = 'Вариант телефона'; B.sync.mark();
   await A.sync.syncNow(); await B.sync.syncNow(); await A.sync.syncNow();
   assert.equal(A.task('t_Основная').title, 'Вариант телефона'); assert.equal(B.task('t_Основная').title, 'Вариант телефона');
   const H = await A.sync.history();
@@ -99,6 +99,47 @@ test('точные часы: задержка сети не сдвигает в�
   await new Promise(r => setTimeout(r, 5));
   B.task('t_Основная').title = 'Позже'; await B.sync.syncNow(); await A.sync.syncNow();
   assert.equal(A.task('t_Основная').title, 'Позже'); assert.equal(B.task('t_Основная').title, 'Позже');
+});
+
+test('время правки — момент сохранения, а не отправки: старая правка без интернета не перебивает более позднюю', async () => {
+  const { A, B } = await pair([withData('Основная')]);
+  B.offline = true;
+  B.task('t_Основная').title = 'Телефон, утром без сети'; B.sync.mark(); // сохранено на телефоне раньше
+  await new Promise(r => setTimeout(r, 20));
+  A.task('t_Основная').title = 'Компьютер, позже'; A.sync.mark(); await A.sync.syncNow();
+  await new Promise(r => setTimeout(r, 20));
+  B.offline = false; await B.sync.syncNow(); await A.sync.syncNow(); // телефон появился в сети последним
+  assert.equal(A.task('t_Основная').title, 'Компьютер, позже'); assert.equal(B.task('t_Основная').title, 'Компьютер, позже');
+  assert.ok((await A.sync.history()).some(h => h.v && h.v.title === 'Телефон, утром без сети'), 'правка телефона — в истории');
+});
+
+test('время правки не «переписывается» последующими сохранениями других записей', async () => {
+  const { A, B } = await pair([withData('Основная', c => { c.tasks.push(task('t_2', 'Вторая')); return c; })]);
+  B.offline = true;
+  B.task('t_Основная').title = 'Телефон, раньше'; B.sync.mark();
+  await new Promise(r => setTimeout(r, 20));
+  A.task('t_Основная').title = 'Компьютер, позже'; A.sync.mark(); await A.sync.syncNow();
+  await new Promise(r => setTimeout(r, 20));
+  B.task('t_2').title = 'Другая правка на телефоне'; B.sync.mark(); // правка другой записи не делает первую «новее»
+  B.offline = false; await B.sync.syncNow(); await A.sync.syncNow();
+  assert.equal(B.task('t_Основная').title, 'Компьютер, позже');
+  assert.equal(A.task('t_2').title, 'Другая правка на телефоне');
+});
+
+test('одновременные сохранения в одну миллисекунду: результат одинаковый на обоих устройствах и не случайный', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() }); // часы стоят: всё «в одну миллисекунду»
+  const { A, B } = await pair([withData('Основная')]);
+  A.task('t_Основная').title = 'Вариант компьютера'; A.sync.mark();
+  B.task('t_Основная').title = 'Вариант телефона'; B.sync.mark();
+  await A.sync.syncNow(); await B.sync.syncNow(); await A.sync.syncNow();
+  assert.equal(A.task('t_Основная').title, B.task('t_Основная').title, 'устройства пришли к одному');
+});
+
+test('неправильные часы: после подключения по медленной сети поправка уточняется по быстрым запросам', async () => {
+  const skew = 365 * 864e5;
+  const { B } = await pair([withData('Основная')], undefined, { b: { skew, lag: 80 } }); // подключение по медленной сети: оценка ошибается на ~40 мс
+  B.lag = 0; await B.sync.syncNow(); await B.sync.syncNow();
+  assert.ok(Math.abs(B.state.off + skew) <= 5, 'поправка точная: ошибка ' + (B.state.off + skew) + ' мс');
 });
 
 test('удалённое на одном устройстве не возвращается со второго, даже если второе долго было без интернета', async () => {
@@ -142,9 +183,9 @@ test('неправильные часы на устройстве (на год �
   for (const skew of [365 * 864e5, -365 * 864e5]) {
     const { A, B } = await pair([withData('Основная')], undefined, { b: { skew } });
     await B.sync.syncNow(); // поправка часов по серверу
-    B.task('t_Основная').title = 'Раньше (телефон)';
-    await new Promise(r => setTimeout(r, 5));
-    A.task('t_Основная').title = 'Позже (компьютер)';
+    B.task('t_Основная').title = 'Раньше (телефон)'; B.sync.mark(); // сохранено — как в приложении
+    await new Promise(r => setTimeout(r, 20));
+    A.task('t_Основная').title = 'Позже (компьютер)'; A.sync.mark();
     await B.sync.syncNow(); await A.sync.syncNow(); await B.sync.syncNow();
     assert.equal(A.task('t_Основная').title, 'Позже (компьютер)', 'победило действительно более позднее изменение');
     assert.equal(B.task('t_Основная').title, 'Позже (компьютер)');
