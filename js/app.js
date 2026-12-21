@@ -164,5 +164,6 @@ onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = 
   // Перерисовка при смене дня, если вкладка открыта долго.
   let day = new Date().toDateString();
   setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) render(); } }, 60000);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // localhost — тоже защищённый адрес: так офлайн-режим проверяется тестом (npm run e2e:offline).
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
