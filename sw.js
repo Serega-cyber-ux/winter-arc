@@ -1,6 +1,9 @@
 // Офлайн-режим: сначала сеть (чтобы обновления приходили сразу), при отсутствии сети — сохранённая копия.
+// Сеть «есть, но не отвечает» (слабый LTE, Wi-Fi без интернета): ждём не дольше WAIT, затем отдаём сохранённую копию,
+// а свежую докачиваем в фоне. После такой задержки минуту (SLOW) берём файлы сразу из копии — иначе каждый
+// следующий файл приложения ждал бы свои секунды. См. tests/e2e/offline.cjs.
 // Данные пользователя здесь не хранятся — только файлы приложения.
-const C = 'wa-pro-v21';
+const C = 'wa-pro-v22';
 const F = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icon-192.png', './icon-180.png', './icon-512.png',
   './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js', './js/progress.js', './js/progressui.js', './js/start.js', './js/screeninfo.js', './js/sync.js', './js/syncmodel.js', './js/synccrypto.js', './js/syncapp.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs'];
@@ -9,8 +12,23 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Pro
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const cp = r.clone(); caches.open(C).then(c => c.put(e.request, cp)); } return r; }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
+  e.respondWith(answer(e.request));
 });
+const WAIT = 3000, SLOW = 60e3;
+let slowUntil = 0;
+function answer(req) {
+  const net = fetch(req).then(r => { if (r.ok) { slowUntil = 0; const cp = r.clone(); caches.open(C).then(c => c.put(req, cp)); } return r; });
+  return caches.match(req).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)).then(cached => {
+    if (!cached) return net; // копии нет (первый запуск) — только сеть
+    if (Date.now() < slowUntil) { net.catch(() => {}); return cached; } // сеть недавно не отвечала — сразу копия, сеть обновит её в фоне
+    return new Promise(done => {
+      let over = false;
+      const fin = r => { if (!over) { over = true; clearTimeout(t); done(r); } };
+      const t = setTimeout(() => { slowUntil = Date.now() + SLOW; fin(cached); }, WAIT);
+      net.then(r => fin(r.ok ? r : cached), () => { slowUntil = Date.now() + SLOW; fin(cached); });
+    });
+  });
+}
 
 // Что сделали в уведомлении, пока приложение закрыто, — приложение прочитает это при следующем открытии
 // (alarm.js): handled — напоминание выключено (не звенеть второй раз), actions — «Выполнено», log — журнал.
