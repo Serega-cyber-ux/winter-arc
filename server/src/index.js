@@ -28,10 +28,31 @@ async function ensureJournal(db) {
   const { results } = await db.prepare('PRAGMA table_info(reminders)').all();
   const have = new Set((results || []).map(c => c.name));
   for (const col of ['every', 'left', 'n']) if (have.size && !have.has(col)) await db.prepare(`ALTER TABLE reminders ADD COLUMN "${col}" INTEGER DEFAULT 0`).run();
+  // Будильники iPhone по расписанию (GET /alarms): хэш ключа ссылки и часовой пояс устройства.
+  const dev = new Set(((await db.prepare('PRAGMA table_info(devices)').all()).results || []).map(c => c.name));
+  for (const col of ['akey', 'tz']) if (dev.size && !dev.has(col)) await db.prepare(`ALTER TABLE devices ADD COLUMN ${col} TEXT`).run();
   journalReady.add(db);
 }
 async function journal(db, device, status, info, rid, now) {
   try { await ensureJournal(db); await db.prepare('INSERT INTO delivery (device, status, info, at, rid) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(device) DO UPDATE SET status = ?2, info = ?3, at = ?4, rid = ?5').bind(device, status, String(info || '').slice(0, 300), now, rid).run(); } catch (e) {}
+}
+const isKey = v => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v);
+const sha = async v => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const zone = tz => { try { if (typeof tz === 'string' && tz.length < 64) { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } } catch (e) {} return 'UTC'; };
+// Строки для команды iPhone «ЧЧ:ММ|❄ Название»: напоминания на ближайшие 24 часа, время — в поясе устройства.
+// Будильник «Часов» ставится без даты и звонит в ближайшее такое время — поэтому не дальше суток.
+// ❄ — метка будильников WINTER ARC: команда сначала удаляет их все, потом ставит заново (сделанные исчезают).
+// Пустой список — строка «-»: команда удалит старые будильники и не создаст новых.
+export function alarmText(rows, now, tz) {
+  const t = zone(tz), hm = new Intl.DateTimeFormat('en-GB', { timeZone: t, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: t }), day = new Intl.DateTimeFormat('ru-RU', { timeZone: t, day: 'numeric', month: 'short' });
+  const today = ymd.format(now), seen = new Set(), out = [];
+  rows.filter(r => r.at > now && r.at <= now + 864e5 && !String(r.rid).startsWith('test:')).sort((a, b) => a.at - b.at).forEach(r => {
+    const title = String(r.title || '').replace(/\s*[|\r\n]+\s*/g, ' ').replace(/^🔔 /, '').slice(0, 80);
+    const line = hm.format(r.at) + '|❄ ' + title + (ymd.format(r.at) === today ? '' : ' · ' + day.format(r.at));
+    if (!seen.has(line)) { seen.add(line); out.push(line); }
+  });
+  return out.slice(0, 40).join('\n') || '-';
 }
 const json = (o, status, h) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...h } });
 
@@ -70,6 +91,18 @@ async function handle(req, env) {
     return json({ known: !!dev, updated: dev ? dev.updated : 0, pending: pend ? pend.n : 0, next: pend && pend.next || 0, last: last || null, now }, 200, h);
   }
 
+  // Будильники iPhone по расписанию: команда «Команд» забирает список по личной ссылке (ключ — только у владельца).
+  if (req.method === 'GET' && pathname === '/alarms') {
+    const q = new URL(req.url).searchParams, d = q.get('d'), k = q.get('k');
+    const text = (t, st) => new Response(t, { status: st, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...h } });
+    if (!isDevice(d) || !isKey(k)) return text('нет доступа', 403);
+    await ensureJournal(env.DB);
+    const dev = await env.DB.prepare('SELECT akey, tz FROM devices WHERE id = ?1').bind(d).first();
+    if (!dev || !dev.akey || dev.akey !== await sha(k)) return text('нет доступа', 403);
+    const { results } = await env.DB.prepare('SELECT rid, at, title FROM reminders WHERE device = ?1 AND at > ?2 AND at <= ?3').bind(d, now, now + 864e5).all();
+    return text(alarmText(results || [], now, dev.tz), 200);
+  }
+
   let b = {}; if (req.method !== 'GET') { try { b = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); } }
   // Синхронизация между устройствами (зашифрованные записи) — см. sync.js.
   if (req.method === 'POST' && pathname.startsWith('/s/')) return handleSync(pathname, b, env.DB, (o, st) => json(o, st, h), now);
@@ -89,6 +122,8 @@ async function handle(req, env) {
       // Уведомление, которое уже повторяется (snooze = 1), синхронизация не трогает: его остановит только реакция.
       ...list.map(r => db.prepare('INSERT INTO reminders (device, rid, at, title, body, snooze, every, "left", n) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, 0) ON CONFLICT(device, rid) DO UPDATE SET at = ?3, title = ?4, body = ?5, every = ?6, "left" = ?7, n = 0 WHERE snooze = 0').bind(b.device, r.id, r.at, r.title, r.body, r.every, r.left))
     ];
+    // Ключ ссылки для будильников (хранится только хэш) и пояс устройства; старое приложение их не шлёт — не трогаем.
+    if (isKey(b.akey)) st.push(db.prepare('UPDATE devices SET akey = ?2, tz = ?3 WHERE id = ?1').bind(b.device, await sha(b.akey), zone(b.tz)));
     for (let i = 0; i < st.length; i += 90) await db.batch(st.slice(i, i + 90));
     return json({ ok: true, count: list.length }, 200, h);
   }
