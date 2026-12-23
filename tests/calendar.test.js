@@ -73,7 +73,7 @@ test('pushPayload: будущие напоминания на 14 дней и о�
   const c = fresh(); c.schedule.push(sched('Зарядка', '08:00', '', { remind: 0 }));
   const L = pushPayload(NOW, [{ id: 'snz', title: 'Отложено', start: '09:00', end: '', remind: 0, at: NOW + 5 * 60e3 }]);
   assert.equal(L[0].id, 'snz');
-  assert.equal(L.filter(r => r.title === 'Сейчас: Зарядка').length, 14); // сегодняшняя 08:00 уже прошла
+  assert.equal(L.filter(r => r.title === '🔥 Зарядка').length, 14); // сегодняшняя 08:00 уже прошла
   assert.ok(L.every(r => !r.rep)); // повтор выключен по умолчанию
   assert.ok(L.every(r => r.at > NOW));
 });
@@ -91,7 +91,7 @@ test('pushPayload: повтор, пока не отреагируете — кр
   const c = fresh(); c.schedule.push(sched('Зарядка', '08:00', '', { remind: 0 }));
   Object.assign(c.settings.notify, { repeatTimes: 3, repeatEvery: 10, morning: '07:30' });
   const L = pushPayload(NOW, []);
-  const z = L.find(r => r.title === 'Сейчас: Зарядка'), m = L.find(r => r.id.startsWith('morning@'));
+  const z = L.find(r => r.title === '🔥 Зарядка'), m = L.find(r => r.id.startsWith('morning@'));
   assert.deepEqual(z.rep, { every: 10, times: 3 }); assert.equal(m.rep, undefined);
 });
 
@@ -143,10 +143,9 @@ test('заголовок напоминания: «Через 10 минут: Т�
   assert.equal(reminderHead({ kind: 'due', title: 'Отчёт' }), 'Срок задачи: Отчёт');
 });
 
-test('push: у каждого времени напоминания свой заголовок — «Через 30 минут», «Через 10 минут», «Сейчас»', () => {
+test('push: у каждого времени напоминания своё — «Через 30 минут», «Через 10 минут», «Пора!»; дело — в заголовке', () => {
   const c = fresh(); c.schedule.push(sched('Тренировка', '23:58', '', { remind: [30, 10, 0], days: [0, 1, 2, 3, 4, 5, 6] }));
   const L = pushPayload(NOW, []).filter(r => r.id.includes('s_Тренировка'));
-  const heads = new Set(L.map(r => r.title));
-  assert.ok(heads.has('Через 30 минут: Тренировка') && heads.has('Через 10 минут: Тренировка') && heads.has('Сейчас: Тренировка'), [...heads].join(' / '));
-  assert.ok(L.every(r => !/через/.test(r.body)), 'в тексте не повторяется');
+  const first = new Set(L.map(r => r.title + ' | ' + r.body.split('\n')[0].split(' · ')[0]));
+  assert.ok(first.has('⏰ Тренировка | Через 30 минут, в 23:58') && first.has('⏰ Тренировка | Через 10 минут, в 23:58') && first.has('🔥 Тренировка | Пора! Начинается сейчас'), [...first].join(' / '));
 });

@@ -6,7 +6,9 @@ import { dueReminders, reminderTitle, reminderBody, canDone, parseRid, reminders
 import { $, esc, toast } from './util.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
-import { reminderHead } from './remind.js';
+import { reminderHead, pushTitle, pushText } from './remind.js';
+import { streak, dayProgress } from './schedule.js';
+const progressNow = () => { try { const d = new Date(); d.setHours(0, 0, 0, 0); const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), q = dayProgress(k); return { streak: streak(d), done: q.done, total: q.total, k }; } catch (e) { return null; } };
 import { pushDone, scheduleSync } from './push.js';
 import { isOn } from './features.js';
 import { setTaskDone } from './recur.js';
@@ -107,8 +109,8 @@ export const noteActions = r => canDone(r) ? [{ action: 'done', title: '✓ Вы
 const sysNotes = {};
 async function sysNotify(r) {
   if (notifyState() !== 'granted') return;
-  const t = Date.now(), head = reminderHead(r, t);
-  const opts = { body: reminderBody(r, t, true), tag: r.id, requireInteraction: true, renotify: true, silent: false, vibrate: [400, 200, 400, 200, 800], icon: 'icon-192.png', badge: 'icon-192.png', data: { id: r.id, title: reminderTitle(r) } };
+  const t = Date.now(), head = pushTitle(r, t);
+  const opts = { body: pushText(r, t, progressNow()), tag: r.id, requireInteraction: true, renotify: true, silent: false, vibrate: [400, 200, 400, 200, 800], icon: 'icon-192.png', badge: 'icon-192.png', data: { id: r.id, title: reminderTitle(r) } };
   try {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
     if (reg) { await reg.showNotification(head, { ...opts, actions: noteActions(r) }); return; }

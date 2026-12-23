@@ -145,3 +145,31 @@ export function parseRid(id) {
   const m = /^(sched|event|task|habit|due):(.+)@(\d{4}-\d{2}-\d{2})/.exec(String(id || ''));
   return m ? { kind: m[1], itemId: m[2], k: m[3] } : null;
 }
+
+/* ---------- вид уведомления (push и системное уведомление открытого приложения) ----------
+   Заголовок — само дело с эмодзи: iPhone показывает в заголовке одну строку, и «Через 5 минут: …» съедало название.
+   Текст: 1) когда и категория, 2) что дальше, 3) серия и прогресс дня — повод открыть приложение и отметить.
+   Первую строку и эмодзи service worker (sw.js, freshen) пересчитывает в момент показа — у повторов и отложенных. */
+const EMO = left => left > 0 ? '⏰' : left === 0 ? '🔥' : '⚠️';
+const leftOf = (r, now) => Math.round((r.startTs - now) / 60e3);
+export function pushTitle(r, now = r.at) {
+  if (TIMED[r.kind] && r.startTs) return EMO(leftOf(r, now)) + ' ' + r.title;
+  if (r.kind === 'habit') return '💪 ' + reminderTitle(r);
+  if (r.kind === 'due') return '📌 ' + reminderTitle(r);
+  return reminderTitle(r);
+}
+export function whenLine(left, start, end, cat) {
+  const w = left >= 1440 ? `Завтра в ${start}` : left > 0 ? `Через ${durLong(left)}, в ${start}` : left === 0 ? 'Пора! Начинается сейчас' : `Идёт уже ${durTxt(-left)}`;
+  return [w, left <= 0 && end ? 'до ' + end : '', cat].filter(Boolean).join(' · ');
+}
+// P — прогресс на момент отправки: { streak, done, total, k } (k — день, к которому относится done/total).
+export function progressLine(r, P) {
+  if (!P) return '';
+  const s = [P.streak >= 2 ? '🔥 Серия ' + plural(P.streak, 'день', 'дня', 'дней') : '', r.k === P.k && P.total ? `сегодня ${P.done} из ${P.total}` : ''].filter(Boolean).join(' · ');
+  return s && s[0].toUpperCase() + s.slice(1);
+}
+export function pushText(r, now = r.at, P = null) {
+  if (!TIMED[r.kind] || !r.startTs) return [reminderBody(r, now, true), r.kind === 'habit' ? progressLine(r, P) : ''].filter(Boolean).join('\n');
+  const nx = r.next ? 'Дальше: ' + r.next.title + (r.next.title.includes(r.next.start) ? '' : ' в ' + r.next.start) : '';
+  return [whenLine(leftOf(r, now), r.start, r.end, r.cat), nx, progressLine(r, P)].filter(Boolean).join('\n');
+}
