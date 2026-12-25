@@ -3,7 +3,7 @@
 // а свежую докачиваем в фоне. После такой задержки минуту (SLOW) берём файлы сразу из копии — иначе каждый
 // следующий файл приложения ждал бы свои секунды. См. tests/e2e/offline.cjs.
 // Данные пользователя здесь не хранятся — только файлы приложения.
-const C = 'wa-pro-v23';
+const C = 'wa-pro-v24';
 const F = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icon-192.png', './icon-180.png', './icon-512.png',
   './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js', './js/progress.js', './js/progressui.js', './js/start.js', './js/screeninfo.js', './js/sync.js', './js/syncmodel.js', './js/synccrypto.js', './js/syncapp.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs'];
@@ -67,11 +67,30 @@ function headNow(id, title) {
   return when + ': ' + title.slice(p[0].length);
 }
 
+// Новый вид (как pushTitle/pushText в remind.js): «⏰ Дело», первая строка текста — когда. Эмодзи и первая строка
+// пересчитываются в момент показа: повтор или отложенное не пишет «Через 5 минут», когда дело уже идёт.
+const EMO = left => left > 0 ? '⏰' : left === 0 ? '🔥' : '⚠️';
+const WHEN = /^(Завтра в \d{2}:\d{2}|Через [^,\n]+, в \d{2}:\d{2}|Пора! Начинается сейчас|Идёт уже [^·\n]+?)( · до \d{2}:\d{2})?(?= · |\n|$)/;
+function freshen(id, title, body) {
+  const m = /^(sched|event|task):.+@(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})-\d+$/.exec(id || ''), t = /^(⏰|🔥|⚠️) /.exec(title || '');
+  if (!m || !t) return { title: headNow(id, title), body };
+  const start = m[5] + ':' + m[6], left = Math.round((new Date(+m[2], m[3] - 1, +m[4], +m[5], +m[6]).getTime() - Date.now()) / 60e3);
+  const w = (body || '').match(WHEN), end = w && w[2] ? w[2].slice(5) : '';
+  const line = (left >= 1440 ? 'Завтра в ' + start : left > 0 ? `Через ${durLong(left)}, в ${start}` : left === 0 ? 'Пора! Начинается сейчас' : `Идёт уже ${durTxt(-left)}`) + (left <= 0 && end ? ' · до ' + end : '');
+  return { title: EMO(left) + ' ' + title.slice(t[0].length), body: w ? line + body.slice(w[0].length) : body };
+}
+// Прежние уведомления о том же деле (другое «за сколько минут», повтор) убрать: iPhone не заменяет их сам.
+const itemOf = id => (id || '').replace(/(T\d{2}:\d{2})-\d+$/, '$1'); // «…T22:00-10» и «…T22:00-5» — одно дело
+async function closeSame(id) {
+  try { const own = itemOf(id); (await self.registration.getNotifications()).forEach(n => { const nid = (n.data && n.data.id) || n.tag; if (nid && itemOf(nid) === own) n.close(); }); } catch (x) {}
+}
+
 // Push с сервера напоминаний (server/): показать уведомление, даже если приложение закрыто.
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Напоминание', body: e.data ? e.data.text() : '' }; }
-  const data = { id: d.id || 'push:' + Date.now(), server: d.server || '', device: d.device || '', title: headNow(d.id, d.title) || 'Напоминание', body: d.body || '' };
-  e.waitUntil(Promise.all([self.registration.showNotification(data.title, NOTE(data.body, data)), logEv(data.id, data.title, 'push')]));
+  const f = freshen(d.id, d.title, d.body || '');
+  const data = { id: d.id || 'push:' + Date.now(), server: d.server || '', device: d.device || '', title: f.title || 'Напоминание', body: f.body || '' };
+  e.waitUntil(closeSame(data.id).then(() => Promise.all([self.registration.showNotification(data.title, NOTE(data.body, data)), logEv(data.id, data.title, 'push')])));
 });
 
 // Нажатие на уведомление или его кнопки: «Выполнено», «Отложить», «Понятно».

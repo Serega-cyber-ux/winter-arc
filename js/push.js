@@ -3,7 +3,9 @@
 // (на 14 дней вперёд) — после каждого изменения данных, при открытии и раз в несколько часов.
 // На сервер уходят только названия и время напоминаний, без остальных данных конфигурации.
 import { S, onChange } from './store.js';
-import { remindersBetween, reminderHead, reminderBody } from './remind.js';
+import { remindersBetween, reminderHead, reminderBody, pushTitle, pushText } from './remind.js';
+import { streak, dayProgress } from './schedule.js';
+import { key } from './util.js';
 import { b64uToBytes, randomHex } from './util.js';
 import { isOn } from './features.js';
 
@@ -26,9 +28,11 @@ export function pushPayload(now, snoozed = [], testAt = 0, notify = (S.cfg && S.
   // Убрали «Push» или «Напоминания» — на сервер уходит пустой список, и он перестаёт присылать уведомления.
   if (!isOn('push')) return [];
   const out = [], seen = new Set(), times = notify.repeatTimes || 0;
+  // Серия и прогресс дня — на момент отправки списка (список уходит заново после каждой правки).
+  let P = null; try { const d = new Date(now); d.setHours(0, 0, 0, 0); const q = dayProgress(key(d)); P = { streak: streak(d), done: q.done, total: q.total, k: key(d) }; } catch (e) {}
   const add = (r, at) => {
     if (seen.has(r.id) || at <= now) return; seen.add(r.id);
-    const e = { id: r.id, at, title: reminderHead(r, at), body: reminderBody(r, at, true) };
+    const e = { id: r.id, at, title: r.kind ? pushTitle(r, at) : reminderHead(r, at), body: r.kind ? pushText(r, at, P) : reminderBody(r, at, true) };
     if (times && !['morning', 'evening', 'review'].includes(r.kind)) e.rep = { every: notify.repeatEvery || 5, times };
     out.push(e);
   };
