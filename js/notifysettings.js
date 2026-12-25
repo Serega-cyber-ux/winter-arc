@@ -67,6 +67,8 @@ export function notifyIphone() {
       <label class="row sm" style="gap:6px">Команда: <input class="in t" data-c="n-sc" value="${esc(scName())}" maxlength="40" style="min-height:34px;padding:5px 8px;width:130px"></label></div>
     <div style="margin-top:12px"><label class="row sm" style="gap:10px"><span class="switch"><input type="checkbox" data-c="n-alarm-auto" ${autoOn() ? 'checked' : ''}><span></span></span>Ставить сразу при сохранении</label>
       <div class="mu xs" style="margin-top:4px">Сохранили дело с напоминанием, перенесли его или отметили «Сделано» — приложение само запустит команду. iPhone на секунду откроет «Команды»; вернитесь в приложение смахиванием. Правки, которые будильников не касаются, команду не запускают.</div></div>
+    <div style="margin-top:12px"><label class="row sm" style="gap:10px"><span class="switch"><input type="checkbox" data-c="n-chk" data-f="alarmSum" ${N().alarmSum !== false ? 'checked' : ''}><span></span></span>Сводки — тоже будильником</label>
+      <div class="mu xs" style="margin-top:4px">«План на сегодня», «Итог дня» и «Обзор недели». Если выключить, они придут обычным уведомлением, без будильника.</div></div>
     <div style="margin-top:12px"><b class="sm">Сами в 06:00, 12:00 и 18:00</b>
       <div class="mu xs" style="margin:4px 0 8px">Автоматизация «Команд» три раза в день обновляет будильники без вас — даже если приложение закрыто. Список команда берёт с вашего push-сервера по личной ссылке (в ней ключ: не показывайте её другим).</div>
       ${alarmsUrl() ? `<div class="row wrap" style="gap:8px"><button class="btn sm" data-a="n-alarm-url">Скопировать ссылку</button><button class="btn sm ghost" data-a="n-alarm-newurl">Сменить ссылку</button></div><div class="mu xs" style="margin-top:6px">Ссылка здесь не показывается, чтобы она не попала на скриншот. Если её кто-то увидел — смените: старая сразу перестанет работать.</div>`
@@ -99,7 +101,7 @@ export function notifyIphone() {
 export function alarmLines(dayOffset = 0, now = Date.now()) {
   const k = key(addDays(today(), dayOffset)), from = Math.max(now, startAt(k, '00:00')), to = startAt(k, '23:59') + 59e3;
   const seen = new Set(), out = [];
-  remindersBetween(from, to).forEach(r => {
+  remindersBetween(from, to).filter(rings).forEach(r => {
     const d = new Date(r.at), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     const line = hm + '|' + reminderHead(r).replace(/\s*[|\r\n]+\s*/g, ' ').replace(/^🔔 /, '').slice(0, 80);
     if (!seen.has(line)) { seen.add(line); out.push(line); }
@@ -116,9 +118,11 @@ export function alarmLines(dayOffset = 0, now = Date.now()) {
    (Б) «Сразу при сохранении»: после правки приложение само запускает команду, если будильники изменились. */
 export const MARK = '❄', AUTO_KEY = 'wa3:alarm-auto', SENT_KEY = 'wa3:alarm-sent';
 const hhmm2 = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+// Сводки (утренняя, итог дня, обзор недели) можно не ставить будильником: уведомления о них остаются.
+const rings = r => N().alarmSum !== false || !['morning', 'evening', 'review'].includes(r.kind);
 export function alarmEntries(now = Date.now()) {
   const seen = new Set(), out = [], today = new Date(now).toDateString();
-  remindersBetween(now + 1, now + 864e5).forEach(r => {
+  remindersBetween(now + 1, now + 864e5).filter(rings).forEach(r => {
     if (r.at <= now || r.at > now + 864e5) return;
     const d = new Date(r.at), tail = d.toDateString() === today ? '' : ' · ' + d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
     const line = hhmm2(d) + '|' + MARK + ' ' + reminderHead(r).replace(/\s*[|\r\n]+\s*/g, ' ').replace(/^🔔 /, '').slice(0, 80) + tail;
