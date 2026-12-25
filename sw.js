@@ -3,9 +3,9 @@
 // а свежую докачиваем в фоне. После такой задержки минуту (SLOW) берём файлы сразу из копии — иначе каждый
 // следующий файл приложения ждал бы свои секунды. См. tests/e2e/offline.cjs.
 // Данные пользователя здесь не хранятся — только файлы приложения.
-const C = 'wa-pro-v25';
+const C = 'wa-pro-v26';
 const F = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icon-192.png', './icon-180.png', './icon-512.png',
-  './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js', './js/progress.js', './js/progressui.js', './js/start.js', './js/screeninfo.js', './js/sync.js', './js/syncmodel.js', './js/synccrypto.js', './js/syncapp.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js', './js/daycheck.js', './js/progress.js', './js/progressui.js', './js/start.js', './js/screeninfo.js', './js/sync.js', './js/syncmodel.js', './js/synccrypto.js', './js/syncapp.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

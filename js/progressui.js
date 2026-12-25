@@ -11,7 +11,7 @@ import { parseQuick } from './quick.js';
 import { firstOnOrAfter } from './recur.js';
 import {
   goalUnits, goalProgress, focusSeconds, addFocus, focusByTask, JOURNAL, journal, correlations,
-  tval, series, lastValue, reviewData, reviewDue, reviewWeek, season, badges
+  tval, series, lastValue, reviewData, reviewDue, reviewWeek, season, badges, trackerSteps
 } from './progress.js';
 export { goalProgress };
 
@@ -167,6 +167,7 @@ export function viewTrackers() {
   if (!L.length) h += `<div class="card">${emptyBox('chart', 'Все трекеры убраны.', `<button class="btn p" data-a="t-new">${ic('plus')} Добавить трекер</button>`)}</div>`;
   h += `<div class="grid g2">${L.map(t => { const v = tval(k, t.id), last = lastValue(t.id); return `<div class="card" style="margin:0"><div class="card-h"><div><h2>${esc(t.name)}</h2><div class="mu xs">${esc(t.unit)}${t.goal !== null ? ' · цель ' + fmtN(t.goal) + ' ' + esc(t.unit) : ''}${last && last.k !== k ? ' · последнее: ' + fmtN(last.v) + ' (' + esc(short(last.k)) + ')' : ''}</div></div><div class="row"><button class="ib" data-a="t-edit" data-v="${esc(t.id)}" aria-label="Изменить трекер">${ic('edit')}</button><button class="ib" data-a="t-off" data-v="${esc(t.id)}" aria-label="Убрать трекер" title="Убрать трекер. Вернуть — внизу этого раздела или в «Настройках» → «Функции приложения».">${ic('eyeoff')}</button></div></div>
     <div class="row" style="gap:8px"><input class="in grow" type="number" step="any" inputmode="decimal" data-c="t-val" data-v="${esc(t.id)}" data-d="${k}" value="${v === null ? '' : v}" placeholder="Значение" aria-label="${esc(t.name)}, ${esc(t.unit)}"><span class="mu sm">${esc(t.unit)}</span></div>
+    ${trackerSteps(t).length ? `<div class="chips" style="margin-top:8px">${trackerSteps(t).map(n => `<button class="chip" data-a="t-add" data-v="${esc(t.id)}" data-n="${n}" data-d="${k}" aria-label="${esc(t.name)}: прибавить ${n}">+${fmtN(n)}</button>`).join('')}</div>` : ''}
     ${t.goal !== null && v !== null && !t.body ? `<div class="bar" style="margin-top:10px"><i style="width:${Math.max(0, Math.min(100, t.dir === 'down' ? (v <= t.goal ? 100 : t.goal / v * 100) : v / t.goal * 100)).toFixed(0)}%"></i></div>` : ''}
     <div style="margin-top:10px">${spark(t.id, t.goal)}</div></div>`; }).join('')}</div>`;
   if (off.length) h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Убранные трекеры</h2><span class="mu xs">записи сохранены</span></div>${off.map(t => `<div class="row between" style="padding:6px 0"><span>${esc(t.name)}</span><button class="btn sm" data-a="t-on" data-v="${esc(t.id)}">Вернуть</button></div>`).join('')}</div>`;
@@ -183,6 +184,10 @@ function trackerForm(t) {
 }
 on({
   't-day': el => { const k = UI.tday || key(today()), n = key(addDays(parseKey(k), +el.dataset.v)); UI.tday = n > key(today()) ? key(today()) : n; UI.render(); },
+  't-add': el => {
+    const lg = dayLog(el.dataset.d, true), id = el.dataset.v; lg.t = lg.t || {};
+    lg.t[id] = Math.round(((lg.t[id] || 0) + +el.dataset.n) * 1e4) / 1e4; save(); UI.render();
+  },
   't-new': () => trackerForm({ dir: 'up', goal: null }),
   't-edit': el => { const t = TR().find(x => x.id === el.dataset.v); if (t) trackerForm(t); },
   't-off': el => { const t = TR().find(x => x.id === el.dataset.v); if (!t) return; t.off = true; save(); toast(`«${t.name}» убран. Вернуть — внизу раздела «Трекеры» или в «Настройках» → «Функции приложения».`); UI.render(); },
@@ -288,7 +293,7 @@ export const RCHANGES = {
    ========================================================================= */
 export function viewSeason() {
   const si = season(), B = badges(si), got = B.filter(b => b.got);
-  let h = head('Сезон «Winter Arc»', `${esc(fmt(parseKey(si.start), { day: 'numeric', month: 'long' }))} — ${esc(fmt(parseKey(si.end), { day: 'numeric', month: 'long', year: 'numeric' }))}. Даты сезона — в «Настройках».`, rmBtn('challenge'));
+  let h = head('Сезон «Winter Arc»', `${esc(fmt(parseKey(si.start), { day: 'numeric', month: 'long' }))} — ${esc(fmt(parseKey(si.end), { day: 'numeric', month: 'long', year: 'numeric' }))} Даты сезона — в «Настройках».`, rmBtn('challenge'));
   if (si.over) h += `<div class="banner">${ic('trophy')}<div class="grow"><b>Сезон завершён.</b> Ниже — итоги. Новый сезон начинается сменой дат в «Настройках» → «День и планировщик».</div></div>`;
   h += `<div class="grid g4"><div class="stat"><b>${Math.min(si.passed + 1, si.len)}<small class="mu" style="font-size:14px"> / ${si.len}</small></b><span>день сезона</span></div><div class="stat"><b>${si.p === null ? '—' : si.p + '%'}</b><span>среднее выполнение</span></div><div class="stat"><b>${si.best}</b><span>лучшая серия от 60%</span></div><div class="stat"><b>${si.perfect}</b><span>${plural(si.perfect, 'идеальный день', 'идеальных дня', 'идеальных дней')}</span></div></div>`;
   h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Этапы</h2><span class="mu xs">этап пройден, если среднее выполнение в нём — от 60%</span></div>${si.stages.map((s, i) => `<div class="stage ${s.st}"><div class="row between"><b>${i + 1}. ${esc(s.name)}</b><span class="tag ${s.st === 'done' ? (s.passed ? 'ok' : 'warn') : s.st === 'now' ? 'ok' : ''}">${s.st === 'done' ? (s.passed ? 'пройден' : 'завершён') : s.st === 'now' ? 'идёт сейчас' : 'впереди'}</span></div><div class="mu xs">${esc(short(s.from))} — ${esc(short(s.to))}${s.p !== null ? ' · среднее ' + s.p + '%' : ''}</div><div class="bar" style="margin-top:6px"><i style="width:${s.p || 0}%"></i></div></div>`).join('')}</div>`;

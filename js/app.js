@@ -12,6 +12,7 @@ import { viewNotify, viewLook, viewData, viewSettings } from './sections.js';
 import { initAlarms } from './alarm.js';
 import { initPush } from './push.js';
 import { initAutoAlarms } from './notifysettings.js';
+import { nowNextInner } from './daycheck.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
 import { freezePast, trackMoves } from './schedule.js';
@@ -165,7 +166,7 @@ onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = 
   initFocus();
   // Перерисовка при смене дня, если вкладка открыта долго.
   let day = new Date().toDateString();
-  setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) render(); } }, 60000);
+  setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) render(); return; } const n = $('#nownext'); if (n) n.innerHTML = nowNextInner(); }, 60000);
   // localhost — тоже защищённый адрес: так офлайн-режим проверяется тестом (npm run e2e:offline).
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
