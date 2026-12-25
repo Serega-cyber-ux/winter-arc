@@ -68,3 +68,10 @@ test('сервер со старой базой (без столбцов клю�
   assert.equal(r.status, 200);
   assert.equal((await call(E, 'GET', `/alarms?d=${DEV}&k=${KEY}`)).status, 200);
 });
+
+test('сменили ссылку в приложении: новый ключ работает, старая ссылка — отказ', async () => {
+  const E = await synced([{ id: 'a', at: Date.now() + 60e3, title: 'Сейчас: A', body: '' }]), K2 = 'f'.repeat(32);
+  await call(E, 'PUT', '/sync', { device: DEV, sub: fakeBrowser().sub, akey: K2, tz: 'Europe/Kyiv', reminders: [{ id: 'a', at: Date.now() + 60e3, title: 'Сейчас: A', body: '' }] });
+  assert.equal((await call(E, 'GET', `/alarms?d=${DEV}&k=${KEY}`)).status, 403);
+  const r = await call(E, 'GET', `/alarms?d=${DEV}&k=${K2}`); assert.equal(r.status, 200); assert.match(await r.text(), /❄ Сейчас: A/);
+});

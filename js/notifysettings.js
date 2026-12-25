@@ -2,7 +2,7 @@
 // журнал уведомлений и способы получить свой звук на iPhone (будильники «Часов» через «Команды» и звук календаря).
 import { $, esc, toast, key, today, addDays, fmt } from './util.js';
 import { S, save, TONES, onChange } from './store.js';
-import { pushCfg } from './push.js';
+import { pushCfg, pushNewKey } from './push.js';
 import { REMIND_OPTS, remindersBetween, reminderHead, startAt } from './remind.js';
 import { UI, on, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
@@ -69,22 +69,25 @@ export function notifyIphone() {
       <div class="mu xs" style="margin-top:4px">Сохранили дело с напоминанием, перенесли его или отметили «Сделано» — приложение само запустит команду. iPhone на секунду откроет «Команды»; вернитесь в приложение смахиванием. Правки, которые будильников не касаются, команду не запускают.</div></div>
     <div style="margin-top:12px"><b class="sm">Сами в 06:00, 12:00 и 18:00</b>
       <div class="mu xs" style="margin:4px 0 8px">Автоматизация «Команд» три раза в день обновляет будильники без вас — даже если приложение закрыто. Список команда берёт с вашего push-сервера по личной ссылке (в ней ключ: не показывайте её другим).</div>
-      ${alarmsUrl() ? `<div class="row wrap" style="gap:8px"><input class="in t" readonly value="${esc(alarmsUrl())}" aria-label="Ссылка для команды" style="min-height:34px;padding:5px 8px;flex:1;min-width:180px;font-size:12px"><button class="btn sm" data-a="n-alarm-url">Скопировать ссылку</button></div>`
+      ${alarmsUrl() ? `<div class="row wrap" style="gap:8px"><button class="btn sm" data-a="n-alarm-url">Скопировать ссылку</button><button class="btn sm ghost" data-a="n-alarm-newurl">Сменить ссылку</button></div><div class="mu xs" style="margin-top:6px">Ссылка здесь не показывается, чтобы она не попала на скриншот. Если её кто-то увидел — смените: старая сразу перестанет работать.</div>`
         : `<div class="banner" style="margin:0">${ic('bell')}<div class="grow sm">${pushCfg() ? 'Ссылка появится после следующей отправки напоминаний на сервер — откройте приложение с интернетом.' : 'Нужен подключённый push-сервер — карточка «Push-уведомления» выше. Без него работает «Сразу при сохранении» и кнопка «Обновить будильники».'}</div></div>`}</div>
     <details style="margin-top:10px"><summary class="sm" style="cursor:pointer">Как один раз создать команду (5 минут)</summary><ol class="sm" style="margin:8px 0 0;padding-left:20px;line-height:1.6">
       <li>Приложение <b>«Команды» (Shortcuts)</b> → <b>+</b> → назовите команду <b>${esc(scName())}</b> (точно как в поле выше). Если команда уже есть — откройте её, удалите старые шаги и соберите заново.</li>
-      <li><b>«Если» (If)</b>: <b>«Ввод команды» (Shortcut Input)</b> → <b>«не имеет значения» (does not have any value)</b>. Внутрь «Если» — <b>«Получить содержимое URL» (Get Contents of URL)</b> со ссылкой из блока выше. В <b>«Иначе» (Otherwise)</b> — действие <b>«Текст» (Text)</b>, в нём <b>«Ввод команды»</b>.</li>
-      <li>После «Конец» (End If): <b>«Получить все будильники» (Get All Alarms)</b> → <b>«Повторить с каждым» (Repeat with Each)</b>. Внутрь: <b>«Если»</b> <b>«Объект повтора» → «Метка» (Repeat Item → Label)</b> <b>«начинается с» (begins with)</b> <b>${MARK}</b> → <b>«Удалить будильник» (Delete Alarm)</b> — объект повтора. Если такого действия нет — <b>«Переключить будильник» (Toggle Alarm)</b> → «Выкл.».</li>
-      <li>После повтора: <b>«Разделить текст» (Split Text)</b> — <b>«Результат Если» (If Result)</b>, разделитель <b>«Новые строки» (New Lines)</b>.</li>
-      <li><b>«Повторить с каждым»</b> для результата шага 4. Внутрь: <b>«Если»</b> «Объект повтора» <b>«содержит» (contains)</b> <b>|</b>. Внутрь этого «Если»:</li>
-      <li><b>«Разделить текст»</b>: «Объект повтора», разделитель <b>«Свой» (Custom)</b> — символ <b>|</b>. Затем <b>«Получить объект из списка» (Get Item from List)</b> → «Первый объект» (время) и ещё раз → «Последний объект» (метка).</li>
-      <li><b>«Создать будильник» (Create Alarm)</b>: время — первый объект, метка — последний.</li>
-      <li>Готово. Нажмите здесь «Обновить будильники» — при первом запуске iPhone спросит разрешения, разрешите «Всегда».</li></ol></details>
+      <li><b>If</b> («Если»): <b>Shortcut Input</b> («Ввод команды») → <b>does not have any value</b> («не имеет значения»). Между If и Otherwise — <b>Get Contents of URL</b> («Получить содержимое URL») со ссылкой из блока выше. Между Otherwise и End If — <b>Text</b> («Текст»), в нём <b>Shortcut Input</b>.</li>
+      <li>После End If: <b>Find Alarms</b> («Найти будильники») → <b>Add Filter</b>: <b>Label contains ${MARK}</b>. Значок скопируйте: <button class="btn sm" data-a="n-alarm-mark">Скопировать ${MARK}</button> — снежинка с клавиатуры может не подойти. Без фильтра команду не запускайте: она удалит все ваши будильники.</li>
+      <li><b>If</b>: переменная <b>Alarms</b> из шага 3 → <b>has any value</b> («имеет любое значение»). Внутрь — <b>Delete Alarms</b> («Удалить будильники») с той же переменной <b>Alarms</b>.</li>
+      <li>После End If: <b>Split Text</b> («Разделить текст») — <b>If Result</b> («Результат Если») от <b>самого первого</b> If, разделитель <b>New Lines</b>.</li>
+      <li><b>Repeat with Each</b> («Повторить с каждым») для <b>Split Text</b>. Внутрь — <b>If</b>: <b>Repeat Item</b> («Объект повтора») <b>contains</b> <b>|</b>. Внутрь этого If добавьте шаги 7–9.</li>
+      <li><b>Split Text</b>: <b>Repeat Item</b>, разделитель <b>Custom</b> («Свой») — <b>|</b>.</li>
+      <li><b>Get Item from List</b> («Получить объект из списка») дважды: <b>First Item</b> (время) и <b>Last Item</b> (название) — оба из <b>Split Text</b> шага 7.</li>
+      <li><b>Add Alarm</b> («Создать будильник»): время — <b>Item from List</b> от First Item, название — <b>Item from List</b> от Last Item.</li>
+      <li>Готово. Нажмите здесь «Обновить будильники» — при первом запуске iPhone спросит разрешения, разрешите «Всегда» (Always Allow). На вопрос об удалении проверьте, что у всех будильников есть ${MARK}, и нажмите <b>Delete Always</b>. Если такой кнопки нет: Настройки iPhone → Приложения → Команды → Дополнения → разрешить удаление без подтверждения.</li></ol></details>
     <details style="margin-top:8px"><summary class="sm" style="cursor:pointer">Как настроить запуск в 6, 12 и 18 часов (3 минуты)</summary><ol class="sm" style="margin:8px 0 0;padding-left:20px;line-height:1.6">
       <li>«Команды» → вкладка <b>«Автоматизация» (Automation)</b> → <b>+</b> → <b>«Время суток» (Time of Day)</b> → <b>06:00</b>, <b>«Ежедневно» (Daily)</b>.</li>
       <li>Отметьте <b>«Выполнять сразу» (Run Immediately)</b>, «Уведомлять при выполнении» можно выключить → «Далее».</li>
       <li>Действие <b>«Запустить команду» (Run Shortcut)</b> → <b>${esc(scName())}</b>. Ввод не задавайте — без него команда сама заберёт список по ссылке.</li>
-      <li>Повторите для <b>12:00</b> и <b>18:00</b>.</li></ol>
+      <li>Повторите для <b>12:00</b> и <b>18:00</b>.</li>
+      <li>Чтобы прозвеневшие будильники исчезали сразу: так же добавьте автоматизацию <b>«Будильник» (Alarm)</b> → <b>Any Alarm</b>, <b>Is Stopped</b> («остановлен») с действием <b>Run Shortcut</b> → <b>${esc(scName())}</b>, поле Input (ввод) — пустое.</li></ol>
       <div class="mu xs" style="margin-top:6px">Будильник «Часов» ставится без даты, поэтому команда ставит только то, что прозвенит в ближайшие 24 часа; остальное — следующий запуск. Если в момент запуска iPhone заблокирован, iOS может выполнить автоматизацию при разблокировке.</div></details>
     <div class="prev-sec"><b class="sm">Способ 2. Звук календаря</b>
     <div class="mu xs" style="margin-top:4px">${isOn('ics') ? 'Скачайте файл в карточке «Экспорт в календарь телефона» выше — напоминания придут из «Календаря».' : 'Нужна функция «Экспорт в календарь телефона» (сейчас убрана): с её файлом напоминания придут из «Календаря».'} Звук для них: <b>Настройки iPhone → Звуки, тактильные сигналы → Предупреждения календаря</b> → любой звук или свой рингтон. Это один звук для всего календаря.</div></div>
@@ -186,6 +189,15 @@ on({
     UI.modal = { alarms: sp.ok.map(l => l + ' · ' + day) };
   },
   'n-alarms-ok': () => { closeModal(); runAlarms(alarmEntries()); },
+  'n-alarm-mark': async () => { try { await navigator.clipboard.writeText(MARK); toast('Значок скопирован', 'ok'); } catch (e) { window.prompt('Скопируйте значок:', MARK); } },
+  'n-alarm-newurl': () => openModal(`<div class="card-h"><h2>Сменить ссылку?</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
+      <div class="mu sm" style="margin:6px 0 12px">Старая ссылка сразу перестанет работать. Скопируйте новую и вставьте её в команду <b>${esc(scName())}</b> → «Get Contents of URL». Сделайте это сразу: со старой ссылкой запуск по расписанию уберёт будильники ${MARK} и не поставит новые.</div>
+      <div class="acts"><button class="btn p" data-a="n-alarm-newurl-ok">Сменить</button><button class="btn ghost" data-a="close">Отмена</button></div>`),
+  'n-alarm-newurl-ok': async el => {
+    if (el && el.disabled) return; if (el) el.disabled = true;
+    try { await pushNewKey(); closeModal(); UI.render(); toast('Ссылка сменена. Нажмите «Скопировать ссылку» и вставьте её в команду', 'ok'); }
+    catch (e) { if (el) el.disabled = false; toast('Не удалось сменить, прежняя ссылка работает. ' + (e.message || ''), 'bad'); }
+  },
   'n-alarm-url': async () => { const u = alarmsUrl(); if (!u) return; try { await navigator.clipboard.writeText(u); toast('Ссылка скопирована — вставьте её в «Получить содержимое URL»', 'ok'); } catch (e) { window.prompt('Скопируйте ссылку:', u); } }
 });
 export const NCHANGES = {
