@@ -11,6 +11,7 @@ import { SCHANGES, restoreDialog } from './settings.js';
 import { viewNotify, viewLook, viewData, viewSettings } from './sections.js';
 import { initAlarms } from './alarm.js';
 import { initPush } from './push.js';
+import { initAutoAlarms } from './notifysettings.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
 import { freezePast, trackMoves } from './schedule.js';
@@ -158,6 +159,7 @@ onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = 
   render(); lastN = schedN() + (isLow() ? 'l' : ''); remember();
   if (restored) toast('Данные восстановлены из резервного хранилища браузера.', 'ok');
   initAlarms();
+  initAutoAlarms(); // будильники iPhone сразу при сохранении — если включено в «Уведомлениях»
   initPush();
   initSync(); // выключена по умолчанию: без кода ни одного запроса
   initFocus();

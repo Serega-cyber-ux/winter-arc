@@ -66,7 +66,7 @@ export async function pushConnect(url) {
   if (sub && !sameKey(sub.options && sub.options.applicationServerKey, appKey)) { await sub.unsubscribe(); sub = null; }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
   const old = pushCfg();
-  setCfg({ url, device: (old && old.device) || randomHex(16), last: 0, error: '' });
+  setCfg({ url, device: (old && old.device) || randomHex(16), akey: (old && old.akey) || randomHex(16), last: 0, error: '' });
   return pushSync(true);
 }
 
@@ -82,7 +82,10 @@ export async function pushSync(loud = false, keepalive = false) {
     if (!sub) throw new Error('Подписка браузера на push потеряна — подключите сервер заново.');
     lastSub = sub; dirty = false;
     const list = pushPayload(Date.now(), snoozedLocal(), testAt());
-    await api(c.url, 'PUT', '/sync', { device: c.device, server: c.url, sub, reminders: list }, keepalive);
+    // Ключ личной ссылки для будильников iPhone (GET /alarms) — создаётся один раз; пояс — для времени будильников.
+    if (!c.akey) { c.akey = randomHex(16); setCfg({ ...pushCfg(), akey: c.akey }); }
+    let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    await api(c.url, 'PUT', '/sync', { device: c.device, server: c.url, sub, reminders: list, akey: c.akey, tz }, keepalive);
     setCfg({ ...pushCfg(), last: Date.now(), error: '' });
     return list.length;
   } catch (e) {

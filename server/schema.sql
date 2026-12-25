@@ -3,7 +3,9 @@ CREATE TABLE IF NOT EXISTS devices (
   id TEXT PRIMARY KEY,          -- случайный идентификатор устройства (32 hex), создаётся приложением
   sub TEXT NOT NULL,            -- подписка браузера (JSON: endpoint и ключи)
   server TEXT,                  -- адрес этого сервера, как его видит приложение (для кнопки «Отложить»)
-  updated INTEGER               -- время последней синхронизации, мс
+  updated INTEGER,              -- время последней синхронизации, мс
+  akey TEXT,                    -- хэш ключа ссылки для будильников iPhone (GET /alarms)
+  tz TEXT                       -- часовой пояс устройства (для времени будильников)
 );
 CREATE TABLE IF NOT EXISTS reminders (
   device TEXT NOT NULL,
