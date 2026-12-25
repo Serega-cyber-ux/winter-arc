@@ -91,3 +91,38 @@ test('список на сервер уходит с ключом ссылки �
   assert.equal(alarmsUrl(), `https://push.example.dev/alarms?d=${'a'.repeat(32)}&k=${bodies[0].akey}`);
   localStorage.removeItem('wa3:push'); delete navigator.serviceWorker; delete globalThis.PushManager;
 });
+
+/* ---------- «Сменить ссылку» ---------- */
+const PUSH = { url: 'https://push.example.dev', device: 'a'.repeat(32), akey: 'b'.repeat(32), last: 1, error: '' };
+const withPush = async (fetchFn, fn) => {
+  fresh(); localStorage.setItem('wa3:push', JSON.stringify(PUSH));
+  globalThis.PushManager = function () {};
+  navigator.serviceWorker = { ready: Promise.resolve({ pushManager: { getSubscription: async () => ({ toJSON: () => ({ endpoint: 'https://push.example.com/x', keys: { p256dh: 'p', auth: 'a' } }) }) } }) };
+  globalThis.fetch = fetchFn;
+  try { await fn(await import('../js/push.js')); } finally { localStorage.removeItem('wa3:push'); delete navigator.serviceWorker; delete globalThis.PushManager; }
+};
+
+test('сменить ссылку: на сервер уходит новый ключ, ссылка другая, устройство то же', async () => {
+  const bodies = [];
+  await withPush(async (u, i) => { bodies.push(JSON.parse(i.body)); return new Response('{"ok":true}', { status: 200 }); }, async ({ pushNewKey, pushCfg }) => {
+    await pushNewKey();
+    assert.match(pushCfg().akey, /^[a-f0-9]{32}$/); assert.notEqual(pushCfg().akey, PUSH.akey);
+    assert.equal(bodies.at(-1).akey, pushCfg().akey); assert.equal(pushCfg().device, PUSH.device);
+  });
+});
+
+test('сменить ссылку без интернета или без push: ошибка, прежняя ссылка остаётся рабочей', async () => {
+  await withPush(async () => { throw new Error('offline'); }, async ({ pushNewKey, pushCfg }) => {
+    await assert.rejects(pushNewKey()); assert.equal(pushCfg().akey, PUSH.akey);
+    delete globalThis.PushManager; // push недоступен: список не отправляется, ключ менять нельзя
+    await assert.rejects(pushNewKey()); assert.equal(pushCfg().akey, PUSH.akey);
+  });
+});
+
+test('на экране ключ и устройство скрыты — скриншот настроек не выдаёт ссылку', async () => {
+  const { notifyIphone } = await import('../js/notifysettings.js');
+  fresh(); localStorage.setItem('wa3:push', JSON.stringify(PUSH));
+  const h = notifyIphone(); localStorage.removeItem('wa3:push');
+  assert.ok(!h.includes(PUSH.akey) && !h.includes(PUSH.device), 'ключа нет в разметке');
+  assert.match(h, /data-a="n-alarm-url"/); assert.match(h, /data-a="n-alarm-newurl"/);
+});

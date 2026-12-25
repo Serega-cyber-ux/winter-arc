@@ -100,6 +100,15 @@ export async function pushSync(loud = false, keepalive = false) {
   }
 }
 
+// Новый ключ личной ссылки (GET /alarms): сервер принимает его вместе со списком, и старая ссылка перестаёт работать.
+// Сервер недоступен — остаётся прежний ключ: ссылка в команде не ломается.
+export async function pushNewKey() {
+  const c = pushCfg();
+  if (!c || pushSupport() !== 'ok') throw new Error('Push на этом устройстве не подключён.');
+  setCfg({ ...c, akey: randomHex(16) });
+  try { await pushSync(true); } catch (e) { setCfg({ ...pushCfg(), akey: c.akey }); throw e; }
+}
+
 export async function pushDisconnect() {
   const c = pushCfg();
   if (c) try { await api(c.url, 'DELETE', '/device', { device: c.device }); } catch (e) {}
