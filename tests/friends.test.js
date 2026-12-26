@@ -19,7 +19,7 @@ const swap = o => { const cur = localStorage.getItem(LS); o ? localStorage.setIt
 async function pair() { const env = world(); data(); await Fr.createGroup(SRV, 'Аня'); const link = Fr.linkOf(Fr.group()), A = swap(null); await Fr.joinGroup(link, 'Боря'); const B = swap(A); return { env, link, A, B }; }
 
 test('без группы — ни одного запроса; карточка объясняет, что увидят друзья', async () => {
-  world(); data(); await Fr.refresh(); assert.equal(sent.length, 0); assert.match(Fr.friendsCard(), /только имя, процент дня и серию/);
+  world(); data(); await Fr.refresh(); assert.equal(sent.length, 0); assert.match(Fr.friendsCard(), /каждый выбирает сам/);
 });
 test('друзья видят только имя, процент, серию и дату; сервер не видит и этого', async () => {
   const { env } = await pair(); assert.deepEqual(Object.keys(Fr.myData('Аня')).sort(), ['d', 'n', 'p', 's']); assert.equal(Fr.myData('Аня').p, 50);
@@ -52,4 +52,28 @@ test('имя с разметкой экранируется; выключенн�
 });
 test('вошёл по ссылке во время старта — после старта в «Просто» друзья остаются', async () => {
   const { applyMode, isOn } = await import('../js/features.js'); world(); fresh(); applyMode('simple'); assert.equal(isOn('friends'), false); await Fr.createGroup(SRV, 'Аня'); applyMode('simple'); assert.equal(isOn('friends'), true);
+});
+
+test('что показывать: вошедшие раньше — только процент; «Цифры» — без названий; «План» — с названиями, но без заметок и дневника', async () => {
+  data(); const c = S.cfg; c.habits.push({ id: 'h1', title: 'Тайная привычка', cat: 'other', days: [0, 1, 2, 3, 4, 5, 6] }); dayLog(T).h.h1 = 1; dayLog(T).j = { mood: 2 };
+  assert.deepEqual(Object.keys(Fr.myData('А', undefined)).sort(), ['d', 'n', 'p', 's']);
+  const n = Fr.myData('А', 'nums'); assert.deepEqual([n.dn, n.tt, n.hd, n.ht, n.w.length, n.w[6]], [2, 3, 1, 1, 7, 67]); assert.ok(!/Секретное|Тайная|Личная|mood/.test(JSON.stringify(n)));
+  const p = Fr.myData('А', 'plan'); assert.deepEqual(p.i.map(x => x[0] + ':' + x[1]).sort(), ['Второе:0', 'Секретное дело:1', 'Тайная привычка:1']); assert.ok(!/Личная|mood/.test(JSON.stringify(p)));
+});
+test('длинный план помещается в запись сервера; остаток показан числом', async () => {
+  world(); const c = data(); for (let i = 0; i < 40; i++) c.schedule.push(sched('Очень длинное название дела номер ' + i, '', '', { id: 'x' + i }));
+  await Fr.createGroup(SRV, 'Аня', 'plan'); const m = Fr.group().list[0]; assert.ok(m.i.length > 5 && m.m + m.i.length === 42); assert.equal(Fr.group().err, '');
+});
+test('друг видит подробности; уменьшил показ — подробности пропали; сортировка по неделе', async () => {
+  const p = await pair(); await Fr.refresh(); await Fr.decide(Fr.group().list.find(m => !m.me).id, true); await Fr.setLevel('plan'); const A = swap(p.B); await Fr.refresh(); UI.frOpen = Fr.group().list.map(m => m.id); UI.frSort = 'wa';
+  let h = Fr.friendsCard(); assert.match(h, /План на сегодня/); assert.match(h, /Секретное дело/); assert.match(h, /1 из 2/); assert.match(h, /Показывает только процент|Вы показываете только процент/); assert.doesNotMatch(h, /undefined|NaN/);
+  const B = swap(A); await Fr.setLevel('min'); swap(B); await Fr.refresh(); h = Fr.friendsCard(); assert.ok(!/Секретное/.test(h)); UI.frOpen = []; UI.frSort = 'p';
+});
+test('чужие данные проверяются: разметка и мусор не ломают карточку', () => {
+  const d = Fr.cleanData({ n: '<b>x', p: 1e9, s: -5, d: 'x', w: ['a', 200, null], wa: 'y', i: [['<img src=x>', 7, 'bad'], 5], m: 'z' });
+  assert.deepEqual([d.p, d.s, d.d, d.w, d.wa, d.i, d.m], [100, 0, '', [null, 100, null], null, [['<img src=x>', 0, '']], 0]); assert.equal(Fr.cleanData('x'), null);
+});
+test('открыта другая конфигурация: смена показа не отправляет друзьям её данные', async () => {
+  await pair(); S.root = { list: [{ id: Fr.group().cfg }] }; const n = sent.length; fresh(); assert.notEqual(S.cfg.meta.id, Fr.group().cfg); S.root = { list: [{ id: Fr.group().cfg }, S.cfg] };
+  await assert.rejects(Fr.setLevel('plan'), /конфигурац/); assert.equal(sent.length, n);
 });

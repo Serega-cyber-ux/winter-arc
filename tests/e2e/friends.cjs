@@ -20,11 +20,13 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), SHOT = pro
   const link = await A.evaluate(async () => { const f = await import('/js/friends.js'); return f.linkOf(f.group()); });
   const B = await person(430, 932, link);
   ok(await B.inputValue('#fr-link') === link && !(await B.evaluate(() => location.hash)), 'ссылка открывает окно входа, секрет убран из адреса'); await shot(B, 1);
-  await B.fill('#fr-name', 'Боря'); await act(B, '[data-a="fr-join"]'); ok(/Заявка отправлена/.test(await card(B)) && !/Аня/.test(await card(B)), 'до подтверждения никого не видно');
+  await B.selectOption('#fr-lvl', 'plan'); await B.fill('#fr-name', 'Боря'); await act(B, '[data-a="fr-join"]'); ok(/Заявка отправлена/.test(await card(B)) && !/Аня/.test(await card(B)), 'до подтверждения никого не видно');
   await B.evaluate(() => { document.querySelector('[data-a="go"][data-v="home"]').click(); }); await act(B, '[data-a="start-skip-all"]'); await go(B); ok(await B.$('#friends') !== null, 'после старта в «Просто» карточка осталась');
   await act(A, '#friends [data-a="fr-now"]'); await shot(A, 2); await act(A, '[data-a="fr-ok"]');
   await A.evaluate(async () => { const s = await import('/js/store.js'), u = await import('/js/util.js'); s.dayLog(u.key(u.today()), true).h.h = 1; s.save(); }); await act(A, '#friends [data-a="fr-now"]');
   await act(B, '[data-a="fr-now"]'); const t = await card(B); ok(/Аня/.test(t) && /100%/.test(t) && !/Тайная/.test(t), 'друг видит имя, процент и серию'); await shot(B, 3); await shot(A, 4);
+  await act(A, '#friends .fr-h'); await act(B, '.fr .fr-h'); const D = await card(B); ok(/привычки/.test(D) && /неделя/.test(D) && !/Тайная/.test(D), '«Цифры»: подробности без названий'); await shot(B, 5);
+  await act(A, '#friends .fr-h[aria-expanded=false]'); await A.selectOption('#friends #fr-lvl', 'plan'); await A.waitForTimeout(600); await act(B, '[data-a="fr-now"]'); ok(/Тайная привычка/.test(await card(B)), 'разрешил «План дня» — видно, что сделано'); await shot(B, 6); await shot(A, 7);
   for (const [w, h] of [[320, 568], [932, 430], [1280, 800]]) { await A.setViewportSize({ width: w, height: h }); await A.waitForTimeout(150); ok(await A.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#friends *')].every(e => e.getBoundingClientRect().right <= innerWidth)), `${w}×${h}: ничего не вылезает`); }
   await B.reload(); await B.waitForTimeout(600); await go(B); ok(/Аня/.test(await card(B)), 'после перезагрузки группа на месте');
   await act(B, '[data-a="fr-leave"]'); ok(/Создать группу/.test(await card(B)) && env.DB.raw.prepare('SELECT count(*) AS n FROM grp_members').get().n === 1, 'выход удалил запись на сервере');
