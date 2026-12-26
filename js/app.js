@@ -15,7 +15,7 @@ import { initAutoAlarms } from './notifysettings.js';
 import { nowNextInner } from './daycheck.js';
 import './search.js';
 import { initUpdate, updateBar } from './update.js';
-import { initFriends } from './friends.js';
+import { initFriends, FCHANGES } from './friends.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
 import { freezePast, trackMoves } from './schedule.js';
@@ -43,7 +43,7 @@ const grouped = list => GROUPS.map(([g, name]) => { const L = list.filter(t => t
 // Нижняя панель телефона: «Главная» и три первых включённых раздела планирования, остальное — в «Ещё».
 const MOBILE_ORDER = ['home', 'schedule', 'tasks', 'habits', 'goals', 'calendar', 'stats'];
 const mobile = () => MOBILE_ORDER.filter(tabOn).slice(0, 4);
-const ALL_CHANGES = { ...CHANGES, ...PCHANGES, ...SCHANGES };
+const ALL_CHANGES = { ...CHANGES, ...PCHANGES, ...SCHANGES, ...FCHANGES };
 
 function nav() {
   $('#side').innerHTML = `<div class="brand">WINTER ARC</div><div class="brand-sub">система дисциплины и прогресса</div>
