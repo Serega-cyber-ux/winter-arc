@@ -150,7 +150,20 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .dlt{font-style:normal;font-weight:700;color:var(--muted)}.dlt.up{color:var(--ok)}
 
 /* ---------- сейчас / далее, отметить день ---------- */
-.nncard{margin-top:14px}
+.nncard{margin-top:calc(10px*var(--dens))}
+/* Строка прогресса под приветствием (вместо плиток). */
+.pline{display:block;width:100%;margin:0 0 calc(10px*var(--dens));padding:0;border:0;background:none;color:var(--muted);font-size:13px;text-align:left}
+button.pline{cursor:pointer}
+.pline .pl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 14px}.pline b{color:var(--text);font-size:15px;font-variant-numeric:tabular-nums}
+.pline .bar{display:block;height:4px;margin-top:6px}
+main[data-tab=home] .top{margin-bottom:8px}
+.dash .card+.banner{margin:calc(12px*var(--dens)) 0 0}.dash .banner+.card{margin-top:calc(12px*var(--dens))}
+/* Подсказка быстрого ввода: когда поле активно и первые несколько раз. */
+.qhint{display:none;margin-top:6px}.quick.hint .qhint,.quick:has(#q-in:focus) .qhint{display:block}
+.pacts{gap:8px;margin-top:10px}.items+.pacts+.offset,.pacts+.offset{margin:10px 0 0!important}
+.uacts{gap:8px;margin-top:8px}
+/* «На завтра» в строке плана — в размер меток, область нажатия больше. */
+.tag.mv{border:1px solid var(--border);background:none;color:var(--text);cursor:pointer;position:relative;font-family:inherit}.tag.mv::after{content:"";position:absolute;inset:-9px -4px}
 .nn{display:flex;align-items:center;gap:12px}.nn+.nn{margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
 #daycheck .ck{color:var(--muted)}#daycheck .ck.yes{border-color:var(--accent);color:var(--accent)}
 
@@ -181,6 +194,7 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .modal .acts{display:flex;gap:8px;flex-wrap:wrap;margin:18px calc(-1*var(--mp)) calc(-1*var(--mp));padding:12px var(--mp) var(--mp);position:sticky;bottom:calc(-1*var(--mp));z-index:5;background:inherit;border-top:1px solid var(--border)}
 #toasts{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 .toast{background:var(--surface2);border:1px solid var(--border);padding:9px 15px;border-radius:var(--radius-sm);font-size:13.5px;box-shadow:var(--shadow);animation:rise var(--dur) both;max-width:90vw}
+.toast.act{pointer-events:auto;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;width:min(520px,calc(100vw - 28px));justify-content:flex-end}.toast.act .grow{flex:1 1 200px}.toast.warn{border-color:var(--warn)}
 .toast.bad{border-color:var(--bad)}.toast.ok{border-color:var(--ok)}
 .banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 14px;border-radius:var(--radius-sm);border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);margin-bottom:14px;font-size:13.5px}
 .banner.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
@@ -369,6 +383,14 @@ div.feat-g{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:va
 .card-h{flex-wrap:wrap}
 .tag{max-width:100%;white-space:normal}
 @media (max-width:560px){.btn{white-space:normal;text-align:center;line-height:1.2;max-width:100%}}
+
+/* Главная на телефоне — плотнее: план и привычки начинаются выше. */
+@media (max-width:560px){
+  main[data-tab=home] .card{padding:calc(13px*var(--dens)) 14px}main[data-tab=home] .card+.card,.nncard{margin-top:calc(10px*var(--dens))}
+  main[data-tab=home] .dash{margin-top:calc(10px*var(--dens))!important}main[data-tab=home] .card-h{margin-bottom:9px}
+  main[data-tab=home] .items{gap:6px}main[data-tab=home] .item{padding:calc(7px*var(--dens)) 10px;gap:10px}main[data-tab=home] .item .tm{width:46px}
+  main[data-tab=home] .nn+.nn{margin-top:8px;padding-top:8px}
+}
 
 /* Напоминание, время которого уже прошло, выбрать нельзя. */
 .chip.past{opacity:.4;cursor:not-allowed}

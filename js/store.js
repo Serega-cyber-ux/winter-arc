@@ -170,6 +170,8 @@ export function normalize(raw) {
     if (d.t && typeof d.t === 'object') { const t = {}; Object.keys(d.t).slice(0, 100).forEach(x => { const v = +d.t[x]; if (d.t[x] !== null && d.t[x] !== '' && Number.isFinite(v) && Math.abs(v) < 1e9) t[str(x, 40)] = v; }); if (Object.keys(t).length) o.t = t; }
     // Перенесённые с этого дня дела: { id: { k: 'task'|'event', t: название, c: категория } }.
     if (d.mv && typeof d.mv === 'object') { const v = {}; Object.keys(d.mv).slice(0, 200).forEach(x => { const m = d.mv[x] || {}; if (m.k === 'task' || m.k === 'event') v[str(x, 60)] = { k: m.k, t: str(m.t, 160), c: str(m.c, 40) }; }); if (Object.keys(v).length) o.mv = v; }
+    // Значки, полученные в этот день: { id: 1 }.
+    if (d.bg && typeof d.bg === 'object') { const b = {}; Object.keys(d.bg).slice(0, 50).forEach(x => { if (/^[a-z]+\d+$/.test(x)) b[x] = 1; }); if (Object.keys(b).length) o.bg = b; }
     if (d.fz && typeof d.fz === 'object') { const z = {}; Object.keys(d.fz).slice(0, 200).forEach(x => { const v = Math.round(+d.fz[x]); if (v > 0 && v <= 86400) z[str(x, 60)] = v; }); if (Object.keys(z).length) o.fz = z; }
     c.log[k] = o;
   });

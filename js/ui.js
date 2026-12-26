@@ -16,6 +16,17 @@ export const head = (title, sub, right = '') => `<div class="top"><div><h1>${tit
 export const emptyBox = (icon, text, btn = '') => `<div class="empty">${ic(icon)}<div>${text}</div>${btn ? `<div style="margin-top:14px">${btn}</div>` : ''}</div>`;
 export const sw = (id, checked, act) => `<label class="switch"><input type="checkbox" id="${id}" ${checked ? 'checked' : ''} data-c="${act}"><span></span></label>`;
 
+// Уведомление с кнопкой «Отменить» (и, если нужно, ещё одной): живёт 8 секунд, отменяет только последнее действие.
+export function toastUndo(text, undo, kind = '', extra = '') {
+  UI.undo = undo;
+  const box = $('#toasts'); if (!box) return;
+  box.querySelectorAll('.toast.act').forEach(e => e.remove());
+  const el = document.createElement('div');
+  el.className = 'toast act ' + kind; el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="grow">${esc(text)}</span><div class="row">${extra}<button class="btn sm" data-a="undo-last">${ic('undo')} Отменить</button></div>`;
+  box.appendChild(el); setTimeout(() => el.remove(), 8000);
+}
+
 /* ---------- модальные окна ---------- */
 export function openModal(html, wide = false) {
   $('#modal').innerHTML = `<div class="ov" data-a="close-ov"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;

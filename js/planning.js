@@ -18,10 +18,14 @@ const long = k => fmt(parseKey(k), { weekday: 'short', day: 'numeric', month: 'l
    Быстрый ввод
    ========================================================================= */
 const quickKinds = () => [['task', 'задачей', isOn('tasks')], ['event', 'разовым делом', isOn('schedule')], ['sched', 'регулярным делом', isOn('schedule')]].filter(k => k[2]);
+// Подсказка под строкой видна, когда поле активно, и первые три раза, пока человек не освоился.
+const QUSED = 'wa3:q-used';
+const qUsed = () => { try { return +localStorage.getItem(QUSED) || 0; } catch (e) { return 0; } };
+const qHint = () => qUsed() < 3 && S.cfg.tasks.length + S.cfg.events.length < 5;
 export function quickBar() {
   if (!isOn('quick') || !quickKinds().length) return '';
-  return `<div class="card quick"><div class="row" style="gap:8px"><input class="in grow" id="q-in" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Быстро: завтра 19:00 тренировка, напомни за 10 мин" aria-label="Быстрый ввод одной строкой"><button class="btn p" data-a="q-go" aria-label="Разобрать и добавить">${ic('plus')}<span class="hide-sm"> Добавить</span></button>${rmX('quick')}</div>
-    <div class="mu xs qhint" style="margin-top:6px">Дата, время, повтор и напоминание распознаются на устройстве, без интернета. Перед сохранением откроется форма — там всё можно поправить.</div></div>`;
+  return `<div class="card quick${qHint() ? ' hint' : ''}"><div class="row" style="gap:8px"><input class="in grow" id="q-in" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Быстро: завтра 19:00 тренировка, напомни за 10 мин" aria-label="Быстрый ввод одной строкой"><button class="btn p" data-a="q-go" aria-label="Разобрать и добавить">${ic('plus')}<span class="hide-sm"> Добавить</span></button>${rmX('quick')}</div>
+    <div class="mu xs qhint">Дата, время, повтор и напоминание распознаются на устройстве, без интернета. Перед сохранением откроется форма — там всё можно поправить.</div></div>`;
 }
 function openQuick(q, kind) {
   const kinds = quickKinds(); if (!kinds.length) return;
@@ -47,6 +51,7 @@ function quickGo() {
   // Название не распознано (например, «в пятницу») — открываем форму с исходным текстом, а не отказываем.
   if (!q.title) q.title = text.replace(/^\p{Ll}/u, c => c.toUpperCase()).slice(0, 160);
   el.value = '';
+  try { localStorage.setItem(QUSED, qUsed() + 1); } catch (e) { /* нет хранилища */ }
   openQuick(q, q.kind);
 }
 on({

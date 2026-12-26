@@ -16,6 +16,7 @@ import { nowNextInner } from './daycheck.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
 import { freezePast, trackMoves } from './schedule.js';
+import { keepBadges } from './progress.js';
 import { initSync } from './syncapp.js';
 
 // Разделы по группам: «Планирование» — ежедневное, «Прогресс» — статистика, дневник, трекеры, сезон,
@@ -74,7 +75,7 @@ on({
 // Перед любым действием прошедшие дни фиксируются: правка привычки или расписания сразу после полуночи
 // не должна задеть вчерашний день.
 // Заодно запоминаются даты дел до действия — чтобы перенос учёлся в итоге дня (schedule.js trackMoves).
-const keepHistory = () => { try { if (freezePast()) save(); trackMoves(); } catch (e) { console.error(e); } };
+const keepHistory = (first = false) => { try { const f = freezePast(); if ((f || first === true) && keepBadges() || f) save(); trackMoves(); } catch (e) { console.error(e); } };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   const fn = ACTIONS[el.dataset.a]; if (!fn) return;
@@ -151,10 +152,10 @@ window.addEventListener('drop', e => {
 });
 
 /* ---------- запуск ---------- */
-onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = null; keepHistory(); } });
+onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = null; keepHistory(true); } });
 (async () => {
   const { restored } = await boot();
-  keepHistory();
+  keepHistory(true);
   try { UI.legacyHidden = !!sessionStorage.getItem('wa3:legacy-hidden'); } catch (e) {}
   applyTheme(S.cfg.theme);
   render(); lastN = schedN() + (isLow() ? 'l' : ''); remember();
