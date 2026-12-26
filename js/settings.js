@@ -1,6 +1,7 @@
 // Карточки разделов «Настройки», «Персонализация» (имя), «Уведомления» (календарь, push) и «Данные»
 // (ключ ИИ, конфигурации, резервные копии, очистка) и их действия. Сами разделы собираются в sections.js.
 import { $, esc, uid, key, today, isTime, isKey, fmt, toast, downloadFile, clone } from './util.js';
+import { versionCard } from './update.js';
 import { S, save, switchTo, createConfig, deleteConfig, backupOne, backupAll, restore, restoreClashes, aiKey, emptyConfig, hasSnapshot, snapshot } from './store.js';
 import { PRESETS } from './themes.js';
 import { THCHANGES } from './appearance.js';
@@ -17,7 +18,7 @@ export const card = (t, body, sub = '', id = '') => `<div class="card"${id ? ` i
 const fileName = () => 'winter-arc-' + (S.cfg.meta.name || 'config').replace(/[^\p{L}\d]+/gu, '-').toLowerCase().slice(0, 30) + '-' + key(today()) + '.json';
 
 export function viewSettings() {
-  return head('Настройки', 'Какие функции нужны и как приложение строит ваш день: границы дня, планировщик, сезон и категории дел.') + featuresCard() + dayCard() + categoriesCard();
+  return head('Настройки', 'Какие функции нужны и как приложение строит ваш день: границы дня, планировщик, сезон и категории дел.') + featuresCard() + dayCard() + categoriesCard() + versionCard();
 }
 export function dayCard() {
   const c = S.cfg, st = c.settings;

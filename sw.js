@@ -3,21 +3,34 @@
 // а свежую докачиваем в фоне. После такой задержки минуту (SLOW) берём файлы сразу из копии — иначе каждый
 // следующий файл приложения ждал бы свои секунды. См. tests/e2e/offline.cjs.
 // Данные пользователя здесь не хранятся — только файлы приложения.
-const C = 'wa-pro-v33';
+const C = 'wa-pro-v34';
 const F = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icon-192.png', './icon-180.png', './icon-512.png',
-  './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js', './js/daycheck.js', './js/weekzoom.js','./js/tomorrow.js', './js/quicksave.js', './js/search.js', './js/friends.js', './js/comeback.js', './js/progress.js', './js/progressui.js', './js/start.js', './js/screeninfo.js', './js/sync.js', './js/syncmodel.js', './js/synccrypto.js', './js/syncapp.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js', './js/daycheck.js', './js/weekzoom.js','./js/tomorrow.js', './js/quicksave.js', './js/search.js', './js/friends.js', './js/update.js', './js/comeback.js', './js/progress.js', './js/progressui.js', './js/start.js', './js/screeninfo.js', './js/sync.js', './js/syncmodel.js', './js/synccrypto.js', './js/syncapp.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+// cache: 'reload' — мимо кэша браузера: GitHub Pages разрешает ему 10 минут отдавать прежние файлы.
+self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(F.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
+// Удаляем только свои старые копии: на этом же адресе github.io живут другие приложения, хранилище у них общее.
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(K => Promise.all(K.filter(k => k.startsWith('wa-pro-') && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(answer(e.request));
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.searchParams.has('check')) return;
+  // Настоящий адрес файла без метки запуска (см. stamp).
+  const scope = new URL('./', location.href).href, m = e.request.url.startsWith(scope) && /^run\/\d+\/(.*)$/.exec(e.request.url.slice(scope.length));
+  if (m) e.respondWith(answer(new Request(scope + m[1])));
+  else if (e.request.mode === 'navigate') e.respondWith(answer(e.request).then(stamp));
+  else e.respondWith(answer(e.request));
 });
+// Safari держит модули в памяти и по прежнему адресу подставляет старые файлы, минуя этот код. Поэтому у каждого
+// запуска свои адреса: run/<время>/js/app.js. Относительные ссылки внутри файлов ведут туда же.
+async function stamp(r) {
+  if (!r || !r.ok || !/text\/html/.test(r.headers.get('content-type') || '')) return r;
+  const html = (await r.text()).replace(/ (src|href)="(?:\.\/)?((?:js|css)\/)/g, ` $1="run/${Date.now()}/$2`);
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
 const WAIT = 3000, SLOW = 60e3;
 let slowUntil = 0;
 function answer(req) {
-  const net = fetch(req).then(r => { if (r.ok) { slowUntil = 0; const cp = r.clone(); caches.open(C).then(c => c.put(req, cp)); } return r; });
+  const net = fetch(req, req.mode === 'navigate' ? undefined : { cache: 'no-cache' }).then(r => { if (r.ok) { slowUntil = 0; const cp = r.clone(); caches.open(C).then(c => c.put(req, cp)); } return r; });
   return caches.match(req).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)).then(cached => {
     if (!cached) return net; // копии нет (первый запуск) — только сеть
     if (Date.now() < slowUntil) { net.catch(() => {}); return cached; } // сеть недавно не отвечала — сразу копия, сеть обновит её в фоне

@@ -9,6 +9,7 @@
     "serve": "python3 -m http.server 8080",
     "e2e:offline": "node tests/e2e/offline.cjs",
     "e2e:new": "node tests/e2e/newuser.cjs",
+    "e2e:update": "node tests/e2e/update.cjs",
     "e2e:friends": "node tests/e2e/friends.cjs"
   },
   "engines": {
