@@ -6,6 +6,7 @@
 // Переменные окружения (wrangler secret put …): VAPID_PUBLIC, VAPID_PRIVATE (строка из npm run keys или JWK), VAPID_SUBJECT (mailto:…).
 // Необязательно: ALLOWED_ORIGIN — адрес приложения (например https://user.github.io), чтобы принимать запросы только с него.
 import { sendPush, checkVapid } from './webpush.js';
+import { handleGroup, cleanGroups } from './group.js';
 import { handleSync, spaceOf, remindAct, filterByActs } from './sync.js';
 
 const GRACE = 2 * 3600e3;          // старше — уже не отправляем
@@ -116,6 +117,8 @@ async function handle(req, env) {
   let b = {}; if (req.method !== 'GET') { try { b = await req.json(); } catch (e) { return json({ error: 'json' }, 400, h); } }
   // Синхронизация между устройствами (зашифрованные записи) — см. sync.js.
   if (req.method === 'POST' && pathname.startsWith('/s/')) return handleSync(pathname, b, env.DB, (o, st) => json(o, st, h), now);
+  // Челлендж с друзьями — см. group.js.
+  if (req.method === 'POST' && pathname.startsWith('/g/')) return handleGroup(pathname, b || {}, env.DB, (o, st) => json(o, st, h), now);
   if (!isDevice(b.device)) return json({ error: 'device' }, 400, h);
   const db = env.DB;
 
@@ -196,5 +199,10 @@ export async function dispatch(env, now = Date.now(), fetchFn = fetch) {
 
 export default {
   fetch: (req, env) => handle(req, env).catch(e => json({ error: 'server', message: String(e && e.message || e) }, 500, cors(env, req))),
-  scheduled: (event, env, ctx) => ctx.waitUntil(dispatch(env))
+  scheduled: (event, env, ctx) => {
+    ctx.waitUntil(dispatch(env));
+    // Раз в сутки (03:07 UTC) — удалить группы без активности 60 дней.
+    const t = new Date((event && event.scheduledTime) || Date.now());
+    if (t.getUTCHours() === 3 && t.getUTCMinutes() === 7) ctx.waitUntil(cleanGroups(env.DB, +t));
+  }
 };

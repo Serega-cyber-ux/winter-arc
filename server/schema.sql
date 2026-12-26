@@ -30,3 +30,6 @@ CREATE INDEX IF NOT EXISTS sync_records_rev ON sync_records (space, rev);
 CREATE TABLE IF NOT EXISTS sync_history (space TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, blob TEXT NOT NULL, PRIMARY KEY (space, id));
 CREATE TABLE IF NOT EXISTS sync_devices (space TEXT NOT NULL, device TEXT NOT NULL, PRIMARY KEY (space, device));
 CREATE TABLE IF NOT EXISTS sync_ract (space TEXT NOT NULL, rid TEXT NOT NULL, act TEXT NOT NULL, at INTEGER NOT NULL, title TEXT, body TEXT, upd INTEGER NOT NULL, PRIMARY KEY (space, rid));
+-- Челлендж с друзьями (таблицы создаются и сами при первом запросе, см. src/group.js).
+CREATE TABLE IF NOT EXISTS grp (id TEXT PRIMARY KEY, invite TEXT, until INTEGER NOT NULL DEFAULT 0, created INTEGER, used INTEGER);
+CREATE TABLE IF NOT EXISTS grp_members (grp TEXT NOT NULL, id TEXT NOT NULL, auth TEXT NOT NULL, owner INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, blob TEXT NOT NULL, joined INTEGER, upd INTEGER, PRIMARY KEY (grp, id));

@@ -164,7 +164,7 @@ main[data-tab=home] .top{margin-bottom:8px}
 #comeback{margin-bottom:calc(10px*var(--dens))}.bchoice{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:8px;margin-top:12px}.bchoice .btn{white-space:normal}@media (max-width:560px){.bchoice{grid-template-columns:1fr 1fr}.bchoice .btn:last-child{grid-column:1/-1}}.bleft{padding:9px 0;border-bottom:1px solid var(--border)}.bleft:last-of-type{border:0}
 .md.nd,.legend i.lg-nd{background:repeating-linear-gradient(to top,var(--border) 0 2px,transparent 2px 5px)}
 #start .acts{margin-top:14px;gap:8px}.btn.mode{display:block;width:100%;text-align:left;padding:12px 14px;white-space:normal;font-weight:400}.btn.mode b{display:block;font-size:15px;margin-bottom:3px}.btn.mode.on{border-color:var(--accent);background:var(--accent-soft)}
-.sres{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:9px 2px;border:0;border-bottom:1px solid var(--border);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.sres .grow{min-width:0;overflow-wrap:anywhere}.sres .xs{flex:none;max-width:45%}
+#friends{margin-top:14px}.sres{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:9px 2px;border:0;border-bottom:1px solid var(--border);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.sres .grow{min-width:0;overflow-wrap:anywhere}.sres .xs{flex:none;max-width:45%}
 .pacts{gap:8px;margin-top:10px}.items+.pacts+.offset,.pacts+.offset{margin:10px 0 0!important}
 .uacts{gap:8px;margin-top:8px}
 /* «На завтра» в строке плана — в размер меток, область нажатия больше. */
