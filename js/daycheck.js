@@ -5,6 +5,7 @@ import { dayItems, itemState, itemRange, counts, dayHabits, dayOff, beforeStart,
 import { setTaskDone } from './recur.js';
 import { isOn } from './features.js';
 import { rmX } from './featureui.js';
+import { isShown } from './comeback.js';
 import { UI, on, catDot } from './ui.js';
 import { ic } from './icons.js';
 
@@ -76,7 +77,8 @@ export function markRest(k, list) {
 const all = r => [...r.items.map(i => [i.kind, i.id]), ...r.habits.map(h => ['habit', h.id])];
 export function checkCard(now = new Date()) {
   if (!isOn('h-check')) return '';
-  const D = checkDays(now), u = UI.checkUndo && UI.checkUndo.k >= key(addDays(parseKey(key(now)), now.getHours() < 14 ? -1 : 0)) ? UI.checkUndo : null;
+  // Вчера входит в перерыв, о котором спрашивает карточка возвращения, — второй раз не спрашиваем.
+  const back = isShown(), D = checkDays(now).filter(r => !back || r.k === key(now)), u = UI.checkUndo && UI.checkUndo.k >= key(addDays(parseKey(key(now)), now.getHours() < 14 ? -1 : 0)) ? UI.checkUndo : null;
   const undo = u ? `<div class="row between wrap" style="gap:10px"><span class="mu sm">${esc(u.text)}</span><button class="btn sm ghost" data-a="chk-undo">${ic('undo')} Отменить</button></div>` : '';
   if (!D.length) return u ? `<div class="card"><div class="row" style="margin-bottom:8px">${ic('check')}<b>Всё отмечено</b></div>${undo}</div>` : '';
   const T = key(now);

@@ -270,3 +270,19 @@ test('запись в «сыром» виде (как после формы) н�
   const r1 = A.state.rev; await A.sync.syncNow(); await B.sync.syncNow(); await A.sync.syncNow();
   assert.equal(A.state.rev, r1, 'повторная синхронизация без правок ничего не отправляет');
 });
+
+test('«нет данных», отдых, перенос с дня, значки и выбор при возвращении не теряются на двух устройствах', async () => {
+  const { A, B } = await pair([withData('Основная')]);
+  A.offline = B.offline = true;
+  const a = A.cfg().log, b = B.cfg().log;
+  a[K(-3)] = { s: {}, h: {}, off: 'none' }; a[K(-2)] = { s: {}, h: {}, off: 'none' }; a[K(0)] = { s: {}, h: {}, bg: { tasks10: 1 } };
+  A.cfg().profile.back = { from: K(-3), to: K(-2), choice: 'none', open: false, at: K(0), prev: '', skip: ['e1'] };
+  b[K(-5)] = { s: {}, h: {}, off: 'rest' }; b[K(0)] = { s: {}, h: {}, bg: { streak3: 1 }, mv: { t_x: { k: 'task', t: 'Перенесённая', c: 'other' } } }; b[K(-3)] = { s: {}, h: { h1: 1 } };
+  A.sync.mark(); B.sync.mark(); A.offline = B.offline = false; await both(A, B);
+  for (const D of [A, B]) {
+    const l = D.cfg().log;
+    assert.equal(l[K(-2)].off, 'none'); assert.equal(l[K(-5)].off, 'rest'); assert.equal(l[K(0)].mv.t_x.t, 'Перенесённая');
+    assert.deepEqual(l[K(0)].bg, { tasks10: 1, streak3: 1 }); assert.deepEqual(l[K(-3)].h, { h1: 1 }, 'отметка второго устройства не пропала');
+    assert.equal(D.cfg().profile.back.choice, 'none');
+  }
+});

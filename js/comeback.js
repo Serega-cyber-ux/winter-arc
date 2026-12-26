@@ -1,0 +1,110 @@
+// Возвращение после перерыва: 3 и больше дней без единой отметки. Спрашиваем один раз, что это было, и даём
+// разобрать просроченное. Любой выбор можно отменить; ни один не увеличивает серию.
+// Решение хранится в profile.back: { from, to — дни перерыва; choice; open — карточка ещё на главной; at — когда
+// выбрали; prev — прежнее to (для отмены); skip — разовые дела, которые решили не переносить }.
+import { esc, key, parseKey, today, addDays, fmt, mins, plural } from './util.js';
+import { S, save } from './store.js';
+import { hasMark, doneDays, beforeStart, setDayOff, dayProgress, itemState, counts } from './schedule.js';
+import { toCheck, markRest, mark } from './daycheck.js';
+import { dueText, dueDate, clash } from './tomorrow.js';
+import { isOn } from './features.js';
+import { needsStart } from './start.js';
+import { UI, on, catDot, toastUndo } from './ui.js';
+import { ic } from './icons.js';
+
+const MIN = 3, T = () => key(today());
+const back = () => S.cfg.profile.back || null;
+const blank = (o = {}) => ({ from: '', to: '', choice: '', open: false, at: '', prev: '', skip: [], ...o });
+const nDays = n => `${n} ${plural(n, 'день', 'дня', 'дней')}`;
+const range = (a, b) => { const L = []; for (let d = parseKey(a); key(d) <= b; d = addDays(d, 1)) L.push(key(d)); return L; };
+
+// Перерыв, о котором ещё не спрашивали: дни подряд до вчера включительно без отметок.
+export function gapDays() {
+  if (needsStart()) return [];
+  const L = [], done = doneDays(), lim = (back() || {}).to || '';
+  for (let d = addDays(today(), -1), i = 0; i < 730; i++, d = addDays(d, -1)) { const k = key(d); if (k <= lim || beforeStart(k) || hasMark(k, done)) break; L.unshift(k); }
+  return L.length >= MIN ? L : [];
+}
+const span = () => { const g = gapDays(); if (g.length) return { from: g[0], to: g[g.length - 1], ask: true, n: g.length }; const b = back(); return b && b.open ? { from: b.from, to: b.to, ask: false, n: range(b.from, b.to).length } : null; };
+// Просроченные задачи и невыполненные разовые дела за перерыв.
+export function leftovers(sp = span()) {
+  if (!sp) return [];
+  const c = S.cfg, t0 = T(), skip = new Set((back() || {}).skip || []), L = [];
+  if (isOn('tasks')) c.tasks.forEach(t => { if (!t.done && !(t.plan && t.plan.date >= t0) && ((t.due && t.due < t0) || t.plan)) L.push({ kind: 'task', id: t.id, title: t.title, cat: t.cat, when: t.due && t.due < t0 ? dueText(t.due) : 'план на ' + dueDate(t.plan.date), d: t.due || t.plan.date }); });
+  if (isOn('schedule')) c.events.forEach(e => { if (e.date >= sp.from && e.date <= sp.to && !skip.has(e.id) && counts(e) && !itemState(e.date, { kind: 'event', id: e.id })) L.push({ kind: 'event', id: e.id, title: e.title, cat: e.cat, when: dueDate(e.date) + (e.start ? ' ' + e.start : ''), d: e.date }); });
+  return L.sort((a, b) => a.d.localeCompare(b.d));
+}
+const visible = () => { const sp = span(); if (!sp) return null; const L = leftovers(sp); return sp.ask || back().at === T() || L.length ? { sp, L } : null; };
+// Что сейчас показано в карточке — чтобы не повторять это в «Срочно», «Не сделано» и «Отметить день».
+export const shownIds = () => { const v = visible(); return new Set(v ? v.L.map(x => x.id) : []); };
+export const isShown = () => !!visible();
+
+const DONE = { rest: n => `Отмечено: отдых, ${nDays(n)}. Серия сохранена.`, sick: n => `Отмечено: болезнь, ${nDays(n)}. Серия сохранена.`, none: n => `${nDays(n)} — «нет данных». В проценты не входят, серия начнётся заново.`, keep: () => 'Продолжаем с сегодня. Прошлые дни не изменены.', mark: () => 'Отметьте, что помните. Остальные дни не изменятся.' };
+function dayRows(sp) {
+  const D = range(sp.from, sp.to).reverse(), N = 7;
+  return (UI.backAll ? D : D.slice(0, N)).map(k => { const q = dayProgress(k), all = q.total && q.done === q.total;
+    return `<div class="habit" data-d="${k}"><div class="grow"><div>${esc(fmt(parseKey(k), { weekday: 'short', day: 'numeric', month: 'long' }))}</div><div class="mu xs">${q.total ? `отмечено ${q.done} из ${q.total}` : 'нечего отмечать'}</div></div>${q.total && !all ? `<button class="btn sm ghost" data-a="back-day" data-d="${k}">Всё сделано</button>` : ''}<button class="btn sm" data-a="open-day" data-d="${k}">Открыть</button></div>`; }).join('')
+    + (D.length > N && !UI.backAll ? `<button class="btn sm ghost" data-a="back-all">Ещё ${D.length - N}</button>` : '');
+}
+export function comebackCard() {
+  const v = visible(); if (!v) return '';
+  const { sp, L } = v, b = back(), N = 4;
+  const acts = id => [['today', 'Сегодня'], ['tomorrow', 'Завтра'], ['drop', 'Снять с плана']].map(([m, n]) => `<button class="btn sm${id ? ' ghost' : ''}" data-a="back-left" data-m="${m}"${id ? ` data-v="${esc(id)}"` : ''}>${n}</button>`).join('');
+  const top = sp.ask ? `<h2>С возвращением</h2><div class="mu sm" style="margin-top:3px">Не было отметок ${nDays(sp.n)}. Что это было?</div>
+      <div class="bchoice"><button class="btn" data-a="back-set" data-v="mark">Отметить пропущенные дни</button><button class="btn" data-a="back-set" data-v="rest">Это был отдых</button><button class="btn" data-a="back-set" data-v="sick">Я болел</button><button class="btn" data-a="back-set" data-v="none">Не вёл записи</button><button class="btn" data-a="back-set" data-v="keep">Продолжить с сегодня</button></div>
+      <div class="mu xs" style="margin-top:8px">Отдых и болезнь серию сохраняют. «Не вёл записи» — дни без данных: в проценты не входят, серия начнётся заново. Выбор можно отменить.</div>`
+    : `<div class="row between wrap" style="gap:10px"><span class="grow" style="flex-basis:220px">${esc(DONE[b.choice] ? DONE[b.choice](sp.n) : '')}</span><div class="row"><button class="btn sm ghost" data-a="back-undo">${ic('undo')} Отменить</button><button class="btn sm" data-a="back-close">${ic('check')} Готово</button></div></div>${b.choice === 'mark' ? `<div style="margin-top:8px">${dayRows(sp)}</div>` : ''}`;
+  const left = L.length ? `<div class="prev-sec"><b>Осталось с перерыва</b> <span class="mu sm">${L.length}</span>
+      ${L.length > 1 ? `<div class="row wrap uacts"><span class="mu xs">Для всех:</span>${acts('')}</div>` : ''}
+      ${(UI.leftAll ? L : L.slice(0, N)).map(x => `<div class="bleft"><div class="row" style="gap:8px">${catDot(x.cat)}<span class="grow">${esc(x.title)}</span><span class="mu xs">${esc(x.when)}</span></div><div class="row wrap uacts">${acts(x.id)}</div></div>`).join('')}
+      ${L.length > N && !UI.leftAll ? `<button class="btn sm ghost" style="margin-top:8px" data-a="left-all">Ещё ${L.length - N}</button>` : ''}
+      <div class="mu xs" style="margin-top:8px">«Снять с плана»: задача останется в «Без плана» без прошедшего срока, разовое дело — в своём дне.</div></div>` : '';
+  return `<div class="card" id="comeback">${top}${left}</div>`;
+}
+
+export function choose(v) {
+  const g = gapDays(); if (!g.length || !DONE[v]) return;
+  const old = blank(back() || {});
+  if (v === 'rest' || v === 'sick' || v === 'none') g.forEach(k => setDayOff(k, v));
+  S.cfg.profile.back = { from: g[0], to: g[g.length - 1], choice: v, open: true, at: T(), prev: old.to, skip: old.skip };
+  save();
+}
+export function undoChoice() {
+  const b = back(); if (!b || !b.open) return;
+  range(b.from, b.to).forEach(k => { const d = S.cfg.log[k]; if (d && d.off && d.off === b.choice) delete d.off; });
+  S.cfg.profile.back = blank({ to: b.prev, skip: b.skip }); save();
+}
+// Перенести или снять с плана одно (id) или всё; возвращает функцию отмены.
+function resolve(m, id = '') {
+  const c = S.cfg, t0 = T(), day = m === 'today' ? t0 : key(addDays(today(), 1)), L = leftovers().filter(x => !id || x.id === id);
+  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes(), was = [], prev = back() ? [...back().skip] : []; let warn = '';
+  L.forEach(x => {
+    const o = c[x.kind === 'task' ? 'tasks' : 'events'].find(y => y.id === x.id); was.push([x.kind, x.id, JSON.stringify(x.kind === 'task' ? { plan: o.plan, due: o.due } : { date: o.date, start: o.start, end: o.end })]);
+    if (m === 'drop') { if (x.kind === 'task') { o.plan = null; if (o.due && o.due < t0) o.due = ''; } else { c.profile.back = blank(back() || {}); c.profile.back.skip = [...c.profile.back.skip, o.id].slice(-200); } return; }
+    // Сегодня — в то же время, если оно ещё не прошло; иначе без времени.
+    const gone = s => m === 'today' && s && mins(s) <= nowM;
+    if (x.kind === 'task') { const s = o.plan ? o.plan.start : ''; o.plan = { date: day, start: gone(s) ? '' : s }; } else { o.date = day; if (gone(o.start)) o.start = o.end = ''; }
+    warn = warn || clash(day, o, x.kind);
+  });
+  save();
+  const undo = () => { was.forEach(([k, i, j]) => { const o = S.cfg[k === 'task' ? 'tasks' : 'events'].find(y => y.id === i); if (o) Object.assign(o, JSON.parse(j)); }); if (back()) back().skip = prev; save(); };
+  return { n: L.length, first: L[0], undo, warn };
+}
+const redraw = () => UI.render();
+on({
+  'back-set': el => { choose(el.dataset.v); UI.backAll = false; redraw(); },
+  'back-undo': () => { undoChoice(); redraw(); },
+  'back-close': () => { const b = back(); if (b) { b.open = false; save(); } redraw(); },
+  'back-all': () => { UI.backAll = true; redraw(); },
+  'left-all': () => { UI.leftAll = true; redraw(); },
+  'back-day': el => {
+    const k = el.dataset.d, r = toCheck(k), did = markRest(k, [...r.items.map(i => [i.kind, i.id]), ...r.habits.map(h => ['habit', h.id])]);
+    save(); redraw(); toastUndo(`Отмечено сделанным: ${did.length}.`, () => { did.forEach(([kind, id]) => mark(k, kind, id, 1)); // повторное нажатие снимает отметку
+      save(); }, 'ok');
+  },
+  'back-left': el => {
+    const m = el.dataset.m, r = resolve(m, el.dataset.v); if (!r.n) return; redraw();
+    const what = r.n === 1 ? `«${r.first.title}»` : `Дел: ${r.n}`;
+    toastUndo(`${what} — ${m === 'today' ? 'на сегодня' : m === 'tomorrow' ? 'на завтра' : 'снято с плана'}.${r.warn ? ` Внимание: время уже занимает ${r.warn}.` : ''}`, r.undo, r.warn ? 'warn' : 'ok');
+  }
+});
