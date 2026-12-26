@@ -1,9 +1,10 @@
-// Короткий старт для пустого приложения (не больше 4 шагов) и одноразовые подсказки.
+// Короткий старт для пустого приложения (4 шага и выбор «Просто» / «Всё сразу») и одноразовые подсказки.
 // Любой шаг и весь старт можно пропустить; импорт и восстановление из копии остаются доступны.
 import { $, $$, esc, uid, key, today, addDays, isKey, toast } from './util.js';
 import { S, save, hasPersonalData } from './store.js';
 import { guessCat } from './parse.js';
-import { isOn } from './features.js';
+import { isOn, ownOn, setFeature, FMAP, applyMode } from './features.js';
+import { hasMark } from './schedule.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
 
@@ -11,7 +12,8 @@ export const STEPS = [
   { id: 'name', title: 'Как к вам обращаться' },
   { id: 'season', title: 'Даты сезона' },
   { id: 'habits', title: '2–3 привычки' },
-  { id: 'first', title: 'Первое дело' }
+  { id: 'first', title: 'Первое дело' },
+  { id: 'mode', title: 'Сколько показывать' }
 ];
 const HABITS = ['Зарядка', 'Чтение 20 минут', 'Вода 2 литра', 'Прогулка', 'Без сахара', 'Сон до 23:00'];
 
@@ -28,9 +30,15 @@ export function showTip(id, text) {
 export const MARKS_TIP = 'Отметка меняется по кругу: ✓ сделано → ✕ пропущено → пусто, не отмечено. «Пропущено» — вы решили не делать: напоминаний и «Не сделано» по делу не будет, но в процент дня оно идёт как невыполненное.';
 
 /* ---------- старт ---------- */
+// Шаг хранится и в конфигурации: перезагрузка посреди старта продолжает его, а не теряет.
+// Старт относится к своей конфигурации: если пришла другая (восстановление, синхронизация), он не продолжается
+// и режим к чужим данным не применяется.
+const mine = () => UI.startCfg === S.cfg.meta.id;
+const stepNow = () => (mine() && UI.startStep) || S.cfg.profile.step || 0;
 // Начатый старт доводится до конца, даже когда на шаге 3 уже появились первые данные.
-export const needsStart = () => !seen('start') && (UI.startActive || !hasPersonalData());
-export function finish() { if (!seen('start')) tips().push('start'); UI.startStep = 0; UI.startHabits = null; UI.startActive = false; save(); }
+export const needsStart = () => !seen('start') && ((UI.startActive && mine()) || stepNow() > 0 || !hasPersonalData());
+// Режим применяется один раз — в конце старта. Пропустили последний шаг или весь старт — «Просто».
+export function finish(mode = 'simple') { if (!seen('start')) { tips().push('start'); applyMode(mode); } delete S.cfg.profile.step; UI.startMode = ''; UI.startStep = 0; UI.startHabits = null; UI.startActive = false; save(); }
 export function skipAll() { finish(); }
 
 export function applyStep(id, d = {}) {
@@ -55,29 +63,33 @@ function stepBody(id) {
   if (id === 'habits') { const sel = UI.startHabits || (UI.startHabits = []); return `<div class="mu sm">Выберите 2–3 — их удобно отмечать каждый день. Потом можно изменить.</div>
     <div class="chips" style="margin-top:10px">${HABITS.map(h => `<button type="button" class="chip${sel.includes(h) ? ' on' : ''}" data-a="start-hab" data-v="${esc(h)}" aria-pressed="${sel.includes(h)}">${esc(h)}</button>`).join('')}</div>
     <label class="fl" for="st-hab">Своя привычка</label><input class="in" id="st-hab" maxlength="120" placeholder="Например, 10 минут английского">`; }
+  if (id === 'mode') { const m = UI.startMode || 'simple', b = (v, n, t) => `<button type="button" class="btn mode${m === v ? ' on' : ''}" data-a="start-mode" data-v="${v}" aria-pressed="${m === v}"><b>${n}</b><span class="mu xs">${t}</span></button>`;
+    return `<div class="stack">${b('simple', 'Просто', 'План дня, задачи, привычки, календарь, статистика, сезон и напоминания. Остальное включается потом одним нажатием.')}${b('all', 'Всё сразу', 'Ещё цели, дневник, трекеры, таймер фокуса, шаблоны, обзор недели и другое.')}</div><div class="mu xs" style="margin-top:8px">Поменять можно в любой момент: «Настройки» → «Функции приложения».</div>`; }
   return `<label class="fl" for="st-t" style="margin-top:0">Что сделать</label><input class="in" id="st-t" maxlength="160" placeholder="Например, купить продукты">
     <div class="grid g2"><div><label class="fl" for="st-d">День</label><input class="in" type="date" id="st-d" value="${T}"></div><div><label class="fl" for="st-s">Время</label><input class="in" type="time" id="st-s"></div></div>`;
 }
 
 export function startCard() {
+  if (!mine()) { UI.startCfg = S.cfg.meta.id; UI.startStep = 0; UI.startMode = ''; }
   UI.startActive = true;
-  const i = Math.min(UI.startStep || 0, STEPS.length - 1), st = STEPS[i], last = i === STEPS.length - 1;
+  const i = Math.min(stepNow(), STEPS.length - 1), st = STEPS[i], last = i === STEPS.length - 1;
   return `<div class="card hero" id="start"><div class="card-h"><div><div class="mu xs">Шаг ${i + 1} из ${STEPS.length}</div><h2 style="font-size:20px">${esc(st.title)}</h2></div><button class="btn sm ghost" data-a="start-skip-all">Пропустить всё</button></div>
     <div class="steps" aria-hidden="true">${STEPS.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</div>
     <div style="margin-top:12px">${stepBody(st.id)}</div>
-    <div class="acts"><button class="btn p" data-a="start-next">${ic('check')} ${last ? 'Готово' : 'Дальше'}</button><button class="btn ghost" data-a="start-skip">${last ? 'Пропустить и закончить' : 'Пропустить шаг'}</button></div>
+    <div class="acts"><button class="btn p" data-a="start-next">${ic('check')} ${last ? 'Готово' : 'Дальше'}</button><button class="btn ghost" data-a="start-skip">Пропустить шаг</button></div>
     <div class="row wrap" style="margin-top:12px;gap:8px"><span class="mu xs">Уже есть данные?</span><button class="btn sm ghost" data-a="restore">${ic('upload')} Восстановить из копии</button>${isOn('import') ? `<button class="btn sm ghost" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}</div></div>`;
 }
 
 const val = id => { const e = $('#' + id); return e ? e.value.trim() : ''; };
-function next() {
-  const i = UI.startStep || 0;
-  if (i >= STEPS.length - 1) { finish(); toast('Готово — можно начинать', 'ok'); } else UI.startStep = i + 1;
+function next(mode) {
+  const i = stepNow();
+  if (i >= STEPS.length - 1) { finish(mode); toast('Готово — можно начинать', 'ok'); } else { UI.startStep = S.cfg.profile.step = i + 1; save(); }
   UI.render();
 }
 on({
   'start-next': () => {
-    const id = STEPS[Math.min(UI.startStep || 0, STEPS.length - 1)].id;
+    const id = STEPS[Math.min(stepNow(), STEPS.length - 1)].id;
+    if (id === 'mode') { next(UI.startMode || 'simple'); return; }
     if (id === 'name') applyStep('name', { name: val('st-name') });
     if (id === 'season') { const a = val('st-a'), b = val('st-b'); if (!(isKey(a) && isKey(b) && a <= b)) { toast('Конец сезона должен быть не раньше начала.'); return; } applyStep('season', { start: a, end: b }); }
     if (id === 'habits') applyStep('habits', { titles: [...(UI.startHabits || []), val('st-hab')].filter(Boolean) });
@@ -85,10 +97,32 @@ on({
     save(); next();
   },
   'start-skip': () => next(),
+  'start-mode': el => { UI.startMode = el.dataset.v; UI.render(); },
   'start-skip-all': () => { skipAll(); UI.render(); },
   'start-hab': el => {
     const sel = UI.startHabits || (UI.startHabits = []), v = el.dataset.v, i = sel.indexOf(v);
     if (i >= 0) sel.splice(i, 1); else if (sel.length >= 3) { toast('Для начала хватит трёх.'); return; } else sel.push(v);
     $$('#start [data-a="start-hab"]').forEach(b => { const on_ = sel.includes(b.dataset.v); b.classList.toggle('on', on_); b.setAttribute('aria-pressed', on_); });
   }
+});
+
+/* ---------- подсказки о функциях ---------- */
+// Только в режиме «Просто»: когда функция становится полезной. Не больше одной в день, каждую — один раз.
+const HINTS = [
+  { id: 'journal', on: ['journal', 'h-journal'], text: 'Три дня с отметками есть. Можно вести дневник: настроение, энергия и сон — и видеть, как они связаны с делами.', when: () => Object.keys(S.cfg.log).filter(k => hasMark(k)).length >= 3 },
+  { id: 'goals', on: ['goals', 'goalauto', 'h-goals'], text: 'Уже выполнено 5 задач. Можно собрать их в цели: прогресс посчитается сам.', when: () => S.cfg.tasks.filter(t => t.done).length >= 5 },
+  { id: 'focus', on: ['focus'], text: 'Есть задача от 45 минут. Таймер фокуса поможет сделать её без отвлечений и покажет, сколько ушло времени.', when: () => S.cfg.tasks.some(t => !t.done && t.duration >= 45) }
+];
+export function hintCard() {
+  const p = S.cfg.profile; if (p.mode !== 'simple' || needsStart()) return '';
+  const T = key(today()), H = p.hints || (p.hints = {}), todayId = Object.keys(H).find(id => H[id].d === T);
+  let h = todayId ? HINTS.find(x => x.id === todayId && !H[todayId].a) : HINTS.find(x => !H[x.id] && !ownOn(x.id) && x.when());
+  if (!h || ownOn(h.id)) return '';
+  if (!H[h.id]) { H[h.id] = { d: T, a: 0 }; save(); }
+  return `<div class="card" id="fhint" data-f="${h.id}"><div class="row" style="gap:10px;align-items:flex-start">${ic('magic')}<div class="grow sm">${h.text}</div></div><div class="row wrap uacts"><button class="btn sm" data-a="hint-on" data-v="${h.id}">${ic('check')} Включить</button><button class="btn sm ghost" data-a="hint-no" data-v="${h.id}">Не нужно</button></div></div>`;
+}
+const answer = id => { const H = S.cfg.profile.hints || (S.cfg.profile.hints = {}); H[id] = { d: key(today()), a: 1 }; };
+on({
+  'hint-on': el => { const h = HINTS.find(x => x.id === el.dataset.v); if (!h) return; h.on.forEach(id => setFeature(id, true)); answer(h.id); save(); toast(`«${FMAP[h.id].name}» включено. Выключить можно в «Настройках».`, 'ok'); UI.render(); },
+  'hint-no': el => { answer(el.dataset.v); save(); toast('Хорошо. Включить можно в «Настройках».'); UI.render(); }
 });

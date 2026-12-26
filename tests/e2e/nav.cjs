@@ -34,7 +34,7 @@ const lastVisible = p => p.evaluate(() => {
   const c = JSON.parse(JSON.stringify(old)); const T = new Date(); const K = T.getFullYear() + '-' + String(T.getMonth() + 1).padStart(2, '0') + '-' + String(T.getDate()).padStart(2, '0');
   for (let i = 0; i < 40; i++) c.tasks.push({ id: 'n' + i, title: 'Длинный список, дело ' + i, cat: 'other', priority: 2, duration: 30, due: '', goalId: '', plan: { date: K, start: String(6 + Math.floor(i / 3)).padStart(2, '0') + ':' + ['00', '20', '40'][i % 3] }, done: false, doneAt: 0, remind: null, important: false });
   const themes = process.argv[2] === 'themes' ? await (async () => { const p = await b.newPage(); await p.goto(URL); const L = await p.evaluate(async () => Object.keys((await import('/js/themes.js')).PRESETS)); await p.close(); return L; })() : ['cinematic'];
-  for (const th of themes) for (const [w, h] of SIZES) {
+  for (const th of themes) await Promise.all(SIZES.map(async ([w, h]) => { // размеры — одновременно
     const ctx = await b.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
     await p.goto(URL);
@@ -88,7 +88,7 @@ const lastVisible = p => p.evaluate(() => {
     ok(r1.which === 'tabbar' ? r1.bottom === r1.vh : r1.top === 0 && r1.bottom === r1.vh, `${tag}: после поворота навигация на краю экрана`);
     if (th === themes[0]) await Promise.resolve();
     await ctx.close();
-  }
+  }));
   ok(!errs.length, 'ошибок JS нет ' + errs.slice(0, 3).join('; '));
   await b.close(); server.close(); process.exitCode = res.some(x => x.startsWith('FAIL')) ? 1 : 0; console.log(res.filter(x => process.argv[3] === 'all' || x.startsWith('FAIL') || /home: навигация/.test(x)).join('\n')); console.log('CHECKS: ' + res.length + ' FAILS: ' + res.filter(x => x.startsWith('FAIL')).length);
 })();

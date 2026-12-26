@@ -66,6 +66,13 @@ export const FEATURES = [
   { id: 'ai', g: 'app', name: 'Ключ ИИ', desc: 'Ключ Claude API для разбора сложных файлов. Сам ключ при выключении не удаляется.' }
 ];
 export const FMAP = Object.fromEntries(FEATURES.map(f => [f.id, f]));
+// Режимы нового пользователя. «Просто» — основное для ежедневной работы, остальное выключено (видно в «Настройках»).
+// «Всё сразу» — всё, кроме «Свободного времени» на главной. Существующим пользователям режим не применяется.
+const SIMPLE = ['schedule', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-next', 'h-check', 'h-habits', 'notify', 'push'];
+export function applyMode(mode) {
+  const c = S.cfg; c.profile.mode = mode === 'all' ? 'all' : 'simple'; c.features = {};
+  FEATURES.forEach(f => { if (mode === 'all' ? f.id === 'h-free' : !SIMPLE.includes(f.id)) c.features[f.id] = false; });
+}
 // Раздел меню → функция, которая его показывает. «Главная», «Данные», «Настройки» сюда не входят.
 export const TAB_FEATURE = Object.fromEntries(FEATURES.filter(f => f.tab).map(f => [f.tab, f.id]));
 

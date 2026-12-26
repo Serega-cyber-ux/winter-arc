@@ -125,6 +125,11 @@ export function normalize(raw) {
   c.profile.name = str(raw.profile && raw.profile.name, 60);
   // Показанные подсказки и пройденный старт: ['start', 'marks'].
   c.profile.tips = arr(raw.profile && raw.profile.tips).map(x => str(x, 20)).filter(Boolean).slice(0, 30);
+  // Старт: на каком шаге остановились; режим нового пользователя; показанные подсказки о функциях { id: { d: день, a: ответ } }.
+  const pr = raw.profile || {};
+  if (+pr.step > 0) c.profile.step = Math.min(9, Math.round(+pr.step) || 0);
+  if (pr.mode === 'simple' || pr.mode === 'all') c.profile.mode = pr.mode;
+  if (pr.hints && typeof pr.hints === 'object') { const h = {}; Object.keys(pr.hints).slice(0, 20).forEach(k => { const x = pr.hints[k]; if (/^[a-z0-9-]{1,40}$/.test(k) && x && isKey(x.d)) h[k] = { d: x.d, a: x.a ? 1 : 0 }; }); c.profile.hints = h; }
   // Перерыв, о котором уже спросили при возвращении (js/comeback.js).
   const bk = raw.profile && raw.profile.back;
   if (bk && typeof bk === 'object') c.profile.back = { from: isKey(bk.from) ? bk.from : '', to: isKey(bk.to) ? bk.to : '', choice: ['rest', 'sick', 'none', 'keep', 'mark'].includes(bk.choice) ? bk.choice : '', open: !!bk.open && isKey(bk.from) && isKey(bk.to), at: isKey(bk.at) ? bk.at : '', prev: isKey(bk.prev) ? bk.prev : '', skip: arr(bk.skip).map(x => str(x, 60)).filter(Boolean).slice(-200) };
