@@ -77,3 +77,22 @@ test('открыта другая конфигурация: смена пока�
   await pair(); S.root = { list: [{ id: Fr.group().cfg }] }; const n = sent.length; fresh(); assert.notEqual(S.cfg.meta.id, Fr.group().cfg); S.root = { list: [{ id: Fr.group().cfg }, S.cfg] };
   await assert.rejects(Fr.setLevel('plan'), /конфигурац/); assert.equal(sent.length, n);
 });
+test('две группы сразу: свои участники, имя и показ; группы друг о друге не знают', async () => {
+  const p = await pair(); await Fr.refresh(); await Fr.decide(Fr.group().list.find(m => !m.me).id, true); const first = Fr.group().mid;
+  swap(null); await Fr.createGroup(SRV, 'Вера', 'nums', 'Работа'); const link2 = Fr.linkOf(Fr.group()), V = swap(null);
+  swap(p.A); await Fr.refresh(); await Fr.joinGroup(link2, 'Анна', 'plan'); const second = Fr.group().mid; assert.equal(Fr.groups().length, 2); assert.notEqual(first, second);
+  let A = swap(V); await Fr.refresh(); await Fr.decide(Fr.group().list.find(m => !m.ok).id, true); assert.equal(Fr.group().list.find(m => !m.me).n, 'Анна'); swap(A); await Fr.refresh();
+  let h = Fr.friendsCard(); assert.match(h, /Работа/); assert.match(h, /Вера/); assert.ok(!h.includes('<span>Боря'), 'открыта группа «Работа»'); assert.equal(Fr.group().title, 'Работа');
+  Fr.openGroup(first); h = Fr.friendsCard(); assert.match(h, /<span>Боря/); assert.ok(!h.includes('<span>Вера')); assert.deepEqual(Fr.groups().map(g => [g.name, g.lvl]), [['Аня', 'min'], ['Анна', 'plan']]);
+  await assert.rejects(Fr.joinGroup(link2, 'Анна'), /уже в этой группе/);
+  await Fr.leaveGroup(); assert.deepEqual(Fr.groups().map(g => g.mid), [second], 'вышли только из одной'); await Fr.leaveGroup(); assert.equal(localStorage.getItem(LS), null);
+});
+test('участие, сохранённое прошлой версией (одна группа), открывается и продолжает работать', async () => {
+  await pair(); const old = { ...Fr.group() }; delete old.title; localStorage.setItem(LS, JSON.stringify(old)); assert.equal(Fr.groups().length, 1); await Fr.refresh(); assert.equal(Fr.group().mid, old.mid); assert.equal(Fr.group().err, ''); assert.equal(Fr.group().list.length, 2);
+  await Fr.createGroup(SRV, 'Аня', 'nums'); assert.equal(Fr.groups().length, 2); assert.ok(Fr.groups().some(g => g.mid === old.mid && g.auth === old.auth));
+});
+test('ведущий переименовал группу — название видят участники, сервер его не знает; ошибка одной группы не мешает другой', async () => {
+  const p = await pair(); await Fr.refresh(); await Fr.decide(Fr.group().list.find(m => !m.me).id, true); await Fr.renameGroup('Зимняя <b>команда'); let A = swap(p.B); await Fr.refresh(); assert.equal(Fr.group().title, 'Зимняя <b>команда'); assert.ok(!Fr.friendsCard().includes('Зимняя <b>')); assert.ok(!sent.join().includes('Зимняя'));
+  const first = Fr.group().mid; await Fr.createGroup(SRV, 'Боря', 'min', 'Вторая'); const B = swap(A); await Fr.leaveGroup(true); swap(B); await Fr.refresh(); const [x, y] = Fr.groups(); assert.equal(x.mid, first); assert.ok(x.gone); assert.ok(!y.gone && !y.err); Fr.openGroup(first); assert.match(Fr.friendsCard(), /Вторая/);
+});
+test('не удалось сменить показ (нет связи) — остаётся прежний', async () => { await pair(); offline = true; await assert.rejects(Fr.setLevel('plan'), /Нет связи/); assert.equal(Fr.group().lvl, 'min'); });

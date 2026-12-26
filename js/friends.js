@@ -1,6 +1,7 @@
 // Челлендж с друзьями: группа по ссылке. Сколько показывать, каждый выбирает сам (LEVELS): только процент и серию,
 // ещё и цифры, или план дня с названиями. Дневник, заметки, трекеры и цели не отправляются никогда.
 // Записи шифруются на устройстве ключом из ссылки.
+// Групп может быть несколько сразу: в каждой свои участники, своё имя и свой показ. Группы друг о друге не знают.
 // Пока человек сам не создал группу и не вошёл в неё — ни одного запроса. Участие хранится на этом устройстве
 // (wa3:friends), в резервную копию и синхронизацию не попадает: в нём пароль участника.
 import { $, esc, key, today, addDays, parseKey, fmt, toast, plural, isKey, isTime } from './util.js';
@@ -13,10 +14,17 @@ import { UI, on, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
 
 const LS = 'wa3:friends';
-export const group = () => { try { return JSON.parse(localStorage.getItem(LS)) || null; } catch (e) { return null; } };
-const put = s => { try { s ? localStorage.setItem(LS, JSON.stringify(s)) : localStorage.removeItem(LS); } catch (e) { /* нет хранилища */ } };
-// Изменить сохранённое, только если за время запроса человек не вышел и не сменил группу.
-const patch = (st, x) => { const c = group(); if (c && c.mid === st.mid) put({ ...c, ...x }); };
+const MAX = 10; // групп на одном устройстве
+// { cur — какая группа открыта, all — все }. До v36 здесь лежала одна группа целиком: читаем её как список из одной.
+const load = () => { try { const v = JSON.parse(localStorage.getItem(LS)); if (v && Array.isArray(v.all)) return { cur: v.cur, all: v.all.filter(g => g && g.mid) }; if (v && v.mid) return { cur: v.mid, all: [v] }; } catch (e) { /* нет или испорчено */ } return { cur: '', all: [] }; };
+const store = v => { try { v.all.length ? localStorage.setItem(LS, JSON.stringify(v)) : localStorage.removeItem(LS); } catch (e) { /* нет хранилища */ } };
+export const groups = () => load().all;
+export const group = () => { const v = load(); return v.all.find(g => g.mid === v.cur) || v.all[0] || null; }; // открытая группа
+export const openGroup = mid => { const v = load(); if (v.all.some(g => g.mid === mid)) store({ ...v, cur: mid }); };
+const add = st => { const v = load(); store({ cur: st.mid, all: [...v.all, st] }); };
+const drop = st => { const v = load(); store({ ...v, all: v.all.filter(g => g.mid !== st.mid) }); };
+// Изменить сохранённое, только если за время запроса человек не вышел из этой группы.
+const patch = (st, x) => { const v = load(); if (v.all.some(g => g.mid === st.mid)) store({ ...v, all: v.all.map(g => (g.mid === st.mid ? { ...g, ...x } : g)) }); };
 
 /* ---------- ссылка ---------- */
 const b64 = s => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -67,7 +75,7 @@ export function myData(name, level = 'min') {
   if (level === 'plan' && q.total) {
     // Название, отметка (0 — нет, 1 — сделано, 2 — пропущено), время. Запись на сервере до 2 КБ: что не поместилось — числом.
     const L = [...dayItems(T).filter(counts).map(i => [cut(i.title, 32), itemState(T, i), i.start || '']), ...H.map(h => [cut(h.title, 32), done(h) ? 1 : 0, ''])];
-    o.i = L.slice(0, 20); while (o.i.length && bytes(o) > 1400) o.i.pop();
+    o.i = L.slice(0, 20); while (o.i.length && bytes(o) > 1300) o.i.pop();
     o.m = L.length - o.i.length;
   }
   return o;
@@ -77,37 +85,45 @@ export function cleanData(o) {
   if (!o || typeof o !== 'object') return null;
   const n = (v, hi = 9999) => (Number.isFinite(v) ? Math.max(0, Math.min(hi, Math.round(v))) : 0), pc = v => (Number.isFinite(v) ? n(v, 100) : null);
   const r = { n: cleanName(o.n) || 'Участник', p: pc(o.p), s: n(o.s), d: isKey(o.d) ? o.d : '' };
+  if (typeof o.g === 'string') r.g = cut(o.g, 24);
   if (Array.isArray(o.w)) Object.assign(r, { more: true, dn: n(o.dn), tt: n(o.tt), hd: n(o.hd), ht: n(o.ht), w: [...o.w.slice(0, 7).map(pc)], wa: pc(o.wa), sa: pc(o.sa), b: n(o.b), f: n(o.f), tw: Number.isFinite(o.tw) ? n(o.tw) : null });
   if (Array.isArray(o.i)) { r.i = o.i.slice(0, 20).filter(Array.isArray).map(x => [cut(x[0], 32), [0, 1, 2].includes(x[1]) ? x[1] : 0, isTime(x[2]) ? x[2] : '']); r.m = n(o.m); }
   return r;
 }
-const blobOf = async st => { const K = await deriveGroup(st.g), d = myData(st.name, st.lvl); return { blob: await seal(K, st.mid, d), sent: JSON.stringify(d) }; };
+// Название группы едет зашифрованным в записи ведущего.
+const blobOf = async st => { const K = await deriveGroup(st.g), d = { ...myData(st.name, st.lvl), ...(st.owner && st.title ? { g: st.title } : {}) }; return { blob: await seal(K, st.mid, d), sent: JSON.stringify(d) }; };
 const fresh = async (p, name, level) => { const K = await deriveGroup(p.g); return { server: p.server, g: p.g, inv: '', space: K.space, mid: randomHex(16), auth: randomHex(32), name: cleanName(name), lvl: lvl(level)[0], cfg: S.cfg.meta.id, owner: false, wait: true, list: [], seen: [], last: 0, sent: '', err: '' }; };
 
-export async function createGroup(server, name, level) {
-  if (group()) throw fail('have', 'Вы уже в группе.');
+const room = () => { if (groups().length >= MAX) throw fail('have', `Можно быть не больше чем в ${MAX} группах. Выйдите из одной и повторите.`); };
+export async function createGroup(server, name, level, title = '') {
+  room();
   const s = cleanServer(server); if (!s) throw fail('url', 'Введите адрес сервера: он начинается с https://');
   if (!cleanName(name)) throw fail('name', 'Введите имя.');
-  const st = await fresh({ g: randomHex(16), server: s }, name, level), b = await blobOf(st), inv = randomHex(32), r = await api(st, '/g/create', { invite: inv, blob: b.blob });
-  put({ ...st, inv, until: r.until, owner: true, wait: false, sent: b.sent }); await refresh();
+  const st = { ...await fresh({ g: randomHex(16), server: s }, name, level), owner: true, title: cut(title, 24) }, b = await blobOf(st), inv = randomHex(32), r = await api(st, '/g/create', { invite: inv, blob: b.blob });
+  add({ ...st, inv, until: r.until, wait: false, sent: b.sent }); await now();
 }
 export async function joinGroup(link, name, level) {
-  if (group()) throw fail('have', 'Вы уже в группе. Сначала выйдите из неё.');
   const p = parseLink(link); if (!p) throw fail('link', 'Ссылка-приглашение неполная. Скопируйте её целиком.');
+  if (groups().some(g => g.g === p.g)) throw fail('have', 'Вы уже в этой группе.');
+  room();
   if (!cleanName(name)) throw fail('name', 'Введите имя.');
   const st = await fresh(p, name, level), b = await blobOf(st); await api(st, '/g/join', { invite: p.inv, blob: b.blob });
-  put({ ...st, sent: b.sent }); setFeature('challenge', true); setFeature('friends', true); save(); await refresh();
+  add({ ...st, sent: b.sent }); setFeature('challenge', true); setFeature('friends', true); save(); await now();
 }
 // Выйти: сначала сервер подтверждает удаление, и только потом группа забывается здесь.
 export async function leaveGroup(all = false) {
   const st = group(); if (!st) return;
   try { await api(st, all ? '/g/delete' : '/g/leave'); } catch (e) { if (e.code !== 'gone') throw e; }
-  put(null);
+  drop(st);
 }
 export async function newInvite() { const st = group(), inv = randomHex(32), r = await api(st, '/g/invite', { invite: inv }); patch(st, { inv, until: r.until }); }
 // Что показывать друзьям. Меньше — прежняя запись на сервере сразу заменяется.
-export async function setLevel(v) { const st = group(); if (!st) return; if (foreign(st)) throw fail('cfg', 'Откройте конфигурацию, с которой вошли в группу, и повторите.'); const b = await blobOf({ ...st, lvl: lvl(v)[0] }); await api(st, '/g/put', { blob: b.blob }); patch(st, { lvl: lvl(v)[0], sent: b.sent }); await refresh(); }
-export async function decide(id, yes) { const st = group(); await api(st, yes ? '/g/ok' : '/g/kick', { id }); await refresh(); }
+export async function setLevel(v) { const st = group(); if (!st) return; if (foreign(st)) throw fail('cfg', 'Откройте конфигурацию, с которой вошли в группу, и повторите.'); if (busy) await busy; const nl = lvl(v)[0], b = await blobOf({ ...st, lvl: nl });
+  patch(st, { lvl: nl }); // сразу: обновление, начавшееся в это время, не отправит прежний показ
+  try { await api(st, '/g/put', { blob: b.blob }); } catch (e) { patch(st, { lvl: st.lvl }); throw e; }
+  patch(st, { sent: b.sent }); await now(); }
+export async function renameGroup(title) { const st = group(); if (!st || !st.owner) return; patch(st, { title: cut(title, 24) }); await now(); }
+export async function decide(id, yes) { const st = group(); await api(st, yes ? '/g/ok' : '/g/kick', { id }); await now(); }
 
 // Отправить свои цифры, если они изменились. Считается только та конфигурация, с которой вошли в группу.
 const foreign = st => S.cfg.meta.id !== st.cfg && S.root.list.some(c => c.id === st.cfg);
@@ -118,26 +134,32 @@ async function publish(st) {
 }
 let busy = null;
 export const refresh = () => (busy = busy || doRefresh().finally(() => { busy = null; }));
-async function doRefresh() {
-  const st = group(); if (!st || !isOn('friends')) return;
+const now = async () => { if (busy) await busy; await refresh(); }; // после своего действия — обязательно свежий список
+const doRefresh = async () => { if (isOn('friends')) await Promise.all(groups().filter(g => !g.gone).map(refreshOne)); };
+async function refreshOne(st) {
   try {
     await publish(st);
     const r = await api(st, '/g/list'), K = await deriveGroup(st.g), list = [];
     for (const m of r.members || []) { let d = null; try { d = cleanData(await unseal(K, m.id, m.blob)); } catch (e) { /* запись не читается */ } list.push({ id: m.id, me: m.id === st.mid, owner: !!m.owner, ok: !!m.ok, upd: +m.upd || 0, ...(d || { n: 'Участник', p: null, s: 0, d: '' }) }); }
     const fresh_ = list.filter(m => !m.ok && !(st.seen || []).includes(m.id));
-    if (st.wait && !r.wait) toast('Вас приняли в челлендж', 'ok');
-    fresh_.forEach(m => toast(`${m.n} просит войти в челлендж: «Сезон» → «Друзья»`));
-    patch(st, { wait: !!r.wait, owner: !!r.owner, list, last: Date.now(), err: '', until: r.owner ? r.until : 0, seen: list.filter(m => !m.ok).map(m => m.id), ...(r.owner ? {} : { inv: '' }) });
+    const boss = list.find(m => m.owner), title = r.owner || !boss ? st.title || '' : boss.g || '', T = titleOf({ ...st, title, list });
+    if (st.wait && !r.wait) toast(`Вас приняли в группу «${T}»`, 'ok');
+    fresh_.forEach(m => toast(`${m.n} просит войти в группу «${T}»: «Сезон» → «Друзья»`));
+    patch(st, { ...(r.owner ? {} : { title }), wait: !!r.wait, owner: !!r.owner, list, last: Date.now(), err: '', until: r.owner ? r.until : 0, seen: list.filter(m => !m.ok).map(m => m.id), ...(r.owner ? {} : { inv: '' }) });
   } catch (e) { patch(st, { err: e.message, gone: e.code === 'gone' }); }
 }
 
+// Без названия группу узнают по участникам.
+export const titleOf = st => st.title || cut((st.list || []).filter(m => m.ok && !m.me).map(m => m.n).join(', '), 24) || (st.wait ? 'Заявка' : 'Новая группа');
+
 /* ---------- карточка в «Сезоне» ---------- */
-const srvDefault = () => { for (const [k, f] of [['wa3:push', 'url'], ['wa3:sync', 'server']]) try { const v = JSON.parse(localStorage.getItem(k)); if (v && v[f]) return v[f]; } catch (e) { /* нет */ } return ''; };
+const srvDefault = () => { for (const [k, f] of [['wa3:push', 'url'], ['wa3:sync', 'server']]) try { const v = JSON.parse(localStorage.getItem(k)); if (v && v[f]) return v[f]; } catch (e) { /* нет */ } return (group() || {}).server || ''; };
 const short = k => fmt(parseKey(k), { day: 'numeric', month: 'short' });
 const PRIV = 'Сколько показывать друзьям, каждый выбирает сам. Дневник, заметки, цели и трекеры не отправляются никогда.';
-const levelIn = cur => `<label class="fl" for="fr-lvl">Что видят друзья</label><select class="in" id="fr-lvl"${cur ? ' data-c="fr-lvl"' : ''}>${LEVELS.map(([v, n]) => `<option value="${v}"${v === (cur || 'nums') ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
+// В карточке и в окне — разные id: окно открывается поверх карточки.
+const levelIn = cur => `<label class="fl" for="${cur ? 'fr-see' : 'fr-lvl'}">Что видят друзья</label><select class="in" id="${cur ? 'fr-see' : 'fr-lvl'}"${cur ? ' data-c="fr-lvl"' : ''}>${LEVELS.map(([v, n]) => `<option value="${v}"${v === (cur || 'nums') ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
 const LEVEL_NOTE = '<div class="mu xs" style="margin-top:4px">«Цифры» — без названий дел. «План дня» — ещё и названия сегодняшних дел и привычек. Поменять можно в любой момент.</div>';
-const nameIn = () => `<label class="fl" for="fr-name">Ваше имя для друзей</label><input class="in" id="fr-name" maxlength="24" autocomplete="off" value="${esc(S.cfg.profile.name || '')}">${levelIn('')}${LEVEL_NOTE}`;
+const nameIn = () => `<label class="fl" for="fr-name">Ваше имя для друзей</label><input class="in" id="fr-name" maxlength="24" autocomplete="off" value="${esc((group() || {}).name || S.cfg.profile.name || '')}">${levelIn('')}${LEVEL_NOTE}`;
 const agoTxt = t => { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); return m < 2 ? 'только что' : m < 60 ? m + ' мин назад' : m < 1440 ? Math.round(m / 60) + ' ч назад' : fmt(new Date(t), { day: 'numeric', month: 'short' }); };
 // Подробности участника — то, что он сам разрешил показывать.
 function details(m, old) {
@@ -155,8 +177,10 @@ export function friendsCard() {
     <div class="acts"><button class="btn" data-a="fr-new">${ic('plus')} Создать группу</button><button class="btn ghost" data-a="fr-have">У меня есть ссылка</button></div></div>`;
   const T = key(today()), M = (st.list || []).filter(m => m.ok), W = (st.list || []).filter(m => !m.ok), err = st.err ? `<div class="mu xs" style="margin-top:8px">${esc(st.err)}</div>` : '';
   const out = `<button class="btn sm ghost" data-a="fr-leave">Выйти и удалить мои данные</button>`;
-  if (st.gone) return H + `</div><div class="sm">${esc(ERR.gone)}</div><div class="acts"><button class="btn" data-a="fr-forget">Понятно</button></div></div>`;
-  if (st.wait) return H + `</div><div class="sm">Заявка отправлена. Когда друг её подтвердит, здесь появятся участники.</div>${err}<div class="row wrap uacts"><button class="btn sm" data-a="fr-now">${ic('sync')} Проверить</button>${out}</div></div>`;
+  // Группы: открыта одна, но обновляются все; число — заявки, которые ждут ответа.
+  const G = groups(), tabs = `<div class="chips fr-t">${G.map(g => { const n = (g.list || []).filter(m => !m.ok).length, c = g.mid === st.mid; return `<button class="chip ${c ? 'on' : ''}" data-a="fr-tab" data-v="${esc(g.mid)}" aria-pressed="${c}">${esc(titleOf(g))}${n ? ` <span class="tag ok" aria-label="заявок: ${n}">${n}</span>` : ''}</button>`; }).join('')}<button class="chip" data-a="fr-add">${ic('plus')} Ещё группа</button></div>`;
+  if (st.gone) return H + `</div>${tabs}<div class="sm">${esc(ERR.gone)}</div><div class="acts"><button class="btn" data-a="fr-forget">Понятно</button></div></div>`;
+  if (st.wait) return H + `</div>${tabs}<div class="sm">Заявка отправлена. Когда друг её подтвердит, здесь появятся участники.</div>${err}<div class="row wrap uacts"><button class="btn sm" data-a="fr-now">${ic('sync')} Проверить</button>${out}</div></div>`;
   // Сегодняшние цифры — выше; у кого данные за прошлый день, это подписано.
   const live = m => (m.d >= T ? 1 : 0), SORT = [['p', 'Сегодня'], ['wa', 'Неделя'], ['sa', 'Сезон']], by = SORT.some(x => x[0] === UI.frSort) && M.some(m => m.more) ? UI.frSort || 'p' : 'p';
   const num = m => (by === 'p' ? m.p : m.more ? m[by] : null), L = [...M].sort((a, b) => (by === 'p' ? live(b) - live(a) : 0) || (num(b) ?? -1) - (num(a) ?? -1) || b.s - a.s);
@@ -167,14 +191,14 @@ export function friendsCard() {
   const ask = W.map(m => `<div class="habit"><div class="grow"><b>${esc(m.n)}</b> просит войти</div><button class="btn sm" data-a="fr-ok" data-v="${esc(m.id)}">${ic('check')} Принять</button><button class="btn sm ghost" data-a="fr-no" data-v="${esc(m.id)}">Отклонить</button></div>`).join('');
   const alive = st.inv && st.until > Date.now();
   const inv = !st.owner ? '' : `<div class="prev-sec"><b>Приглашение</b><div class="mu xs" style="margin:4px 0 8px">${alive ? `Ссылка действует до ${esc(fmt(new Date(st.until), { day: 'numeric', month: 'long' }))}. Войти по ней можно только после вашего подтверждения.` : 'Действующей ссылки нет.'}</div>
-    <div class="row wrap">${alive ? `<button class="btn sm" data-a="fr-share">${ic('upload')} Отправить ссылку</button>` : ''}<button class="btn sm ghost" data-a="fr-invite">${alive ? 'Сменить ссылку' : 'Создать ссылку'}</button></div></div>`;
-  return H + `<button class="ib" data-a="fr-now" aria-label="Обновить">${ic('sync')}</button></div>${ask}${sort}${L.map(row).join('')}${err}${inv}<div class="mu xs" style="margin-top:10px">${PRIV} Ваши цифры отправляет это устройство.</div>${levelIn(lvl(st.lvl)[0])}<div class="row wrap uacts">${out}${st.owner && M.length > 1 ? '<button class="btn sm ghost" data-a="fr-delete">Удалить группу для всех</button>' : ''}</div></div>`;
+    <div class="row wrap">${alive ? `<button class="btn sm" data-a="fr-share">${ic('upload')} Отправить ссылку</button>` : ''}<button class="btn sm ghost" data-a="fr-invite">${alive ? 'Сменить ссылку' : 'Создать ссылку'}</button><button class="btn sm ghost" data-a="fr-title">${ic('edit')} Название группы</button></div></div>`;
+  return H + `<button class="ib" data-a="fr-now" aria-label="Обновить">${ic('sync')}</button></div>${tabs}${ask}${sort}${L.map(row).join('')}${err}${inv}<div class="mu xs" style="margin-top:10px">${PRIV} Ваши цифры отправляет это устройство.${G.length > 1 ? ' Выбор ниже — только для этой группы. Участники других групп её не видят.' : ''}</div>${levelIn(lvl(st.lvl)[0])}<div class="row wrap uacts">${out}${st.owner && M.length > 1 ? '<button class="btn sm ghost" data-a="fr-delete">Удалить группу для всех</button>' : ''}</div></div>`;
 }
 const top = t => `<div class="card-h"><h2>${t}</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>`;
 const errB = '<div id="fr-err" class="sm" role="alert" style="margin-top:8px"></div>';
 export function joinDialog(link = '') {
-  const p = parseLink(link), st = group();
-  if (st) { toast('Вы уже в группе. Чтобы войти в другую, сначала выйдите: «Сезон» → «Друзья».'); return; }
+  const p = parseLink(link), have = p && groups().find(g => g.g === p.g);
+  if (have) { openGroup(have.mid); toast(`Вы уже в группе «${titleOf(have)}».`); UI.render(); return; }
   // На iPhone ссылка открывается в Safari, а у приложения с экрана «Домой» данные свои.
   const safari = p && /iPhone|iPad/.test(navigator.userAgent || '') && !navigator.standalone;
   openModal(`${top('Челлендж с друзьями')}<div class="mu sm">${PRIV}</div>
@@ -192,11 +216,15 @@ const run = async (el, fn, done = '') => {
 };
 const copy = async t => { try { await navigator.clipboard.writeText(t); toast('Ссылка скопирована', 'ok'); } catch (e) { window.prompt('Скопируйте ссылку', t); } };
 on({
-  'fr-new': () => openModal(`${top('Новая группа')}<div class="mu sm">${PRIV}</div>${nameIn()}<label class="fl" for="fr-srv">Адрес сервера</label><input class="in" id="fr-srv" value="${esc(srvDefault())}" placeholder="https://…workers.dev" inputmode="url" autocomplete="off"><div class="mu xs" style="margin-top:4px">Тот же сервер, что для push и синхронизации. Его адрес будет в ссылке, которую получат друзья.</div>${errB}<div class="acts"><button class="btn p" data-a="fr-create">${ic('check')} Создать</button><button class="btn ghost" data-a="close">Отмена</button></div>`),
+  'fr-new': () => openModal(`${top('Новая группа')}<div class="mu sm">${PRIV}</div><label class="fl" for="fr-ttl">Название группы</label><input class="in" id="fr-ttl" maxlength="24" autocomplete="off" placeholder="Например, Спортзал">${nameIn()}<label class="fl" for="fr-srv">Адрес сервера</label><input class="in" id="fr-srv" value="${esc(srvDefault())}" placeholder="https://…workers.dev" inputmode="url" autocomplete="off"><div class="mu xs" style="margin-top:4px">Тот же сервер, что для push и синхронизации. Его адрес будет в ссылке, которую получат друзья.</div>${errB}<div class="acts"><button class="btn p" data-a="fr-create">${ic('check')} Создать</button><button class="btn ghost" data-a="close">Отмена</button></div>`),
   'fr-sort': el => { UI.frSort = el.dataset.v; UI.render(); },
   'fr-open': el => { const L = UI.frOpen || [], v = el.dataset.v; UI.frOpen = L.includes(v) ? L.filter(x => x !== v) : [...L, v]; UI.render(); },
   'fr-have': () => joinDialog(),
-  'fr-create': el => run(el, async () => { await createGroup(val('#fr-srv'), val('#fr-name'), val('#fr-lvl')); closeModal(); }, 'Группа создана. Отправьте друзьям ссылку.'),
+  'fr-tab': el => { openGroup(el.dataset.v); UI.render(); },
+  'fr-add': () => openModal(`${top('Ещё одна группа')}<div class="mu sm">Нынешние группы останутся. Участники разных групп друг друга не видят.</div><div class="acts"><button class="btn p" data-a="fr-new">${ic('plus')} Создать группу</button><button class="btn" data-a="fr-have">У меня есть ссылка</button></div>`),
+  'fr-title': () => openModal(`${top('Название группы')}<label class="fl" for="fr-ttl">Его увидят все участники</label><input class="in" id="fr-ttl" maxlength="24" autocomplete="off" value="${esc((group() || {}).title || '')}">${errB}<div class="acts"><button class="btn p" data-a="fr-rename">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`),
+  'fr-rename': el => run(el, async () => { await renameGroup(val('#fr-ttl')); closeModal(); }, 'Название сохранено'),
+  'fr-create': el => run(el, async () => { await createGroup(val('#fr-srv'), val('#fr-name'), val('#fr-lvl'), val('#fr-ttl')); closeModal(); }, 'Группа создана. Отправьте друзьям ссылку.'),
   'fr-join': el => run(el, async () => { await joinGroup(val('#fr-link'), val('#fr-name'), val('#fr-lvl')); closeModal(); UI.tab = 'season'; }, 'Заявка отправлена'),
   'fr-copy': () => copy(val('#fr-link')),
   'fr-share': () => { const url = linkOf(group()); if (navigator.share) navigator.share({ title: 'WINTER ARC', text: 'Присоединяйся к моему челленджу', url }).catch(e => { if (e.name !== 'AbortError') copy(url); }); else copy(url); },
@@ -204,9 +232,9 @@ on({
   'fr-ok': el => run(el, () => decide(el.dataset.v, true), 'Принято'),
   'fr-no': el => run(el, () => decide(el.dataset.v, false), 'Отклонено'),
   'fr-kick': el => { if (window.confirm(`Исключить «${el.dataset.n}»? Данные этого участника удалятся, старая ссылка перестанет работать.`)) return run(el, () => decide(el.dataset.v, false), 'Участник исключён'); },
-  'fr-leave': el => { if (window.confirm('Выйти из группы и удалить ваши данные с сервера?')) return run(el, () => leaveGroup(), 'Вы вышли, данные удалены с сервера'); },
-  'fr-delete': el => { if (window.confirm('Удалить группу для всех участников?')) return run(el, () => leaveGroup(true), 'Группа удалена'); },
-  'fr-forget': () => { put(null); UI.render(); },
+  'fr-leave': el => { if (window.confirm(`Выйти из группы «${titleOf(group())}» и удалить из неё ваши данные?`)) return run(el, () => leaveGroup(), 'Вы вышли, данные удалены с сервера'); },
+  'fr-delete': el => { if (window.confirm(`Удалить группу «${titleOf(group())}» для всех участников?`)) return run(el, () => leaveGroup(true), 'Группа удалена'); },
+  'fr-forget': () => { drop(group()); UI.render(); },
   'fr-now': el => run(el, refresh)
 });
 
