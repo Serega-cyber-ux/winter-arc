@@ -11,6 +11,7 @@ import { ic } from './icons.js';
 import { isOn } from './features.js';
 import { showTip, MARKS_TIP } from './start.js';
 import { setTaskDone, repeatText, firstOnOrAfter } from './recur.js';
+import { keepBadges } from './progress.js';
 
 const val = id => { const e = $('#' + id); return e ? e.value.trim() : ''; };
 const opts = (obj, sel) => Object.entries(obj).map(([v, n]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${esc(n)}</option>`).join('');
@@ -234,12 +235,12 @@ on({
     const t = id && findIn('tasks', id); if (t) Object.assign(t, data); else S.cfg.tasks.push({ id: uid('t'), ...data, done: false, doneAt: 0, next: '' });
     save(); closeModal(); toast('Задача сохранена' + (repeat && isOn('recur') ? ' · повтор: ' + repeatText(repeat) : ''), 'ok'); rerender();
   },
-  'del-task': el => { if (!ask('Удалить задачу?')) return; S.cfg.tasks = S.cfg.tasks.filter(t => t.id !== el.dataset.v); save(); closeModal(); rerender(); },
+  'del-task': el => { if (!ask('Удалить задачу?')) return; keepBadges(); S.cfg.tasks = S.cfg.tasks.filter(t => t.id !== el.dataset.v); save(); closeModal(); rerender(); },
   'tog-task': el => { const t = findIn('tasks', el.dataset.v); if (!t) return; doneToast(setTaskDone(t, !t.done)); save(); rerender(); },
   'tog-sub': el => { const t = findIn('tasks', el.dataset.t), x = t && (t.sub || []).find(y => y.id === el.dataset.v); if (!x) return; x.d = !x.d; if (t.sub.every(y => y.d) && !t.done) toast('Все пункты отмечены — можно отметить задачу выполненной', 'ok'); save(); rerender(); },
   'plan-today': el => { const t = findIn('tasks', el.dataset.v); if (t) { t.plan = { date: key(today()), start: '' }; save(); toast('Задача в плане на сегодня', 'ok'); rerender(); } },
   'unplan': el => { const t = findIn('tasks', el.dataset.v); if (t) { t.plan = null; save(); rerender(); } },
-  'clear-done': () => { const n = S.cfg.tasks.filter(t => t.done).length; if (!ask(`Убрать ${n} выполненных задач из списка?`)) return; S.cfg.tasks = S.cfg.tasks.filter(t => !t.done); save(); rerender(); },
+  'clear-done': () => { const n = S.cfg.tasks.filter(t => t.done).length; if (!ask(`Убрать ${n} выполненных задач из списка?`)) return; keepBadges(); S.cfg.tasks = S.cfg.tasks.filter(t => !t.done); save(); rerender(); },
   'show-done': () => { UI.showDone = true; rerender(); }
 });
 

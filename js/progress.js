@@ -2,7 +2,7 @@
 // трекеры, еженедельный обзор, сезон «Winter Arc» и значки. Интерфейс — в progressui.js.
 import { S, dayLog, DEFAULT_TRACKERS } from './store.js';
 import { key, parseKey, addDays, today, pct, isKey } from './util.js';
-import { dayProgress, dayHabits, habitDue, goodDay, seasonInfo, dayOff } from './schedule.js';
+import { dayProgress, dayHabits, habitDue, goodDay, seasonInfo, dayOff, avgOf } from './schedule.js';
 import { isOn } from './features.js';
 
 const T = () => key(today());
@@ -116,7 +116,7 @@ export function reviewData(now = today()) {
   const rate = (hb, L) => { const due = L.filter(k => habitDue(hb, k)); return due.length ? { r: pct(due.filter(k => dayLog(k).h[hb.id]).length, due.length), n: due.length } : null; };
   const habits = isOn('habits') ? c.habits.map(hb => ({ hb, now: rate(hb, D), was: rate(hb, prev) })).filter(x => x.now && x.now.n >= 3 && (x.now.r < 60 || (x.was && x.was.n >= 3 && x.was.r - x.now.r >= 20))) : []; // меньше 3 дней данных — рано делать выводы
   const stalled = isOn('goals') ? c.goals.filter(g => goalProgress(g) < 100 && Date.now() - goalTouched(g) > 7 * 864e5) : [];
-  return { from, to, p: pct(done, tot), done, tot, tasks, habits, stalled, focus: isOn('focus') ? focusSeconds(from, to) : 0 };
+  return { from, to, p: avgOf(q).p, done, tot, tasks, habits, stalled, focus: isOn('focus') ? focusSeconds(from, to) : 0 };
 }
 
 /* ---------- сезон «Winter Arc» ---------- */
@@ -125,7 +125,7 @@ export function season() {
   const s = S.cfg.settings.season, days = range(s.start, s.end), t = T(), past = days.filter(k => k < t);
   const len = days.length, part = Math.ceil(len / 3);
   const q = {}; days.forEach(k => { if (k <= t) q[k] = dayProgress(k); });
-  const avg = L => { const x = L.filter(k => q[k] && q[k].total); return x.length ? Math.round(x.reduce((a, k) => a + q[k].p, 0) / x.length * 100) : null; };
+  const avg = L => avgOf(L.map(k => q[k])).p;
   const stages = STAGES.map((name, i) => {
     const L = days.slice(i * part, (i + 1) * part);
     if (!L.length) return null;
@@ -143,13 +143,24 @@ export function season() {
 }
 // Значки: за серии, идеальные дни, выполненные задачи, часы фокуса, записи дневника.
 export function badges(si = season()) {
-  const L = [];
-  const add = (id, name, need, have, on = true) => { if (on) L.push({ id, name, need, have, got: have >= need }); };
+  const L = [], kept = new Set();
+  // Полученный значок не отбирается: он записан в дне получения (log[день].bg) и действует для сезона с этим днём.
+  Object.keys(S.cfg.log).forEach(k => { const b = S.cfg.log[k].bg; if (b && k >= si.start && k <= si.end) Object.keys(b).forEach(id => kept.add(id)); });
+  const add = (id, name, need, have, on = true) => { if (on) L.push({ id, name, need, have, got: have >= need || kept.has(id), kept: kept.has(id) }); };
   [3, 7, 14, 30, 60, 90].forEach(n => add('streak' + n, `Серия ${n} ${n === 3 ? 'дня' : 'дней'}`, n, si.best));
   [1, 10, 30].forEach(n => add('perfect' + n, n === 1 ? 'Первый идеальный день' : `${n} идеальных дней`, n, si.perfect));
   [10, 50, 100].forEach(n => add('tasks' + n, `${n} задач`, n, si.tasks, isOn('tasks')));
   [1, 10, 50].forEach(n => add('focus' + n, `${n} ч фокуса`, n, Math.floor(si.focus / 3600), isOn('focus')));
   [7, 30].forEach(n => add('journal' + n, `Дневник: ${n} дней`, n, si.jdays, isOn('journal')));
   return L;
+}
+// Записать полученные значки. Вызывается при запуске, в начале нового дня и перед действиями, которые убирают
+// выполненное из данных. Возвращает true, если записано новое.
+export function keepBadges() {
+  const si = season(), t = T(), k = t > si.end ? si.end : t;
+  if (k < si.start) return false;
+  const L = badges(si).filter(b => b.got && !b.kept); if (!L.length) return false;
+  const lg = dayLog(k, true); lg.bg = lg.bg || {}; L.forEach(b => { lg.bg[b.id] = 1; });
+  return true;
 }
 export { isKey };

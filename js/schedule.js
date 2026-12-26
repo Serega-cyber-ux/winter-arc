@@ -212,6 +212,15 @@ export function autoPlan(horizon = 14, opts = {}) {
   return { res, skipped };
 }
 
+// Процент за период — один расчёт для «Статистики», «Сезона», этапов и обзора недели: среднее по дням.
+// Дни отдыха и болезни, дни без данных и дни, где нечего отмечать, в среднее не входят. p — null, если таких дней нет.
+export const AVG_NAME = 'Среднее по дням';
+export const AVG_NOTE = 'Среднее по дням: у каждого дня свой процент, складываем их и делим на число дней. Дни отдыха, болезни и дни без данных не входят.';
+export function avgOf(list) {
+  const L = list.filter(q => q && q.total);
+  return { p: L.length ? Math.round(L.reduce((s, q) => s + q.p, 0) / L.length * 100) : null, days: L.length };
+}
+
 export function seasonInfo() {
   const s = S.cfg.settings.season, a = parseKey(s.start), b = parseKey(s.end), t = today();
   const total = Math.round((b - a) / 864e5) + 1, pass = Math.max(0, Math.min(total, Math.round((t - a) / 864e5) + 1));
