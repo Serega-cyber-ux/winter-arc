@@ -8,6 +8,7 @@ import { UI, on, head, openModal, closeModal, emptyBox } from './ui.js';
 import { ic } from './icons.js';
 import { previewTone, notifyState } from './alarm.js';
 import { parseQuick } from './quick.js';
+import { addQuick } from './quicksave.js';
 import { firstOnOrAfter } from './recur.js';
 import { AVG_NAME, AVG_NOTE } from './schedule.js';
 import {
@@ -254,19 +255,10 @@ function reviewModal() {
 }
 // Строки плана → задачи и дела (как быстрый ввод, но сразу сохраняются; можно убрать одной кнопкой).
 export function planLines(text, now = new Date()) {
-  const c = S.cfg, ids = [];
+  const ids = [];
   String(text || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 30).forEach(line => {
     const q = parseQuick(line, now); if (!q.title) return;
-    let kind = q.kind;
-    if ((kind === 'event' || kind === 'sched') && !isOn('schedule')) kind = 'task';
-    if (kind === 'task' && !isOn('tasks')) { if (!isOn('schedule') || !q.start) return; kind = 'event'; }
-    const id = uid(kind === 'task' ? 't' : kind === 'event' ? 'e' : 's'), base = { id, title: q.title, cat: q.cat, remind: q.remind, important: q.important };
-    if (kind === 'task') {
-      const rep = isOn('recur') ? q.repeat : null, plan = q.start ? { date: q.date || key(today()), start: q.start } : null;
-      c.tasks.push({ ...base, priority: q.priority, duration: q.duration || 30, due: q.due || (rep && !plan ? firstOnOrAfter(rep, key(today())) : ''), goalId: '', plan, done: false, doneAt: 0, repeat: rep, next: '', sub: [], spent: 0 });
-    } else if (kind === 'event') c.events.push({ ...base, type: q.type, date: q.date || key(today()), start: q.start, end: q.end, note: '' });
-    else c.schedule.push({ ...base, type: q.type, days: q.days, start: q.start, end: q.end, note: '', from: '', until: '', skip: [] });
-    ids.push(id);
+    const r = addQuick(q); if (r) ids.push(r.id);
   });
   return ids;
 }

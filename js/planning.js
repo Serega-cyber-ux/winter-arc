@@ -4,11 +4,12 @@ import { S, save, cat } from './store.js';
 import { dayItems, itemState, counts, autoPlan } from './schedule.js';
 import { findTime, guessCat, guessType, tidy } from './parse.js';
 import { parseQuick, quickSummary } from './quick.js';
+import { addQuick, doubt } from './quicksave.js';
 import { repeatText } from './recur.js';
 import { isOn } from './features.js';
 import { rmX } from './featureui.js';
 import { shownIds } from './comeback.js';
-import { UI, on, openModal, closeModal, catDot } from './ui.js';
+import { UI, on, ACTIONS, toastUndo, openModal, closeModal, catDot } from './ui.js';
 import { taskForm, schedForm } from './forms.js';
 import { ic } from './icons.js';
 
@@ -26,15 +27,15 @@ const qHint = () => qUsed() < 3 && S.cfg.tasks.length + S.cfg.events.length < 5;
 export function quickBar() {
   if (!isOn('quick') || !quickKinds().length) return '';
   return `<div class="card quick${qHint() ? ' hint' : ''}"><div class="row" style="gap:8px"><input class="in grow" id="q-in" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Быстро: завтра 19:00 тренировка, напомни за 10 мин" aria-label="Быстрый ввод одной строкой"><button class="btn p" data-a="q-go" aria-label="Разобрать и добавить">${ic('plus')}<span class="hide-sm"> Добавить</span></button>${rmX('quick')}</div>
-    <div class="mu xs qhint">Дата, время, повтор и напоминание распознаются на устройстве, без интернета. Перед сохранением откроется форма — там всё можно поправить.</div></div>`;
+    <div class="mu xs qhint">Дата, время, повтор и напоминание распознаются на устройстве, без интернета. Понятную запись сохраню сразу, а если что-то неясно — открою форму.</div></div>`;
 }
-function openQuick(q, kind) {
+function openQuick(q, kind, why = '') {
   const kinds = quickKinds(); if (!kinds.length) return;
   if (!kinds.some(k => k[0] === kind)) kind = kinds[0][0];
   UI.quick = q;
   const parts = quickSummary(q), T = key(today());
   const lost = q.repeat && kind === 'task' && !isOn('recur') ? '<div class="mu xs" style="margin-top:6px">Повтор не сохранится: функция «Повторяющиеся задачи» убрана.</div>' : '';
-  const pre = `<div class="banner" style="margin:0 0 6px">${ic('magic')}<div class="grow"><div>Распознано${parts.length ? ': <b>' + esc(parts.join(' · ')) + '</b>' : ' только название'}${q.repeat ? ' · повтор <b>' + esc(repeatText(q.repeat)) + '</b>' : ''}. Проверьте и сохраните.</div>
+  const pre = `<div class="banner" style="margin:0 0 6px">${ic('magic')}<div class="grow"><div>Распознано${parts.length ? ': <b>' + esc(parts.join(' · ')) + '</b>' : ' только название'}${q.repeat ? ' · повтор <b>' + esc(repeatText(q.repeat)) + '</b>' : ''}. ${esc(why || 'Проверьте и сохраните.')}</div>
     ${kinds.length > 1 ? `<div class="row wrap" style="gap:6px;margin-top:8px"><span class="mu xs">Сохранить как</span>${kinds.map(([v, n]) => `<button type="button" class="chip ${v === kind ? 'on' : ''}" data-a="q-kind" data-v="${v}">${n}</button>`).join('')}</div>` : ''}${lost}</div></div>`;
   const base = { title: q.title, cat: q.cat, remind: q.remind, important: q.important };
   if (kind === 'task') {
@@ -53,11 +54,18 @@ function quickGo() {
   if (!q.title) q.title = text.replace(/^\p{Ll}/u, c => c.toUpperCase()).slice(0, 160);
   el.value = '';
   try { localStorage.setItem(QUSED, qUsed() + 1); } catch (e) { /* нет хранилища */ }
-  openQuick(q, q.kind);
+  const why = doubt(q); if (why) { UI.quickWhy = why; openQuick(q, q.kind, why); return; }
+  // Всё понятно — сохраняем сразу и показываем, что получилось.
+  const r = addQuick(q), list = { task: 'tasks', event: 'events', sched: 'schedule' }[r.kind]; save();
+  const what = quickSummary(q).filter(x => x !== 'по дням недели'), rep = q.repeat || (r.kind === 'sched' ? { k: 'week', days: q.days } : null); if (rep) what.unshift(repeatText(rep));
+  if (q.due && what.length) what[0] = 'срок ' + what[0];
+  UI.render();
+  toastUndo(`Добавлено: «${q.title}»${what.length ? ' · ' + what.join(' · ') : ''}`, () => { S.cfg[list] = S.cfg[list].filter(x => x.id !== r.id); save(); }, 'ok', `<button class="btn sm" data-a="q-edit" data-k="${r.kind}" data-v="${r.id}">${ic('edit')} Изменить</button>`);
 }
 on({
   'q-go': () => quickGo(),
-  'q-kind': el => { if (UI.quick) openQuick(UI.quick, el.dataset.v); }
+  'q-edit': el => { document.querySelectorAll('.toast.act').forEach(e => e.remove()); ACTIONS['edit-item'](el); },
+  'q-kind': el => { if (UI.quick) openQuick(UI.quick, el.dataset.v, UI.quickWhy); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'q-in') { e.preventDefault(); quickGo(); } });
 

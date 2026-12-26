@@ -47,7 +47,18 @@ function findRelDate(s, base) {
   return null;
 }
 
-// Что получилось из строки. kind — 'task' (задача), 'event' (разовое дело), 'sched' (регулярное дело).
+// Что осталось в строке после разбора и похоже на время, день или напоминание, которое мы не поняли.
+const MON = 'январ[а-я]*|феврал[а-я]*|март[аеу]?|апрел[а-я]*|ма[йяе]|июн[а-я]*|июл[а-я]*|август[а-я]*|сентябр[а-я]*|октябр[а-я]*|ноябр[а-я]*|декабр[а-я]*';
+const HOURW = 'час|два|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|полдень|полночь|обед';
+const LEFT = [
+  [new RegExp(`\\d{1,2}[:.]\\d{2}(?!\\d)|\\d\\s*[-–—]\\s*\\d|${W}(?:в|во|к|с|до|после|около|на)\\s+(?:\\d{1,2}(?![\\d%])|(?:${HOURW})${E})|${W}(?:утром|вечером|дн[её]м|ночью|по\\s+(?:утрам|вечерам|ночам)|после\\s+обеда|час[а-я]{0,2}|полчаса|минут[а-я]*|мин)${E}`, 'iu'), 'Не до конца понял время.'],
+  [new RegExp(`${W}(?:сегодня|завтра|послезавтра|вчера|через|спустя|позже|попозже|потом|выходн[а-я]*|недел[а-я]*|месяц[а-я]*|следующ[а-я]*|числа|${MON})${E}|${W}(?:${DAY_ANY})`, 'iu'), 'Не до конца понял день.'],
+  [new RegExp(`${W}(?:кажд[а-я]*|ежедневн[а-я]*|еженедельн[а-я]*|ежемесячн[а-я]*|раз\\s+в|будн[а-я]*)${E}`, 'iu'), 'Не до конца понял повтор.'],
+  [new RegExp(`${W}(?:напомн[а-я]*|напоминани[а-я]*)${E}`, 'iu'), 'Не понял, когда напомнить.']
+];
+function leftover(s) { const hit = LEFT.find(([re]) => re.test(s)); return hit ? hit[1] : ''; }
+
+// Что получилось из строки. unsure — что не удалось понять (тогда откроется форма). kind — 'task' (задача), 'event' (разовое дело), 'sched' (регулярное дело).
 export function parseQuick(text, now = new Date()) {
   const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let s = ' ' + String(text || '').replace(/\s+/g, ' ').trim() + ' ';
@@ -66,7 +77,7 @@ export function parseQuick(text, now = new Date()) {
   if (!q.date) { const d = findDate(s); if (d) { q.date = d.date; s = d.strip; } }
   // Предлог перед временем («в 18:00», «к 9:00») к названию не относится.
   s = s.replace(new RegExp(`${W}(?:в|во|к)\\s+(?=\\d{1,2}:\\d{2})`, 'iu'), ' ');
-  const tm = findTime(s); if (tm) { q.start = tm.start; q.end = tm.end; s = tm.strip.replace(new RegExp(`${W}(?:с|со)\\s*(?=\\s|$)`, 'iu'), ' '); }
+  const tm = findTime(s); if (tm) { q.start = tm.start; q.end = tm.end; s = tm.strip.replace(new RegExp(`${W}(?:с|со)(?=\\s{2,}|\\s*$)`, 'iu'), ' '); }
   // Длительность словами: «на час», «на полчаса», «на полтора часа», «на два часа».
   const wd = new RegExp(`${W}на\\s+(полчаса|полтора\\s+часа|час|(один|одну|два|две|три|четыре|пять)\\s+час[а-я]*)${E}`, 'iu').exec(s);
   if (wd) { const w = wd[1].toLowerCase(); q.duration = w === 'полчаса' ? 30 : /^полтора/.test(w) ? 90 : w === 'час' ? 60 : 60 * NUMW[wd[2].toLowerCase()]; s = s.replace(wd[0], ' '); }
@@ -74,12 +85,14 @@ export function parseQuick(text, now = new Date()) {
   // Дело со временем начала и длительностью, но без конца: конец = начало + длительность.
   if (q.start && !q.end && q.duration) { const e = (+q.start.slice(0, 2) * 60 + +q.start.slice(3) + q.duration) % 1440; q.end = pad(Math.floor(e / 60)) + ':' + pad(e % 60); }
   q.priority = priorityOf(s); q.important = /важн|срочн|!!/i.test(s);
+  q.unsure = leftover(s) || (rel && rel.byWeekday && q.date === key(base) ? 'Сегодня как раз этот день недели — проверьте дату.' : '');
   q.title = tidy(s.replace(new RegExp(`${W}(?:в|во|на|к|до|с)\\s*$`, 'iu'), ' ')).replace(/^\p{Ll}/u, c => c.toUpperCase());
   q.cat = guessCat(q.title); q.type = guessType(q.title);
 
   // Повтор: «каждую неделю» — в день даты (или сегодня), «каждый месяц» — в число даты.
   if (rep) {
     const ref = q.date ? parseKey(q.date) : base;
+    if ((rep.weekly || rep.monthly) && !q.date) q.unsure = q.unsure || 'День повтора не назван — проверьте.';
     if (rep.weekly) rep.rep.days = [ref.getDay()];
     if (rep.monthly) rep.rep.d = ref.getDate();
     q.repeat = rep.rep;
@@ -93,7 +106,9 @@ export function parseQuick(text, now = new Date()) {
   if (q.kind === 'event' && !q.date) {
     // Время без даты: сегодня, а если оно уже прошло — завтра.
     const m = +q.start.slice(0, 2) * 60 + +q.start.slice(3);
-    q.date = key(addDays(base, m <= now.getHours() * 60 + now.getMinutes() ? 1 : 0));
+    const late = m <= now.getHours() * 60 + now.getMinutes();
+    q.date = key(addDays(base, late ? 1 : 0));
+    if (late) q.unsure = q.unsure || 'Сегодня это время уже прошло — предлагаю завтра.';
   }
   if (q.kind === 'task' && q.date && (dueWord || !q.start)) { q.due = q.date; }
   return q;
