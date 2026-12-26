@@ -10,6 +10,7 @@ import { quickBar, carryCard, tplButton, tplUndoBar, templatesCard } from './pla
 import { repeatText } from './recur.js';
 import { goalProgress, goalUnits } from './progress.js';
 import { focusBtn, spentTag, focusStatsCard, journalForm, journalHomeCard, reviewCard, reviewBtn, goalUnitsLine } from './progressui.js';
+import { zoomOf, vScale, bindZoom, keepPos } from './weekzoom.js';
 import { nowNextCard, checkCard } from './daycheck.js';
 import { UI, on, catDot, head, emptyBox } from './ui.js';
 import { ic } from './icons.js';
@@ -124,33 +125,36 @@ export function afterSchedule(keep = false) {
   const wk = sc.querySelector('.week'), col = sc.querySelector('.wh');
   const cw = col ? col.getBoundingClientRect().width + 4 : 0;
   if (!(keep && UI.wIdx !== undefined)) { const T = key(today()), i = [...sc.querySelectorAll('.wh')].findIndex(e => e.dataset.d === T); UI.wIdx = i < 0 ? 0 : Math.max(0, Math.min(i, 7 - schedN())); }
-  UI.wIdx = Math.max(0, Math.min(UI.wIdx, 7 - schedN()));
-  sc.scrollLeft = UI.wIdx * cw;
-  if (keep && UI.wTop !== undefined) sc.scrollTop = UI.wTop;
+  const same = UI.wLeft && UI.wLeft.i === UI.wIdx && Math.abs(UI.wLeft.w - sc.scrollWidth) < 3; // тот же масштаб и место
+  UI.wIdx = Math.max(0, Math.min(UI.wIdx, Math.ceil(7 - schedN() / zoomOf(schedN()))));
+  sc.scrollLeft = keep && same ? UI.wLeft.x : UI.wIdx * cw;
+  if (keep && UI.wTop !== undefined) sc.scrollTop = UI.wTop * (UI.wHH ? sc.querySelector('.hrs').offsetHeight / UI.wHH : 1);
   else { const h0 = +wk.dataset.h0, hh = +wk.dataset.hh, st = Math.floor(mins(S.cfg.settings.dayStart) / 60); sc.scrollTop = Math.max(0, (st - h0) * hh); }
-  if (!sc.dataset.on) { sc.dataset.on = '1'; sc.addEventListener('scroll', () => { const w = (sc.querySelector('.wh') || {}).offsetWidth; if (w) UI.wIdx = Math.round(sc.scrollLeft / (w + 4)); UI.wTop = sc.scrollTop; }, { passive: true }); }
+  if (!sc.dataset.on) { sc.dataset.on = '1'; sc.addEventListener('scroll', () => keepPos(sc), { passive: true }); bindZoom(sc); }
 }
 export function viewSchedule() {
   const c = S.cfg, w0 = UI.weekOf, T = key(today()), days = [];
   let lo = mins(c.settings.dayStart), hi = mins(c.settings.dayEnd), need = 44;
   for (let i = 0; i < 7; i++) { const d = addDays(w0, i), k = key(d), L = dayItems(k), B = layDay(L); days.push({ d, k, L, B }); B.forEach(x => { lo = Math.min(lo, x.s); hi = Math.max(hi, x.f); need = Math.max(need, 24 * 60 / Math.max(10, x.f - x.s)); }); }
-  const HH = Math.round(Math.min(110, need)), h0 = Math.floor(lo / 60), h1 = Math.ceil(hi / 60), H = (h1 - h0) * HH;
+  const N = schedN(), narrow = isNarrow(), box = N < 7 || isLow() || narrow, z = box ? zoomOf(N) : 1;
+  const HH = Math.round(Math.min(110, need)) * vScale(z), h0 = Math.floor(lo / 60), h1 = Math.ceil(hi / 60), H = (h1 - h0) * HH;
   let h = head('Расписание', `${esc(fmt(w0, { day: 'numeric', month: 'long' }))} — ${esc(fmt(addDays(w0, 6), { day: 'numeric', month: 'long' }))}`,
     `<button class="ib" data-a="wk-prev" aria-label="Прошлая неделя">${ic('left')}</button><button class="btn sm ghost" data-a="wk-now">Эта неделя</button><button class="ib" data-a="wk-next" aria-label="Следующая неделя">${ic('right')}</button><button class="btn" data-a="new-event">${ic('plus')} Разовое</button><button class="btn p" data-a="new-sched">${ic('plus')} Регулярное</button>${rmBtn('schedule')}`);
   if (!c.schedule.length && !c.events.length) h += `<div class="card hero">${emptyBox('week', isOn('import') ? 'Расписание пока пустое. Добавьте занятия вручную или загрузите файл в разделе «Данные».' : 'Расписание пока пустое. Добавьте занятия вручную.', `<button class="btn p" data-a="new-sched">${ic('plus')} Добавить занятие</button>${isOn('import') ? ` <button class="btn" data-a="go" data-v="data">${ic('upload')} Загрузить файл</button>` : ''}`)}</div>`;
-  const N = schedN(), narrow = isNarrow(), box = N < 7 || isLow();
-  h += `<div class="card" style="padding:12px 10px"><div class="row between wrap" style="margin:0 4px 10px;gap:8px 14px"><div class="chips" role="group" aria-label="Сколько дней показывать">${[[1, '1 день'], [3, '3 дня'], [7, 'Неделя']].map(([v, n]) => `<button class="chip ${N === v ? 'on' : ''}" data-a="wk-n" data-v="${v}" aria-pressed="${N === v}">${n}</button>`).join('')}</div><div class="legend"><span><i style="background:var(--surface2)"></i>занятие</span><span><i style="border:1px dashed var(--muted)"></i>занятость</span><span><i style="outline:2px dashed var(--muted);outline-offset:-2px"></i>задача</span><span><i style="border:1px dashed var(--ok)"></i>свободно</span>${N === 7 && narrow ? '<span><b style="color:var(--bad)">!</b> перегруз</span>' : ''}</div><label class="row sm mu">Свободные окна <label class="switch"><input type="checkbox" data-c="show-free" ${UI.showFree ? 'checked' : ''}><span></span></label></label></div>
-  ${box ? `<div class="wscroll" id="wscroll" style="--n:${N}">` : ''}<div class="week ${box ? 'part' : ''}" style="--hh:${HH}px" data-h0="${h0}" data-hh="${HH}"><div class="wc"></div>`;
-  days.forEach(x => { const ld = dayLoad(x.k), ad = x.L.filter(it => !it.start).length; h += `<div class="wh ${x.k === T ? 'td' : ''}" data-a="open-day" data-d="${x.k}">${WD_SHORT[x.d.getDay()]}<b>${x.d.getDate()}</b>${ld.over ? '<span class="tag bad" title="День перегружен"><span class="lg">перегруз</span><span class="sh">!</span></span>' : ld.hours ? `<span class="tag">${Math.round(ld.hours)} ч</span>` : ''}${ad ? `<span class="tag">+${ad}</span>` : ''}</div>`; });
-  h += `<div class="hrs" style="height:${H}px">`; for (let i = h0 + 1; i < h1; i++) h += `<span style="top:${(i - h0) * HH}px">${i}:00</span>`; h += '</div>';
+  // Ширина дня на экране — чтобы понять, хватит ли делу места на время и перенос строк.
+  const colW = (Math.min(globalThis.innerWidth || 430, 1100) - 80) / N * z;
+  h += `<div class="card" style="padding:12px 10px"><div class="row between wrap" style="margin:0 4px 10px;gap:8px 14px"><div class="chips" role="group" aria-label="Сколько дней показывать">${[[1, '1 день'], [3, '3 дня'], [7, 'Неделя']].map(([v, n]) => `<button class="chip ${N === v ? 'on' : ''}" data-a="wk-n" data-v="${v}" aria-pressed="${N === v}">${n}</button>`).join('')}</div><div class="legend"><span><i style="background:var(--surface2)"></i>занятие</span><span><i style="border:1px dashed var(--muted)"></i>занятость</span><span><i style="outline:2px dashed var(--muted);outline-offset:-2px"></i>задача</span><span><i style="border:1px dashed var(--ok)"></i>свободно</span>${N === 7 && narrow ? '<span><b style="color:var(--bad)">!</b> перегруз</span>' : ''}</div><label class="row sm mu">Свободные окна <label class="switch"><input type="checkbox" data-c="show-free" ${UI.showFree ? 'checked' : ''}><span></span></label></label>${box ? `<div class="row wzoom" role="group" aria-label="Масштаб расписания"><button class="ib" data-a="wk-zoom" data-v="-1" aria-label="Мельче"${z <= 1 ? ' disabled' : ''}>−</button><button class="btn sm ghost" data-a="wk-zoom" data-v="0" aria-label="Обычный масштаб">${Math.round(z * 100)}%</button><button class="ib" data-a="wk-zoom" data-v="1" aria-label="Крупнее">+</button><span class="mu xs">или двумя пальцами по сетке</span></div>` : ''}</div>
+  ${box ? `<div class="wscroll ${z > 1 ? 'zoomed' : ''}" id="wscroll" data-n="${N}" style="--n:${N}">` : ''}<div class="week ${box ? 'part' : ''} ${box && N === 7 ? 'w7' : ''}" style="--hh:${HH}px;--z:${z}" data-h0="${h0}" data-hh="${HH}"><div class="wc"></div>`;
+  days.forEach(x => { const ld = dayLoad(x.k), ad = x.L.filter(it => !it.start).length; h += `<div class="wh ${x.k === T ? 'td' : ''}" data-a="open-day" data-d="${x.k}"><span class="whi">${WD_SHORT[x.d.getDay()]}<b>${x.d.getDate()}</b>${ld.over ? '<span class="tag bad" title="День перегружен"><span class="lg">перегруз</span><span class="sh">!</span></span>' : ld.hours ? `<span class="tag">${Math.round(ld.hours)} ч</span>` : ''}${ad ? `<span class="tag">+${ad}</span>` : ''}</span></div>`; });
+  h += `<div class="hrs" style="height:calc(${H}px*var(--vz,1))">`; for (let i = h0 + 1; i < h1; i++) h += `<span style="top:calc(${(i - h0) * HH}px*var(--vz,1))">${i}:00</span>`; h += '</div>';
   days.forEach(x => {
     const P = x.B.map(b => ({ b, top: (b.s - h0 * 60) / 60 * HH, ht: Math.max(18, (b.f - b.s) / 60 * HH - 2) }));
     P.forEach((p, i) => { for (let j = 0; j < i; j++) { const q = P[j]; if (q.b.f <= p.b.s) p.top = Math.max(p.top, q.top + q.ht + 2); } });
     let grp = [], ends = [], gEnd = -1; const flush = () => { grp.forEach(p => p.n = ends.length); grp = []; ends = []; };
     P.forEach(p => { if (p.top >= gEnd) flush(); let ln = ends.findIndex(e => e <= p.top + .5); if (ln < 0) { ln = ends.length; ends.push(0); } ends[ln] = p.top + p.ht + 2; p.ln = ln; grp.push(p); gEnd = Math.max(gEnd, p.top + p.ht + 2); }); flush();
-    h += `<div class="col" style="height:${H}px">`;
-    if (UI.showFree) freeSlots(x.k).forEach(([a, b]) => { h += `<div class="free" style="top:${((a - h0 * 60) / 60 * HH).toFixed(1)}px;height:${((b - a) / 60 * HH).toFixed(1)}px"></div>`; });
-    P.forEach(p => { const it = p.b.it, w = 100 / p.n, sm = p.ht < 30 || p.n > 2; h += `<div class="blk ${it.type} ${it.kind === 'task' ? 'task' : ''} ${sm ? 'sm' : ''}" data-a="edit-item" data-k="${it.kind}" data-v="${esc(it.id)}" title="${esc((it.start || '') + (it.end ? '–' + it.end : '') + ' ' + it.title)}" style="top:${p.top.toFixed(1)}px;height:${p.ht.toFixed(1)}px;left:calc(${(p.ln * w).toFixed(2)}% + ${p.ln ? 1 : 0}px);width:calc(${w.toFixed(2)}% - ${p.ln ? 1 : 0}px);background:${esc(cat(it.cat).color)}">${p.ht >= 40 && p.n < 3 ? `<i>${esc(it.start)}</i>` : ''}${esc(it.title)}</div>`; });
+    h += `<div class="col" style="height:calc(${H}px*var(--vz,1))">`;
+    if (UI.showFree) freeSlots(x.k).forEach(([a, b]) => { h += `<div class="free" style="top:calc(${((a - h0 * 60) / 60 * HH).toFixed(1)}px*var(--vz,1));height:calc(${((b - a) / 60 * HH).toFixed(1)}px*var(--vz,1))"></div>`; });
+    P.forEach(p => { const it = p.b.it, w = 100 / p.n, roomy = p.n < 3 || (box && colW / p.n >= 60), sm = p.ht < 30 || !roomy; h += `<div class="blk ${it.type} ${it.kind === 'task' ? 'task' : ''} ${sm ? 'sm' : ''}" data-a="edit-item" data-k="${it.kind}" data-v="${esc(it.id)}" title="${esc((it.start || '') + (it.end ? '–' + it.end : '') + ' ' + it.title)}" style="top:calc(${p.top.toFixed(1)}px*var(--vz,1));height:calc(${p.ht.toFixed(1)}px*var(--vz,1));left:calc(${(p.ln * w).toFixed(2)}% + ${p.ln ? 1 : 0}px);width:calc(${w.toFixed(2)}% - ${p.ln ? 1 : 0}px);background:${esc(cat(it.cat).color)}">${p.ht >= 40 && roomy ? `<i>${esc(it.start)}</i>` : ''}${esc(it.title)}</div>`; });
     h += '</div>';
   });
   h += `</div>${box ? '</div>' : ''}</div>`;
