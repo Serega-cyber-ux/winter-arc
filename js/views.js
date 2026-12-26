@@ -105,7 +105,7 @@ function progressLine(q, st, si) {
 export function viewHome() {
   const c = S.cfg, k = UI.day, T = key(today()), q = dayProgress(T), si = seasonInfo(), st = streak();
   const name = c.profile.name ? ', ' + esc(c.profile.name) : '';
-  let h = head(`${greet()}${name}`, esc(fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' }))) + (needsStart() ? '' : progressLine(q, st, si));
+  let h = head(`${greet()}${name}`, esc(fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' })), needsStart() ? '' : `<button class="ib" data-a="search" aria-label="Поиск">${ic('search')}</button>`) + (needsStart() ? '' : progressLine(q, st, si));
   if (!S.storageOk) h += `<div class="banner bad">${ic('shield')}<div class="grow"><b>Данные не сохраняются.</b> Браузер запретил хранение (приватный режим или встроенный просмотрщик). Откройте приложение в обычном браузере.</div></div>`;
   if (legacyData() && !UI.legacyHidden && !hasPersonalData()) h += `<div class="banner">${ic('undo')}<div class="grow">На этом устройстве есть данные прошлой версии трекера. Их можно перенести.</div><button class="btn sm" data-a="legacy-import">Перенести</button><button class="btn sm ghost" data-a="legacy-hide">Скрыть</button></div>`;
   // Пока идёт старт — только он: пустые блоки ничего не говорят новичку.

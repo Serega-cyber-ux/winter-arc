@@ -13,6 +13,7 @@ import { initAlarms } from './alarm.js';
 import { initPush } from './push.js';
 import { initAutoAlarms } from './notifysettings.js';
 import { nowNextInner } from './daycheck.js';
+import './search.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
 import { freezePast, trackMoves } from './schedule.js';
@@ -32,7 +33,10 @@ const TABS = [
 const GROUPS = [['plan', 'Планирование'], ['progress', 'Прогресс'], ['app', 'Приложение']];
 // Убранные функции не показываются в меню. «Главная», «Данные», «Настройки» есть всегда.
 const tabs = () => TABS.filter(t => tabOn(t[0]));
-const navBtn = ([id, n, i]) => `<button class="nav-btn ${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}" title="${n}" aria-label="${n}">${ic(i)}<span>${n}</span></button>`;
+// Короткие подписи для узкого меню (телефон горизонтально).
+const SHORT = { notify: 'Уведомл.', look: 'Вид' };
+const findBtn = `<button class="nav-btn" data-a="search" title="Поиск" aria-label="Поиск">${ic('search')}<span data-s="Поиск">Поиск</span></button>`;
+const navBtn = ([id, n, i]) => `<button class="nav-btn ${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}" title="${n}" aria-label="${n}">${ic(i)}<span data-s="${SHORT[id] || n}">${n}</span></button>`;
 const grouped = list => GROUPS.map(([g, name]) => { const L = list.filter(t => t[4] === g); return L.length ? `<div class="nav-grp">${name}</div>${L.map(navBtn).join('')}` : ''; }).join('');
 // Нижняя панель телефона: «Главная» и три первых включённых раздела планирования, остальное — в «Ещё».
 const MOBILE_ORDER = ['home', 'schedule', 'tasks', 'habits', 'goals', 'calendar', 'stats'];
@@ -41,7 +45,7 @@ const ALL_CHANGES = { ...CHANGES, ...PCHANGES, ...SCHANGES };
 
 function nav() {
   $('#side').innerHTML = `<div class="brand">WINTER ARC</div><div class="brand-sub">система дисциплины и прогресса</div>
-    ${grouped(tabs())}
+    ${findBtn}${grouped(tabs())}
     <div class="grow"></div><div class="cfg-pill" data-a="go" data-v="data" data-s="cfgs" title="Конфигурации">Конфигурация<b>${esc(S.cfg.meta.name)}</b></div>`;
   const M = mobile(), more = !M.includes(UI.tab);
   $('#tabbar').innerHTML = tabs().filter(t => M.includes(t[0])).map(([id, n, i]) => `<button class="${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}">${ic(i)}<span>${n}</span></button>`).join('') + `<button class="${more ? 'on' : ''}" data-a="more">${ic('more')}<span>Ещё</span></button>`;
@@ -66,7 +70,7 @@ UI.render = render;
 
 on({
   'go': el => { UI.tab = el.dataset.v; UI.scrollTo = el.dataset.s || ''; closeModal(); render(); },
-  'more': () => openModal(`<div class="card-h"><h2>Разделы</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div><div>${grouped(tabs().filter(t => !mobile().includes(t[0])))}</div>`),
+  'more': () => openModal(`<div class="card-h"><h2>Разделы</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div><div>${findBtn}${grouped(tabs().filter(t => !mobile().includes(t[0])))}</div>`),
   'legacy-import': () => { try { legacyToDraft(legacyData()); } catch (e) { toast('Не удалось прочитать старые данные: ' + e.message, 'bad'); } },
   'legacy-hide': () => { UI.legacyHidden = true; try { sessionStorage.setItem('wa3:legacy-hidden', '1'); } catch (e) {} render(); }
 });
