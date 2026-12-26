@@ -86,7 +86,7 @@ test('«Выполнено» из уведомления отмечает дел
 
 test('настройки уведомлений: значения по умолчанию и проверка мусора', () => {
   const d = normalize({ ...emptyConfig(), format: FORMAT }).settings.notify;
-  assert.deepEqual(d, { defaultRemind: [], morning: '', evening: '', dueTime: '', dueBefore: true, quietFrom: '', quietTo: '', repeatTimes: 0, repeatEvery: 5, tone: 'classic', volume: .8 });
+  assert.deepEqual(d, { defaultRemind: [], morning: '', evening: '', dueTime: '', dueBefore: true, quietFrom: '', quietTo: '', alarmSum: true, repeatTimes: 0, repeatEvery: 5, tone: 'classic', volume: .8 });
   const n = normalize({ ...emptyConfig(), format: FORMAT, settings: { ...emptyConfig().settings, notify: { defaultRemind: [15, 'x', 0], morning: '7:00', evening: '21:30', repeatTimes: 99, repeatEvery: 7, tone: 'evil', volume: 5 } } }).settings.notify;
   assert.deepEqual(n.defaultRemind, [15, 0]); assert.equal(n.morning, '07:00'); assert.equal(n.evening, '21:30');
   assert.equal(n.repeatTimes, 5); assert.equal(n.repeatEvery, 5); assert.equal(n.tone, 'classic'); assert.equal(n.volume, 1);

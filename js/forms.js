@@ -237,6 +237,7 @@ on({
   'del-task': el => { if (!ask('Удалить задачу?')) return; S.cfg.tasks = S.cfg.tasks.filter(t => t.id !== el.dataset.v); save(); closeModal(); rerender(); },
   'tog-task': el => { const t = findIn('tasks', el.dataset.v); if (!t) return; doneToast(setTaskDone(t, !t.done)); save(); rerender(); },
   'tog-sub': el => { const t = findIn('tasks', el.dataset.t), x = t && (t.sub || []).find(y => y.id === el.dataset.v); if (!x) return; x.d = !x.d; if (t.sub.every(y => y.d) && !t.done) toast('Все пункты отмечены — можно отметить задачу выполненной', 'ok'); save(); rerender(); },
+  'plan-today': el => { const t = findIn('tasks', el.dataset.v); if (t) { t.plan = { date: key(today()), start: '' }; save(); toast('Задача в плане на сегодня', 'ok'); rerender(); } },
   'unplan': el => { const t = findIn('tasks', el.dataset.v); if (t) { t.plan = null; save(); rerender(); } },
   'clear-done': () => { const n = S.cfg.tasks.filter(t => t.done).length; if (!ask(`Убрать ${n} выполненных задач из списка?`)) return; S.cfg.tasks = S.cfg.tasks.filter(t => !t.done); save(); rerender(); },
   'show-done': () => { UI.showDone = true; rerender(); }

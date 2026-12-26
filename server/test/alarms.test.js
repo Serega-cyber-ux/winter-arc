@@ -75,3 +75,26 @@ test('сменили ссылку в приложении: новый ключ �
   assert.equal((await call(E, 'GET', `/alarms?d=${DEV}&k=${KEY}`)).status, 403);
   const r = await call(E, 'GET', `/alarms?d=${DEV}&k=${K2}`); assert.equal(r.status, 200); assert.match(await r.text(), /❄ Сейчас: A/);
 });
+
+test('подпись как в приложении: «через сколько: дело» вместо эмодзи; у отложенного и повтора — только дело', async () => {
+  const now = Date.now(), m = 60e3;
+  const E = await synced([
+    { id: 'a', at: now + 1 * m, title: '⏰ Бег', body: 'Через 10 минут, в 19:00 · Спорт\nДальше: Ужин в 20:00' },
+    { id: 'b', at: now + 2 * m, title: '🔥 Бег', body: 'Пора! Начинается сейчас · до 20:00 · Спорт' },
+    { id: 'c', at: now + 3 * m, title: '⏰ Экзамен', body: 'Завтра в 09:00 · Учёба' },
+    { id: 'd', at: now + 4 * m, title: '💪 Пора: Вода', body: 'Привычка' }]);
+  await call(E, 'POST', '/snooze', { device: DEV, id: 'e', at: now + 5 * m, title: '⏰ Отчёт', body: 'Через 10 минут, в 15:00' });
+  const t = await (await call(E, 'GET', `/alarms?d=${DEV}&k=${KEY}`)).text();
+  const L = t.split('\n').map(l => l.slice(8).replace(/ · \d.*/, ''));
+  assert.deepEqual(L.slice(0, 4), ['Через 10 минут: Бег', 'Сейчас: Бег', 'Завтра в 09:00: Экзамен', 'Пора: Вода']);
+  if (L[4]) assert.equal(L[4], 'Отчёт');
+});
+
+test('сводки без будильника: приложение прислало alarmSum: false — в /alarms их нет, но push-напоминания остаются', async () => {
+  const now = Date.now(), R = [{ id: 'morning@2027-01-13', at: now + 60e3, title: 'План на сегодня', body: '' }, { id: 'evening@2027-01-13', at: now + 70e3, title: 'Итог дня', body: '' }, { id: 'review@2027-01-13', at: now + 80e3, title: 'Обзор недели', body: '' }, { id: 'sched:s@x', at: now + 90e3, title: '🔥 Бег', body: '' }];
+  const get = async E => (await (await call(E, 'GET', `/alarms?d=${DEV}&k=${KEY}`)).text()).split('\n').length;
+  assert.equal(await get(await synced(R)), 4, 'старое приложение: всё как раньше');
+  const E = await synced(R, { alarmSum: false }); assert.equal(await get(E), 1);
+  assert.equal(E.DB.raw.prepare('SELECT count(*) AS n FROM reminders').all()[0].n, 4);
+  await call(E, 'PUT', '/sync', { device: DEV, sub: fakeBrowser().sub, akey: KEY, tz: 'Europe/Kyiv', reminders: R, alarmSum: true }); assert.equal(await get(E), 4);
+});

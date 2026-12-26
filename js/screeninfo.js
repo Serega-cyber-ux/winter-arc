@@ -3,7 +3,7 @@
 import { ACTIONS, UI } from './ui.js';
 import { esc } from './util.js';
 
-export const APP_VERSION = 'v25'; // как в sw.js (const C)
+export const APP_VERSION = 'v27'; // как в sw.js (const C)
 
 // Размер, который даёт CSS (env(), 100lvh): временный невидимый элемент.
 function probe(css, prop) {

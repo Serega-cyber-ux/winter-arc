@@ -126,3 +126,15 @@ test('на экране ключ и устройство скрыты — скр
   assert.ok(!h.includes(PUSH.akey) && !h.includes(PUSH.device), 'ключа нет в разметке');
   assert.match(h, /data-a="n-alarm-url"/); assert.match(h, /data-a="n-alarm-newurl"/);
 });
+
+test('сводки: по умолчанию звонят будильником, как раньше; выключили — будильника нет, а напоминание остаётся', async () => {
+  const { normalize, emptyConfig } = await import('../js/store.js'), { remindersBetween } = await import('../js/remind.js');
+  const { notifyIphone } = await import('../js/notifysettings.js');
+  const c = fresh(); c.hist.start = '2027-01-01'; Object.assign(c.settings.notify, { morning: '09:00', evening: '21:30' });
+  assert.equal(alarmEntries(at(8)).length, 2);
+  c.settings.notify.alarmSum = false;
+  assert.equal(alarmEntries(at(8)).length, 0); assert.equal(remindersBetween(at(8), at(23)).length, 2);
+  assert.match(notifyIphone(), /data-f="alarmSum"/);
+  const old = emptyConfig(); delete old.settings.notify.alarmSum;
+  assert.equal(normalize(old).settings.notify.alarmSum, true); assert.equal(normalize(c).settings.notify.alarmSum, false);
+});

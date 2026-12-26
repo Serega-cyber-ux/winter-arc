@@ -45,6 +45,7 @@ export const NOTIFY = {
   morning: '', evening: '',   // утренняя сводка и вечерний итог
   dueTime: '', dueBefore: true, // напоминания о сроках задач: время; ещё и за день до срока
   quietFrom: '', quietTo: '', // тихие часы: напоминания не приходят, кроме важных дел
+  alarmSum: true,             // утренняя сводка, итог дня и обзор недели — ещё и будильником iPhone
   repeatTimes: 0, repeatEvery: 5, // повтор push-уведомления, пока не отреагируете
   tone: 'classic', volume: .8 // мелодия и громкость сигнала в открытом приложении
 };
@@ -96,7 +97,7 @@ function normNotify(n) {
   return {
     defaultRemind: normRemind(n.defaultRemind) || [],
     morning: tm(n.morning), evening: tm(n.evening), dueTime: tm(n.dueTime), dueBefore: n.dueBefore !== false,
-    quietFrom: tm(n.quietFrom), quietTo: tm(n.quietTo),
+    quietFrom: tm(n.quietFrom), quietTo: tm(n.quietTo), alarmSum: n.alarmSum !== false,
     repeatTimes: num(n.repeatTimes, 0, 0, 5) | 0, repeatEvery: [2, 5, 10, 15].includes(+n.repeatEvery) ? +n.repeatEvery : 5,
     tone: TONES[n.tone] ? n.tone : 'classic', volume: num(n.volume, .8, .05, 1)
   };

@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS devices (
   server TEXT,                  -- адрес этого сервера, как его видит приложение (для кнопки «Отложить»)
   updated INTEGER,              -- время последней синхронизации, мс
   akey TEXT,                    -- хэш ключа ссылки для будильников iPhone (GET /alarms)
-  tz TEXT                       -- часовой пояс устройства (для времени будильников)
+  tz TEXT,                      -- часовой пояс устройства (для времени будильников)
+  asum TEXT                     -- '0' — утренняя сводка, итог дня и обзор недели без будильника
 );
 CREATE TABLE IF NOT EXISTS reminders (
   device TEXT NOT NULL,

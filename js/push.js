@@ -89,7 +89,7 @@ export async function pushSync(loud = false, keepalive = false) {
     // Ключ личной ссылки для будильников iPhone (GET /alarms) — создаётся один раз; пояс — для времени будильников.
     if (!c.akey) { c.akey = randomHex(16); setCfg({ ...pushCfg(), akey: c.akey }); }
     let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
-    await api(c.url, 'PUT', '/sync', { device: c.device, server: c.url, sub, reminders: list, akey: c.akey, tz }, keepalive);
+    await api(c.url, 'PUT', '/sync', { device: c.device, server: c.url, sub, reminders: list, akey: c.akey, tz, alarmSum: S.cfg.settings.notify.alarmSum !== false }, keepalive);
     setCfg({ ...pushCfg(), last: Date.now(), error: '' });
     return list.length;
   } catch (e) {

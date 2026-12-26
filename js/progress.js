@@ -85,6 +85,14 @@ export function correlations(n = 90) {
 
 /* ---------- трекеры ---------- */
 export { DEFAULT_TRACKERS };
+// Кнопки «+» под трекером: доли цели, округлённые до удобного числа. Не показываются для веса и роста
+// (там записывают показание, а не прибавляют) и там, где лучше меньше.
+export function trackerSteps(t) {
+  if (t.body || t.dir !== 'up') return [];
+  if (!t.goal || t.goal <= 0) return [10, 20];
+  const nice = x => { const p = 10 ** Math.floor(Math.log10(x)); return [1, 2, 2.5, 5, 10].map(n => n * p).reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a); };
+  const a = nice(t.goal / 8); return [a, a * 2].map(x => +x.toFixed(6));
+}
 export const tval = (k, id) => { const t = (S.cfg.log[k] || {}).t; return t && typeof t[id] === 'number' ? t[id] : null; };
 // Значения трекера за n дней (null — не записано).
 export function series(id, n = 30) { const out = []; for (let i = n - 1; i >= 0; i--) { const k = key(addDays(today(), -i)); out.push({ k, v: tval(k, id) }); } return out; }

@@ -139,6 +139,15 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
 .ring b{grid-area:1/1;font-size:16px;font-variant-numeric:tabular-nums}
 .hbar{display:grid;grid-template-columns:120px 1fr 52px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
 
+/* В узкой колонке длинная категория («Саморазвитие») не заходит на полосу. */
+.hbar.cats>span{min-width:0;overflow-wrap:anywhere}.hbar-n{margin:-4px 0 6px 130px}
+.dlt{font-style:normal;font-weight:700;color:var(--muted)}.dlt.up{color:var(--ok)}
+
+/* ---------- сейчас / далее, отметить день ---------- */
+.nncard{margin-top:14px}
+.nn{display:flex;align-items:center;gap:12px}.nn+.nn{margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+#daycheck .ck{color:var(--muted)}#daycheck .ck.yes{border-color:var(--accent);color:var(--accent)}
+
 /* ---------- персонализация ---------- */
 .drop{border:2px dashed var(--border);border-radius:var(--radius);padding:26px;text-align:center;cursor:pointer;transition:border-color var(--dur),background var(--dur)}
 .drop.on,.drop:hover{border-color:var(--accent);background:var(--accent-soft)}
@@ -199,7 +208,7 @@ label.fl,.fl{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
   .modal .g2,.modal .g3{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
   .modal .g2>*,.modal .g3>*{min-width:0}
   .week{grid-template-columns:30px repeat(7,minmax(0,1fr));gap:0 2px}.blk{font-size:9.5px;padding:2px 3px}
-  .hbar{grid-template-columns:90px 1fr 44px}
+  .hbar{grid-template-columns:90px 1fr 44px}.hbar.cats{grid-template-columns:118px 1fr 44px}.hbar-n{margin-left:128px}
   .stat b{font-size:24px}
 }
 
