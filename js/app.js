@@ -14,6 +14,7 @@ import { initPush } from './push.js';
 import { initAutoAlarms } from './notifysettings.js';
 import { nowNextInner } from './daycheck.js';
 import './search.js';
+import { initUpdate, updateBar } from './update.js';
 import { initFriends } from './friends.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
@@ -57,7 +58,7 @@ function render() {
   const t = TABS.find(x => x[0] === UI.tab) || TABS[0];
   nav();
   const m = $('#main'), sc = scroller(), y = sc.scrollTop, same = m.dataset.tab === t[0];
-  try { m.innerHTML = `<div class="view ${same ? 'still' : ''}">${t[3]()}</div>`; }
+  try { m.innerHTML = `<div class="view ${same ? 'still' : ''}">${updateBar()}${t[3]()}</div>`; }
   catch (e) { console.error(e); m.innerHTML = `<div class="card"><div class="banner bad">Не удалось показать раздел: ${esc(e.message)}</div></div>`; }
   sc.scrollTop = same ? y : 0;
   // Переход сразу к нужной карточке раздела (например, плашка «Конфигурация» → «Данные → Конфигурации»).
@@ -175,5 +176,6 @@ onChange(kind => { if (kind === 'switch') { UI.startActive = false; UI.startStep
   let day = new Date().toDateString();
   setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) render(); return; } const n = $('#nownext'); if (n) n.innerHTML = nowNextInner(); }, 60000);
   // localhost — тоже защищённый адрес: так офлайн-режим проверяется тестом (npm run e2e:offline).
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  initUpdate();
 })();
