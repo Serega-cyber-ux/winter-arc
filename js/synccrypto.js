@@ -31,6 +31,13 @@ export async function deriveKeys(code) {
   const mac = await sub().importKey('raw', await bits('rid', 32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return { space, auth, enc, mac };
 }
+// Группа друзей: из случайного секрета ссылки (32 hex) — номер группы и ключ шифра.
+export async function deriveGroup(secret) {
+  const base = await sub().importKey('raw', te.encode(secret), 'HKDF', false, ['deriveBits']);
+  const bits = async (info, n) => new Uint8Array(await sub().deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: te.encode('winter-arc-group-v1'), info: te.encode(info) }, base, n * 8));
+  return { space: hex(await bits('group', 16)), enc: await sub().importKey('raw', await bits('enc', 32), 'AES-GCM', false, ['encrypt', 'decrypt']) };
+}
+export const randomHex = n => hex(globalThis.crypto.getRandomValues(new Uint8Array(n)));
 // Номер записи на сервере: по нему нельзя узнать, что это за запись.
 export async function ridOf(K, key) { return hex(await sub().sign('HMAC', K.mac, te.encode(key))).slice(0, 32); }
 export const randomId = () => hex(globalThis.crypto.getRandomValues(new Uint8Array(12)));

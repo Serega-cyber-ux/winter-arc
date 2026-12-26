@@ -43,6 +43,7 @@ export const FEATURES = [
     data: c => Object.values(c.log).filter(d => d.t).length, wipe: c => { Object.values(c.log).forEach(d => { delete d.t; }); } },
   { id: 'goalauto', g: 'progress', name: 'Прогресс целей из задач', deps: ['goals', 'tasks'], desc: 'Цель заполняется, когда выполняются привязанные к ней задачи. Шаг и задача с одинаковым названием считаются один раз.' },
   { id: 'challenge', g: 'progress', name: 'Челлендж «Winter Arc»', tab: 'season', desc: 'Сезон из трёх этапов, значки за серии и итоговая страница сезона.' },
+  { id: 'friends', g: 'progress', name: 'Челлендж с друзьями', deps: ['challenge'], desc: 'Группа по ссылке в разделе «Сезон»: видны только имя, процент дня и серия. Пока вы не вошли в группу, ничего не отправляется. Если убрать — цифры перестанут обновляться; чтобы стереть их с сервера, сначала выйдите из группы.' },
 
   { id: 'h-tiles', g: 'home', name: 'Сводка дня', desc: 'Строка под приветствием: процент за сегодня, серия и день сезона. Нажатие открывает статистику.' },
   { id: 'h-next', g: 'home', name: 'Сейчас и далее', desc: 'Какое дело идёт сейчас, сколько осталось и что следующее.' },
@@ -71,7 +72,9 @@ export const FMAP = Object.fromEntries(FEATURES.map(f => [f.id, f]));
 const SIMPLE = ['schedule', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-next', 'h-check', 'h-habits', 'notify', 'push'];
 export function applyMode(mode) {
   const c = S.cfg; c.profile.mode = mode === 'all' ? 'all' : 'simple'; c.features = {};
-  FEATURES.forEach(f => { if (mode === 'all' ? f.id === 'h-free' : !SIMPLE.includes(f.id)) c.features[f.id] = false; });
+  // Пришёл по приглашению друга и вошёл в группу ещё во время старта — челлендж с друзьями остаётся включённым.
+  let inGroup = false; try { inGroup = !!localStorage.getItem('wa3:friends'); } catch (e) { /* нет хранилища */ }
+  FEATURES.forEach(f => { if (mode === 'all' ? f.id === 'h-free' : !SIMPLE.includes(f.id) && !(f.id === 'friends' && inGroup)) c.features[f.id] = false; });
 }
 // Раздел меню → функция, которая его показывает. «Главная», «Данные», «Настройки» сюда не входят.
 export const TAB_FEATURE = Object.fromEntries(FEATURES.filter(f => f.tab).map(f => [f.tab, f.id]));

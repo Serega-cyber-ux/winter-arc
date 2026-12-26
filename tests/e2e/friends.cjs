@@ -1,0 +1,33 @@
+// Браузерный тест челленджа с друзьями: два человека, приложение и настоящий код сервера. Запуск: npm run e2e:friends.
+const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
+const ROOT = path.join(__dirname, '..', '..'), PORT = 8094, URL_ = `http://localhost:${PORT}/`, SRV = 'http://localhost:8095';
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const site = http.createServer((q, s) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); s.end(fs.readFileSync(f)); });
+const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), SHOT = process.env.SHOTS;
+(async () => {
+  const { default: worker } = await import('../../server/src/index.js'), { makeD1 } = await import('../../server/test/d1mock.js'), env = { DB: makeD1(), VAPID_PUBLIC: 'x', VAPID_PRIVATE: 'x' };
+  const back = http.createServer((q, s) => { let b = ''; q.on('data', d => { b += d; }).on('end', async () => { const r = await worker.fetch(new Request(SRV + q.url, { method: q.method, headers: { 'content-type': 'application/json', origin: URL_ }, body: b || undefined }), env); s.writeHead(r.status, Object.fromEntries(r.headers)); s.end(await r.text()); }); });
+  await new Promise(r => site.listen(PORT, r)); await new Promise(r => back.listen(8095, r));
+  const br = await chromium.launch(), errs = [];
+  const person = async (w, h, url) => { const c = await br.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block', locale: 'ru-RU' }), p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); await p.goto(url); await p.addStyleTag({ content: '#alarms{display:none!important}' }); await p.waitForTimeout(400); return p; };
+  const go = p => p.evaluate(() => { const e = document.createElement('button'); e.dataset.a = 'go'; e.dataset.v = 'season'; document.body.append(e); e.click(); e.remove(); });
+  const card = p => p.evaluate(() => document.querySelector('#friends').innerText), shot = async (p, n) => { if (SHOT) { await p.waitForTimeout(400); await p.screenshot({ path: `${SHOT}/fr-${n}.png` }); } };
+  const act = async (p, s) => { await p.click(s); await p.waitForTimeout(500); };
+  const A = await person(430, 932, URL_); await A.click('[data-a="start-skip-all"]');
+  await A.evaluate(async () => { const s = await import('/js/store.js'); s.S.cfg.features = {}; s.S.cfg.habits.push({ id: 'h', title: 'Тайная привычка', cat: 'other', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '' }); s.save(); });
+  await go(A); await act(A, '[data-a="fr-new"]'); await A.fill('#fr-name', 'Аня'); await A.fill('#fr-srv', SRV); await act(A, '[data-a="fr-create"]');
+  ok(/Ссылка действует до/.test(await card(A)), 'группа создана, есть ссылка');
+  const link = await A.evaluate(async () => { const f = await import('/js/friends.js'); return f.linkOf(f.group()); });
+  const B = await person(430, 932, link);
+  ok(await B.inputValue('#fr-link') === link && !(await B.evaluate(() => location.hash)), 'ссылка открывает окно входа, секрет убран из адреса'); await shot(B, 1);
+  await B.fill('#fr-name', 'Боря'); await act(B, '[data-a="fr-join"]'); ok(/Заявка отправлена/.test(await card(B)) && !/Аня/.test(await card(B)), 'до подтверждения никого не видно');
+  await B.evaluate(() => { document.querySelector('[data-a="go"][data-v="home"]').click(); }); await act(B, '[data-a="start-skip-all"]'); await go(B); ok(await B.$('#friends') !== null, 'после старта в «Просто» карточка осталась');
+  await act(A, '#friends [data-a="fr-now"]'); await shot(A, 2); await act(A, '[data-a="fr-ok"]');
+  await A.evaluate(async () => { const s = await import('/js/store.js'), u = await import('/js/util.js'); s.dayLog(u.key(u.today()), true).h.h = 1; s.save(); }); await act(A, '#friends [data-a="fr-now"]');
+  await act(B, '[data-a="fr-now"]'); const t = await card(B); ok(/Аня/.test(t) && /100%/.test(t) && !/Тайная/.test(t), 'друг видит имя, процент и серию'); await shot(B, 3); await shot(A, 4);
+  for (const [w, h] of [[320, 568], [932, 430], [1280, 800]]) { await A.setViewportSize({ width: w, height: h }); await A.waitForTimeout(150); ok(await A.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#friends *')].every(e => e.getBoundingClientRect().right <= innerWidth)), `${w}×${h}: ничего не вылезает`); }
+  await B.reload(); await B.waitForTimeout(600); await go(B); ok(/Аня/.test(await card(B)), 'после перезагрузки группа на месте');
+  await act(B, '[data-a="fr-leave"]'); ok(/Создать группу/.test(await card(B)) && env.DB.raw.prepare('SELECT count(*) AS n FROM grp_members').get().n === 1, 'выход удалил запись на сервере');
+  ok(!errs.length, 'ошибок JS нет ' + errs.slice(0, 3).join('; '));
+  await br.close(); site.close(); back.close(); process.exitCode = res.some(x => x.startsWith('FAIL')) ? 1 : 0; console.log(res.join('\n') + '\nCHECKS: ' + res.length + ' FAILS: ' + res.filter(x => x.startsWith('FAIL')).length);
+})().catch(e => { console.log(res.join('\n')); console.error(e); process.exit(1); });

@@ -14,6 +14,7 @@ import { initPush } from './push.js';
 import { initAutoAlarms } from './notifysettings.js';
 import { nowNextInner } from './daycheck.js';
 import './search.js';
+import { initFriends } from './friends.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
 import { freezePast, trackMoves } from './schedule.js';
@@ -169,6 +170,7 @@ onChange(kind => { if (kind === 'switch') { UI.startActive = false; UI.startStep
   initPush();
   initSync(); // выключена по умолчанию: без кода ни одного запроса
   initFocus();
+  initFriends(); // без группы — ни одного запроса
   // Перерисовка при смене дня, если вкладка открыта долго.
   let day = new Date().toDateString();
   setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) render(); return; } const n = $('#nownext'); if (n) n.innerHTML = nowNextInner(); }, 60000);
