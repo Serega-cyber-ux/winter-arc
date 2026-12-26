@@ -152,7 +152,7 @@ window.addEventListener('drop', e => {
 });
 
 /* ---------- запуск ---------- */
-onChange(kind => { if (kind === 'switch') { applyTheme(S.cfg.theme); UI.draft = null; keepHistory(true); } });
+onChange(kind => { if (kind === 'switch') { UI.startActive = false; UI.startStep = 0; applyTheme(S.cfg.theme); UI.draft = null; keepHistory(true); } });
 (async () => {
   const { restored } = await boot();
   keepHistory(true);

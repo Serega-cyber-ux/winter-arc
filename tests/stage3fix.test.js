@@ -18,11 +18,11 @@ const { parseKey } = await import('../js/util.js');
 const T = dayKey(0);
 
 /* ---------- 9. Короткий старт ---------- */
-test('9. старт: только для пустого приложения; не больше 4 шагов; любой шаг и весь старт можно пропустить', () => {
+test('9. старт: только для пустого приложения; 4 шага и выбор режима; любой шаг и весь старт можно пропустить', () => {
   fresh();
   assert.equal(ST.needsStart(), true, 'пустое приложение — старт показывается');
-  assert.ok(ST.STEPS.length <= 4, 'не больше 4 шагов');
-  assert.deepEqual(ST.STEPS.map(s => s.id), ['name', 'season', 'habits', 'first']);
+  assert.ok(ST.STEPS.length <= 5, '4 шага и выбор режима');
+  assert.deepEqual(ST.STEPS.map(s => s.id), ['name', 'season', 'habits', 'first', 'mode']);
   const h = V.viewHome();
   assert.match(h, /data-a="start-skip-all"/, 'весь старт можно пропустить');
   assert.match(h, /data-a="start-skip"/, 'шаг можно пропустить');
@@ -133,7 +133,7 @@ test('13. день болезни: привычки не обязательны,
   assert.deepEqual(R, ['e2'], 'остаётся только важное: ' + R.join(','));
 });
 test('13. день отдыха ставится с главной и из календаря и виден в календаре; сохраняется в копии', () => {
-  const c = since(fresh(), -3);
+  const c = since(fresh(), -3); c.profile.tips = ['start']; // во время старта план дня не показывается
   assert.match(V.viewHome(), /data-a="day-off"/);
   assert.match(V.dayModal(T), /data-a="day-off"/);
   ACTIONS['day-off']({ dataset: { d: T, v: 'sick' } });

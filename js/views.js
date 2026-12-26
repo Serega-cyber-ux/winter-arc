@@ -3,7 +3,7 @@ import { esc, key, parseKey, today, addDays, weekStart, fmt, mins, hhmm, pct, da
 import { remindLabel } from './remind.js';
 import { S, save, cat, dayLog, hasPersonalData, legacyData, TYPES, HORIZONS, PRIORITY } from './store.js';
 import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, taskHours, itemRange, dayHabits, habitDue, movedFrom, dayOff, setDayOff, noData, avgOf, AVG_NAME, AVG_NOTE } from './schedule.js';
-import { needsStart, startCard } from './start.js';
+import { needsStart, startCard, hintCard } from './start.js';
 import { isOn } from './features.js';
 import { rmBtn, rmX } from './featureui.js';
 import { quickBar, carryCard, tplButton, tplUndoBar, templatesCard } from './planning.js';
@@ -60,7 +60,7 @@ on({ 'day-off': el => { setDayOff(el.dataset.d, el.dataset.v); save(); if (UI.re
 // Кнопки под планом: новая задача, планировщик, все открытые задачи.
 function planActs(k) {
   const n = S.cfg.tasks.filter(t => !t.done).length, ts = isOn('tasks');
-  const h = (ts ? `<button class="btn sm" data-a="new-task">${ic('plus')} Задача</button>${isOn('autoplan') ? `<button class="btn sm" data-a="autoplan">${ic('bolt')} Распланировать задачи</button>` : ''}` : '') + tplButton(k) + (ts && n ? `<button class="btn sm ghost" data-a="go" data-v="tasks">Открытых задач: ${n}</button>` : '');
+  const h = (ts ? `<button class="btn sm" data-a="new-task">${ic('plus')} Задача</button>${isOn('autoplan') && S.cfg.tasks.filter(t => !t.done && !t.plan).length >= 3 ? `<button class="btn sm" data-a="autoplan">${ic('bolt')} Распланировать задачи</button>` : ''}` : '') + tplButton(k) + (ts && n ? `<button class="btn sm ghost" data-a="go" data-v="tasks">Открытых задач: ${n}</button>` : '');
   return h ? `<div class="row wrap pacts">${h}</div>` : '';
 }
 function dayPlan(k) {
@@ -83,6 +83,19 @@ function habitsCard(k, home = false) {
 }
 
 /* ---------- главная ---------- */
+// Когда просить сохранить копию: не сразу, а через 2 дня пользования или после 10 записей, затем раз в 3 дня.
+// С синхронизацией данные есть и на другом устройстве — раз в 14 дней. Совсем просьба не убирается.
+function askBackup() {
+  const c = S.cfg; if (!hasPersonalData()) return false;
+  let sync = false; try { sync = !!(JSON.parse(localStorage.getItem('wa3:sync')) || {}).on; } catch (e) { /* нет */ }
+  const every = sync ? 14 : 3;
+  if (c.meta.lastBackup) return Date.now() - c.meta.lastBackup > every * 864e5;
+  const days = c.hist.start ? Math.round((today() - parseKey(c.hist.start)) / 864e5) : 99;
+  if (days >= (sync ? 14 : 2)) return true;
+  if (sync) return false;
+  const n = c.schedule.length + c.events.length + c.tasks.length + c.habits.length + c.goals.length + Object.values(c.log).reduce((s, d) => s + Object.keys(d.s || {}).length + Object.keys(d.h || {}).length, 0);
+  return n >= 10;
+}
 // Короткая строка вместо плиток: процент дня, серия, день сезона. Нажатие открывает «Статистику» (или «Сезон», если она выключена).
 function progressLine(q, st, si) {
   if (!isOn('h-tiles')) return '';
@@ -92,14 +105,15 @@ function progressLine(q, st, si) {
 export function viewHome() {
   const c = S.cfg, k = UI.day, T = key(today()), q = dayProgress(T), si = seasonInfo(), st = streak();
   const name = c.profile.name ? ', ' + esc(c.profile.name) : '';
-  let h = head(`${greet()}${name}`, esc(fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' }))) + progressLine(q, st, si);
+  let h = head(`${greet()}${name}`, esc(fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' }))) + (needsStart() ? '' : progressLine(q, st, si));
   if (!S.storageOk) h += `<div class="banner bad">${ic('shield')}<div class="grow"><b>Данные не сохраняются.</b> Браузер запретил хранение (приватный режим или встроенный просмотрщик). Откройте приложение в обычном браузере.</div></div>`;
   if (legacyData() && !UI.legacyHidden && !hasPersonalData()) h += `<div class="banner">${ic('undo')}<div class="grow">На этом устройстве есть данные прошлой версии трекера. Их можно перенести.</div><button class="btn sm" data-a="legacy-import">Перенести</button><button class="btn sm ghost" data-a="legacy-hide">Скрыть</button></div>`;
-  const rest = [];
-  if (hasPersonalData() && !needsStart() && Date.now() - (c.meta.lastBackup || 0) > 3 * 864e5) rest.push(`<div class="banner">${ic('download')}<div class="grow">${c.meta.lastBackup ? 'Последняя резервная копия: ' + esc(fmt(new Date(c.meta.lastBackup), { day: 'numeric', month: 'long' })) + '.' : 'Резервной копии ещё нет.'} Сохраните файл — с ним всё восстановится даже после очистки браузера.</div><button class="btn sm" data-a="backup-one">Скачать копию</button></div>`);
-  if (needsStart()) h += startCard();
-  else if (!hasPersonalData()) {
-    h += `<div class="card hero"><div class="row wrap" style="gap:18px"><div class="grow" style="min-width:240px"><h2 style="font-size:22px">Система готова к работе</h2><p class="mu" style="margin:8px 0 0">Здесь пока нет ваших данных. Загрузите файлы с расписанием, целями, привычками и пожеланиями к оформлению — WINTER ARC разберёт их, покажет, что нашёл, и подстроится под вас после вашего подтверждения.</p></div>
+  // Пока идёт старт — только он: пустые блоки ничего не говорят новичку.
+  if (needsStart()) return h + startCard();
+  const rest = [hintCard()];
+  if (askBackup()) rest.push(`<div class="banner">${ic('download')}<div class="grow">${c.meta.lastBackup ? 'Последняя резервная копия: ' + esc(fmt(new Date(c.meta.lastBackup), { day: 'numeric', month: 'long' })) + '.' : 'Резервной копии ещё нет.'} Сохраните файл — с ним всё восстановится даже после очистки браузера.</div><button class="btn sm" data-a="backup-one">Скачать копию</button></div>`);
+  if (!hasPersonalData()) {
+    h += `<div class="card hero"><div class="row wrap" style="gap:18px"><div class="grow" style="min-width:240px"><h2 style="font-size:22px">Система готова к работе</h2><p class="mu" style="margin:8px 0 0">${isOn('import') ? 'Здесь пока нет ваших данных. Загрузите файлы с расписанием, целями, привычками и пожеланиями к оформлению — WINTER ARC разберёт их, покажет, что нашёл, и подстроится под вас после вашего подтверждения.' : 'Начните с одного дела: напишите его в строке ниже, например «завтра 19:00 тренировка».'}</p></div>
       <div class="row wrap">${isOn('import') ? `<button class="btn p" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}<button class="btn" data-a="restore">${ic('upload')} Восстановить из копии</button>${['schedule', 'tasks', 'habits', 'goals'].filter(t => isOn(t)).slice(0, 1).map(t => `<button class="btn ghost" data-a="go" data-v="${t}">Заполнить вручную</button>`).join('')}</div></div></div>`;
   }
   h += comebackCard() + quickBar() + nowNextCard();
