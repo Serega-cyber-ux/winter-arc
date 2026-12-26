@@ -7,6 +7,7 @@ import { parseQuick, quickSummary } from './quick.js';
 import { repeatText } from './recur.js';
 import { isOn } from './features.js';
 import { rmX } from './featureui.js';
+import { shownIds } from './comeback.js';
 import { UI, on, openModal, closeModal, catDot } from './ui.js';
 import { taskForm, schedForm } from './forms.js';
 import { ic } from './icons.js';
@@ -78,7 +79,8 @@ export function carryCard() {
   if (!isOn('carry')) return '';
   const u = UI.carryUndo;
   if (u) return `<div class="card"><div class="row between wrap" style="gap:10px"><span>${ic('check')} ${esc(u.text)}</span><button class="btn sm" data-a="carry-undo">${ic('undo')} Отменить</button></div></div>`;
-  const r = carryItems(), n = r.old.length + r.tasks.length + r.events.length;
+  const r = carryItems(), shown = shownIds(); r.old = r.old.filter(t => !shown.has(t.id));
+  const n = r.old.length + r.tasks.length + r.events.length;
   if (!n) return '';
   const row = (x, when) => `<div class="row sm" style="gap:8px;padding:4px 0">${catDot(x.cat)}<span class="grow">${esc(x.title)}</span><span class="mu xs">${esc(when)}</span></div>`;
   const list = [...r.tasks.map(t => row(t, 'сегодня')), ...r.events.map(e => row(e, 'сегодня' + (e.start ? ' ' + e.start : ''))), ...r.old.map(t => row(t, 'план на ' + short(t.plan.date)))];

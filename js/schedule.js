@@ -78,9 +78,19 @@ export function dayHabits(k) {
 }
 // Стояла ли привычка в этот день.
 // День отдыха или болезни: 'rest' | 'sick' | ''.
-export const dayOff = k => (S.cfg.log[k] && S.cfg.log[k].off) || '';
-export function setDayOff(k, v) { if (v === 'rest' || v === 'sick') dayLog(k, true).off = v; else if (S.cfg.log[k]) delete S.cfg.log[k].off; }
-export const habitDue = (hb, k) => { if (beforeStart(k) || dayOff(k)) return false; const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
+export const dayOff = k => { const o = (S.cfg.log[k] && S.cfg.log[k].off) || ''; return o === 'none' ? '' : o; };
+// Есть ли в дне хоть одна запись: отметка, заметка, дневник, трекер, фокус, выполненная задача, отдых или болезнь.
+export const doneDays = () => new Set(S.cfg.tasks.filter(t => t.done && +t.doneAt > 0).map(t => key(new Date(+t.doneAt))));
+export function hasMark(k, done = null) {
+  const d = S.cfg.log[k];
+  if (d && (Object.keys(d.s || {}).length || Object.keys(d.h || {}).length || d.note || d.j || d.t || d.fz || dayOff(k))) return true;
+  return (done || doneDays()).has(k);
+}
+// «Не вёл записи» (off: 'none'): день без данных — не входит в проценты, серию прерывает. Любая отметка в этом дне
+// (хоть с другого устройства) возвращает его в расчёт.
+export const noData = k => !!(S.cfg.log[k] && S.cfg.log[k].off === 'none') && !hasMark(k);
+export function setDayOff(k, v) { if (v === 'rest' || v === 'sick' || v === 'none') dayLog(k, true).off = v; else if (S.cfg.log[k]) delete S.cfg.log[k].off; }
+export const habitDue = (hb, k) => { if (beforeStart(k) || dayOff(k) || noData(k)) return false; const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
 
 /* ---------- перенос не поднимает процент дня ----------
    Если невыполненную задачу или разовое дело убрали с сегодняшнего или прошлого дня (перенос на завтра,
@@ -123,6 +133,7 @@ export const counts = it => it.type === 'activity';
 
 export function dayProgress(k) {
   if (beforeStart(k)) return { done: 0, total: 0, p: 0, hasMarks: false, nodata: true };
+  if (noData(k)) return { done: 0, total: 0, p: 0, hasMarks: false, nodata: true };
   const off = dayOff(k); if (off) return { done: 0, total: 0, p: 0, hasMarks: false, off };
   const L = dayItems(k).filter(counts), c = S.cfg;
   const H = dayHabits(k), lg = dayLog(k);

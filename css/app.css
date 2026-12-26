@@ -160,6 +160,9 @@ main[data-tab=home] .top{margin-bottom:8px}
 .dash .card+.banner{margin:calc(12px*var(--dens)) 0 0}.dash .banner+.card{margin-top:calc(12px*var(--dens))}
 /* Подсказка быстрого ввода: когда поле активно и первые несколько раз. */
 .qhint{display:none;margin-top:6px}.quick.hint .qhint,.quick:has(#q-in:focus) .qhint{display:block}
+/* Возвращение после перерыва */
+#comeback{margin-bottom:calc(10px*var(--dens))}.bchoice{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:12px}@media (max-width:560px){.bchoice{grid-template-columns:1fr 1fr}.bchoice .btn:last-child{grid-column:1/-1}}.bleft{padding:9px 0;border-bottom:1px solid var(--border)}.bleft:last-of-type{border:0}
+.md.nd,.legend i.lg-nd{background:repeating-linear-gradient(to top,var(--border) 0 2px,transparent 2px 5px)}
 .pacts{gap:8px;margin-top:10px}.items+.pacts+.offset,.pacts+.offset{margin:10px 0 0!important}
 .uacts{gap:8px;margin-top:8px}
 /* «На завтра» в строке плана — в размер меток, область нажатия больше. */

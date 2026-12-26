@@ -3,6 +3,7 @@ import { esc, key, parseKey, today, addDays, fmt, mins, plural, toast } from './
 import { S, save, cat } from './store.js';
 import { timedSpans, itemRange } from './schedule.js';
 import { setTaskDone } from './recur.js';
+import { shownIds } from './comeback.js';
 import { isOn } from './features.js';
 import { UI, on, toastUndo } from './ui.js';
 import { ic } from './icons.js';
@@ -49,7 +50,7 @@ export function urgentTasks() {
   return S.cfg.tasks.filter(t => !t.done && t.due && t.due <= T && !(t.plan && t.plan.date >= T)).sort((a, b) => a.due.localeCompare(b.due) || a.priority - b.priority);
 }
 export function urgentCard() {
-  const L = urgentTasks(), N = 3; if (!L.length) return '';
+  const shown = shownIds(), L = urgentTasks().filter(t => !shown.has(t.id)), N = 3; if (!L.length) return '';
   const row = t => `<div class="item urg"><span class="bd" style="background:${esc(cat(t.cat).color)}"></span><div class="grow"><div data-a="edit-task" data-v="${esc(t.id)}" style="cursor:pointer"><span class="tt">${esc(t.title)}</span> <span class="tag warn">${esc(dueText(t.due))}</span></div>
     <div class="row wrap uacts"><button class="btn sm" data-a="move-today" data-v="${esc(t.id)}">Сегодня</button><button class="btn sm" data-a="move-tomorrow" data-k="task" data-v="${esc(t.id)}">Завтра</button><button class="btn sm" data-a="urgent-done" data-v="${esc(t.id)}">${ic('check')} Готово</button></div></div></div>`;
   const more = L.length - N;
