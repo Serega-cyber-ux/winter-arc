@@ -57,6 +57,19 @@ export function urgentCard() {
   return `<div class="card" id="urgent"><div class="card-h"><h2>Срочно</h2><span class="mu sm">${L.length}</span></div><div class="items">${(UI.urgAll ? L : L.slice(0, N)).map(row).join('')}</div>${more > 0 ? `<button class="btn sm ghost" style="margin-top:8px" data-a="urgent-all">${UI.urgAll ? 'Свернуть' : `Ещё ${more}`}</button>` : ''}</div>`;
 }
 
+// Невыполненные задачи, которым не назначен день: раньше на главной от них оставалось одно число.
+// Со сроком дальше недели (например, повтор раз в месяц) пока не показываем. Новые — выше старых.
+export function looseTasks() {
+  if (!isOn('tasks')) return [];
+  const T = key(today()), W = key(addDays(today(), 7));
+  return S.cfg.tasks.map((t, i) => ({ t, i })).filter(({ t }) => !t.done && !t.plan && (!t.due || (t.due > T && t.due <= W))).sort((a, b) => (a.t.due || '9').localeCompare(b.t.due || '9') || a.t.priority - b.t.priority || b.i - a.i).map(x => x.t);
+}
+export function looseCard() {
+  const L = looseTasks(), N = 3; if (!L.length) return '';
+  const row = t => `<div class="habit">${`<button class="ck" data-a="tog-task" data-v="${esc(t.id)}" aria-label="Сделано: ${esc(t.title)}"></button>`}<div class="grow" data-a="edit-task" data-v="${esc(t.id)}" style="cursor:pointer">${esc(t.title)}${t.due ? ` <span class="tag">${esc(dueText(t.due))}</span>` : ''}</div><button class="btn sm ghost" data-a="plan-today" data-v="${esc(t.id)}">На сегодня</button></div>`;
+  return `<div class="card" id="nodate"><div class="card-h"><h2>Ждут своего дня</h2><span class="mu sm">${L.length}</span></div>${L.slice(0, N).map(row).join('')}${L.length > N ? `<button class="btn sm ghost" style="margin-top:8px" data-a="go" data-v="tasks">Ещё ${L.length - N}</button>` : ''}</div>`;
+}
+
 const redraw = () => { if (UI.refreshDay) UI.refreshDay(); UI.render(); };
 on({
   'move-tomorrow': el => {

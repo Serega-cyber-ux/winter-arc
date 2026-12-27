@@ -141,6 +141,15 @@ export function season() {
   const jdays = days.filter(k => journal(k)).length;
   return { start: s.start, end: s.end, len, passed: past.length, left: seasonInfo().left /* как на главной */, over: s.end < t, p: avg(days.filter(k => k <= t)), stages, best, perfect, tasks, focus, jdays };
 }
+// Лучшая неделя сезона: семь дней подряд от его начала с самым высоким средним (не меньше трёх дней с делами).
+export function bestWeek(si = season()) {
+  const days = range(si.start, si.end); let best = null;
+  for (let i = 0; i < days.length; i += 7) {
+    const L = days.slice(i, i + 7), Q = L.map(k => dayProgress(k)); if (Q.filter(q => q.total).length < 3) continue;
+    const p = avgOf(Q).p; if (p && (!best || p > best.p)) best = { from: L[0], to: L[L.length - 1], p };
+  }
+  return best;
+}
 // Значки: за серии, идеальные дни, выполненные задачи, часы фокуса, записи дневника.
 export function badges(si = season()) {
   const L = [], kept = new Set();

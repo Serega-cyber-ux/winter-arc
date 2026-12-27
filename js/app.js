@@ -2,7 +2,7 @@
 import { $, esc, toast, readFileText } from './util.js';
 import { S, boot, save, onChange, readBackup, legacyData } from './store.js';
 import { applyTheme } from './themes.js';
-import { UI, ACTIONS, on, openModal, closeModal, scroller } from './ui.js';
+import { UI, ACTIONS, on, openModal, closeModal, dismissModal, scroller } from './ui.js';
 import { ic } from './icons.js';
 import { viewHome, viewSchedule, viewCalendar, viewGoals, viewHabits, viewTasks, viewStats, afterSchedule, schedN, isLow } from './views.js';
 import { CHANGES } from './forms.js';
@@ -21,6 +21,9 @@ import { tabOn, isOn } from './features.js';
 import { freezePast, trackMoves } from './schedule.js';
 import { keepBadges } from './progress.js';
 import { initSync } from './syncapp.js';
+import { withParty } from './party.js';
+import { askBar, introInstall } from './asks.js';
+import { autoFinale } from './finale.js';
 
 // Разделы по группам: «Планирование» — ежедневное, «Прогресс» — статистика, дневник, трекеры, сезон,
 // «Приложение» — уведомления, внешний вид, данные, настройки.
@@ -58,7 +61,7 @@ function render() {
   const t = TABS.find(x => x[0] === UI.tab) || TABS[0];
   nav();
   const m = $('#main'), sc = scroller(), y = sc.scrollTop, same = m.dataset.tab === t[0];
-  try { m.innerHTML = `<div class="view ${same ? 'still' : ''}">${updateBar()}${t[3]()}</div>`; }
+  try { m.innerHTML = `<div class="view ${same ? 'still' : ''}">${updateBar()}${askBar()}${t[3]()}</div>`; }
   catch (e) { console.error(e); m.innerHTML = `<div class="card"><div class="banner bad">Не удалось показать раздел: ${esc(e.message)}</div></div>`; }
   sc.scrollTop = same ? y : 0;
   // Переход сразу к нужной карточке раздела (например, плашка «Конфигурация» → «Данные → Конфигурации»).
@@ -69,6 +72,7 @@ function render() {
   document.title = t[1] + ' · WINTER ARC';
 }
 UI.render = render;
+UI.introInstall = introInstall;
 
 on({
   'go': el => { UI.tab = el.dataset.v; UI.scrollTo = el.dataset.s || ''; closeModal(); render(); },
@@ -87,7 +91,7 @@ document.addEventListener('click', e => {
   const fn = ACTIONS[el.dataset.a]; if (!fn) return;
   keepHistory();
   if (el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
-  try { const r = fn(el, e); if (r && r.catch) r.catch(err => toast(err.message || String(err), 'bad')); }
+  try { const r = withParty(el.dataset.a, () => fn(el, e)); if (r && r.catch) r.catch(err => toast(err.message || String(err), 'bad')); }
   catch (err) { console.error(err); toast(err.message || String(err), 'bad'); }
 });
 document.addEventListener('change', e => {
@@ -96,7 +100,7 @@ document.addEventListener('change', e => {
   keepHistory();
   try { fn(el, e); } catch (err) { console.error(err); toast(err.message || String(err), 'bad'); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').innerHTML) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').innerHTML) dismissModal(); });
 
 /* ---------- поворот экрана ---------- */
 // При повороте страница не перерисовывается: открытое окно и введённый текст остаются как есть.
@@ -172,9 +176,10 @@ onChange(kind => { if (kind === 'switch') { UI.startActive = false; UI.startStep
   initSync(); // выключена по умолчанию: без кода ни одного запроса
   initFocus();
   initFriends(); // без группы — ни одного запроса
+  autoFinale();
   // Перерисовка при смене дня, если вкладка открыта долго.
   let day = new Date().toDateString();
-  setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) render(); return; } const n = $('#nownext'); if (n) n.innerHTML = nowNextInner(); }, 60000);
+  setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) { render(); autoFinale(); } return; } const n = $('#nownext'); if (n) n.innerHTML = nowNextInner(); }, 60000);
   // localhost — тоже защищённый адрес: так офлайн-режим проверяется тестом (npm run e2e:offline).
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   initUpdate();

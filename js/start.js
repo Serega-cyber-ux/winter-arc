@@ -69,9 +69,20 @@ function stepBody(id) {
     <div class="grid g2"><div><label class="fl" for="st-d">День</label><input class="in" type="date" id="st-d" value="${T}"></div><div><label class="fl" for="st-s">Время</label><input class="in" type="time" id="st-s"></div></div>`;
 }
 
+// Первый экран: что это и зачем — до любых вопросов. Начатый старт после перезагрузки его не повторяет.
+function introCard() {
+  const p = (i, a, b) => `<div class="howto"><span class="hi">${ic(i)}</span><div><b>${a}</b><div class="mu sm">${b}</div></div></div>`;
+  return `<div class="card hero" id="intro"><div class="brand">WINTER ARC</div><h2 class="party-t" style="margin:6px 0 4px">90 дней, чтобы взяться за себя</h2>
+    <div class="mu">Пока другие откладывают на потом, вы каждый день делаете немного — и видите, как это складывается.</div>
+    ${p('habit', 'Выберите 2–3 привычки', 'И дела на день — их можно писать обычными словами.')}${p('flame', 'Отмечайте каждый день', 'Растёт серия, открываются этапы и значки.')}${p('trophy', 'Дойдите до конца сезона', 'И увидите, что изменилось за 90 дней.')}
+    <div class="stack" style="margin-top:16px"><button class="btn p" data-a="start-go">Начать — это пара минут</button><button class="btn ghost" data-a="start-skip-all">Пропустить и посмотреть самому</button></div>
+    <div class="row wrap" style="margin-top:14px;gap:8px">${UI.introInstall ? UI.introInstall() : ''}<button class="btn sm ghost" data-a="restore">${ic('upload')} Восстановить из копии</button>${isOn('import') ? `<button class="btn sm ghost" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}</div>
+    <div class="mu xs" style="margin-top:10px">Без регистрации. Записи хранятся на вашем устройстве.</div></div>`;
+}
 export function startCard() {
   if (!mine()) { UI.startCfg = S.cfg.meta.id; UI.startStep = 0; UI.startMode = ''; }
   UI.startActive = true;
+  if (!stepNow() && UI.startGo !== S.cfg.meta.id) return introCard();
   const i = Math.min(stepNow(), STEPS.length - 1), st = STEPS[i], last = i === STEPS.length - 1;
   return `<div class="card hero" id="start"><div class="card-h"><div><div class="mu xs">Шаг ${i + 1} из ${STEPS.length}</div><h2 style="font-size:20px">${esc(st.title)}</h2></div><button class="btn sm ghost" data-a="start-skip-all">Пропустить всё</button></div>
     <div class="steps" aria-hidden="true">${STEPS.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</div>
@@ -87,6 +98,7 @@ function next(mode) {
   UI.render();
 }
 on({
+  'start-go': () => { UI.startGo = S.cfg.meta.id; UI.render(); },
   'start-next': () => {
     const id = STEPS[Math.min(stepNow(), STEPS.length - 1)].id;
     if (id === 'mode') { next(UI.startMode || 'simple'); return; }

@@ -15,9 +15,19 @@ import { keepBadges } from './progress.js';
 
 const val = id => { const e = $('#' + id); return e ? e.value.trim() : ''; };
 const opts = (obj, sel) => Object.entries(obj).map(([v, n]) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${esc(n)}</option>`).join('');
-const err = t => { const e = $('#m-err'); if (e) { e.textContent = t; e.hidden = !t; } return false; };
+// Ошибка показывается сразу под своим полем (f — его id) и прокручивается в видимую часть окна: внизу её закрывали кнопки.
+const err = (t, f) => {
+  const e = $('#m-err'); if (!e) return false;
+  $$('#modal .badf').forEach(x => x.classList.remove('badf'));
+  e.textContent = t; e.hidden = !t;
+  const x = f && $('#' + f); if (!x) { errHome(e); return false; }
+  const d = x.closest('details'); if (d) d.open = true;
+  x.classList.add('badf'); (x.closest('.grid') || x).after(e); e.scrollIntoView({ block: 'center' });
+  return false;
+};
+const errHome = e => { const a = $('#modal .acts'); if (a && a.before) { a.before(e); if (e.scrollIntoView) e.scrollIntoView({ block: 'center' }); } };
 // Предупреждение, которое можно обойти: текст и кнопка «Всё равно сохранить» (повторяет act с data-force).
-const warnForce = (t, act) => { const e = $('#m-err'); if (e) { e.innerHTML = `<div>${esc(t)}</div><div class="row wrap" style="margin-top:10px;gap:8px"><button type="button" class="btn sm" data-a="${act}" data-force="1">Всё равно сохранить</button></div>`; e.hidden = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } return false; };
+const warnForce = (t, act) => { const e = $('#m-err'); if (e) { errHome(e); e.innerHTML = `<div>${esc(t)}</div><div class="row wrap" style="margin-top:10px;gap:8px"><button type="button" class="btn sm" data-a="${act}" data-force="1">Всё равно сохранить</button></div>`; e.hidden = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } return false; };
 const chosenDays = () => $$('#m-days button.on').map(b => +b.dataset.v);
 const formHead = (title, delAct, id) => `<div class="card-h"><h2>${title}</h2><div class="row">${delAct ? `<button class="ib" data-a="${delAct}" data-v="${esc(id)}" aria-label="Удалить">${ic('trash')}</button>` : ''}<button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div></div>`;
 const errBox = '<div class="banner bad" id="m-err" hidden style="margin-top:12px"></div>';
@@ -62,7 +72,7 @@ document.addEventListener('input', e => { if (e.target && ['m-date', 'm-start', 
 // Пока форма открыта, время идёт: раз в полминуты проверяем ещё раз.
 { const iv = setInterval(() => { if ($('#m-rems')) remPast(); }, 30000); if (iv && iv.unref) iv.unref(); } // unref: не держит тесты в Node
 const readRem = () => normRemind($$('#m-rems .chip.on').map(b => +b.dataset.v));
-const remCheck = (remind, hasTime, msg) => { if (remind && !hasTime) return UI.remTouched ? err(msg) : null; return remind; };
+const remCheck = (remind, hasTime, msg) => { if (remind && !hasTime) return UI.remTouched ? err(msg, 'm-rems') : null; return remind; };
 // Напоминания и «важное» из формы — или прежние значения, если функция «Напоминания» убрана.
 const remFields = (old, hasTime, msg) => {
   if (!isOn('notify')) return { remind: old ? old.remind : null, important: !!(old && old.important) };
@@ -103,20 +113,20 @@ on({
   },
   'save-item': () => {
     const kind = val('m-kind'), id = val('m-id'), title = val('m-title'), start = val('m-start'), end = val('m-end');
-    if (!title) return err('Введите название.');
-    if (start && !isTime(start) || end && !isTime(end)) return err('Время указано неверно.');
-    if (end && !start) return err('Укажите время начала.');
-    if (start && end && mins(end) === mins(start)) return err('Конец совпадает с началом. Если дело идёт через полночь (например, сон 23:00–07:00), просто укажите конец раньше начала.');
-    if (remPast()) return err(PAST_ERR);
+    if (!title) return err('Введите название.', 'm-title');
+    if (start && !isTime(start) || end && !isTime(end)) return err('Время указано неверно.', 'm-start');
+    if (end && !start) return err('Укажите время начала.', 'm-start');
+    if (start && end && mins(end) === mins(start)) return err('Конец совпадает с началом. Если дело идёт через полночь (например, сон 23:00–07:00), просто укажите конец раньше начала.', 'm-end');
+    if (remPast()) return err(PAST_ERR, 'm-rems');
     const rf = remFields(id && (findIn('events', id) || findIn('schedule', id)), start, 'Для напоминания укажите время начала.'); if (!rf) return;
     const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note'), ...rf };
     if (kind === 'event') {
-      const date = val('m-date'); if (!isKey(date)) return err('Укажите дату.');
+      const date = val('m-date'); if (!isKey(date)) return err('Укажите дату.', 'm-date');
       const x = id && findIn('events', id); if (x) Object.assign(x, base, { date }); else S.cfg.events.push({ id: uid('e'), ...base, date });
     } else {
-      const days = chosenDays(); if (!days.length) return err('Выберите хотя бы один день.');
+      const days = chosenDays(); if (!days.length) return err('Выберите хотя бы один день.', 'm-days');
       const from = val('m-from'), until = val('m-until');
-      if (from && until && until < from) return err('Дата окончания раньше даты начала.');
+      if (from && until && until < from) return err('Дата окончания раньше даты начала.', 'm-until');
       const x = id && findIn('schedule', id); if (x) Object.assign(x, base, { days, from, until }); else S.cfg.schedule.push({ id: uid('s'), ...base, days, from, until });
     }
     save(); closeModal(); toast('Сохранено', 'ok'); rerender();
@@ -167,9 +177,9 @@ function repeatField(r) {
 }
 function readRepeat() {
   const k = val('m-rep'); if (!k) return null;
-  if (k === 'week') return normRepeat({ k, days: $$('#m-rw button.on').map(b => +b.dataset.v) }) || err('Выберите дни недели для повтора.');
-  if (k === 'every') return normRepeat({ k, n: +val('m-rn') }) || err('Повтор: от 2 до 365 дней.');
-  if (k === 'month') return normRepeat({ k, d: +val('m-rd') }) || err('Число месяца — от 1 до 31.');
+  if (k === 'week') return normRepeat({ k, days: $$('#m-rw button.on').map(b => +b.dataset.v) }) || err('Выберите дни недели для повтора.', 'm-rw');
+  if (k === 'every') return normRepeat({ k, n: +val('m-rn') }) || err('Повтор: от 2 до 365 дней.', 'm-rep');
+  if (k === 'month') return normRepeat({ k, d: +val('m-rd') }) || err('Число месяца — от 1 до 31.', 'm-rep');
   return normRepeat({ k });
 }
 // Раздел «Ещё» открыт, если в нём что-то заполнено (отличается от значений по умолчанию).
@@ -209,12 +219,12 @@ on({
   'save-task': el => {
     const force = !!(el && el.dataset.force);
     const id = val('m-id'), title = val('m-title'), dur = Math.round(+val('m-dur')), due = val('m-due'), pd = val('m-pd'), ps = val('m-ps');
-    if (!title) return err('Введите задачу.');
-    if (!(dur >= 5 && dur <= 600)) { if ($('#m-more')) $('#m-more').open = true; return err('Длительность — от 5 до 600 минут.'); }
-    if (ps && !pd) return err('Укажите день для выбранного времени.');
-    if (pd && due && pd > due) return err('День выполнения позже срока.');
+    if (!title) return err('Введите задачу.', 'm-title');
+    if (!(dur >= 5 && dur <= 600)) { if ($('#m-more')) $('#m-more').open = true; return err('Длительность — от 5 до 600 минут.', 'm-dur'); }
+    if (ps && !pd) return err('Укажите день для выбранного времени.', 'm-pd');
+    if (pd && due && pd > due) return err('День выполнения позже срока.', 'm-pd');
     const old = id && findIn('tasks', id);
-    if (remPast()) return err(PAST_ERR);
+    if (remPast()) return err(PAST_ERR, 'm-rems');
     const rf = remFields(old, pd && ps, 'Для напоминания укажите день и время, когда делать задачу.'); if (!rf) return;
     if (pd && ps) {
       const st = S.cfg.settings;
@@ -281,7 +291,7 @@ on({
   'edit-goal': el => { const g = findIn('goals', el.dataset.v); if (g) goalForm(g); },
   'goal-filter': el => { UI.goalFilter = el.dataset.v; rerender(); },
   'save-goal': () => {
-    const id = val('m-id'), title = val('m-title'); if (!title) return err('Введите цель.');
+    const id = val('m-id'), title = val('m-title'); if (!title) return err('Введите цель.', 'm-title');
     const g = id && findIn('goals', id), old = g ? g.steps : [];
     const steps = val('m-steps').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 50).map(t => { const o = old.find(s => s.t === t); return o || { id: uid('st'), t, d: false }; });
     const data = { title, horizon: val('m-hz'), priority: +val('m-pr'), due: val('m-due'), cat: val('m-cat'), steps, note: val('m-note') };
@@ -308,9 +318,9 @@ on({
   'edit-habit': el => { const h = findIn('habits', el.dataset.v); if (h) habitForm(h); },
   'save-habit': () => {
     const id = val('m-id'), title = val('m-title'), days = chosenDays();
-    if (!title) return err('Введите привычку.'); if (!days.length) return err('Выберите хотя бы один день.');
+    if (!title) return err('Введите привычку.', 'm-title'); if (!days.length) return err('Выберите хотя бы один день.', 'm-days');
     const h = id && findIn('habits', id), keep = !isOn('notify');
-    const remindAt = keep ? (h ? h.remindAt : '') : val('m-hra'); if (remindAt && !isTime(remindAt)) return err('Время напоминания указано неверно.');
+    const remindAt = keep ? (h ? h.remindAt : '') : val('m-hra'); if (remindAt && !isTime(remindAt)) return err('Время напоминания указано неверно.', 'm-hra');
     const data = { title, days, cat: val('m-cat'), remindAt, important: keep ? !!(h && h.important) : !!($('#m-imp') && $('#m-imp').checked) }; if (h) Object.assign(h, data); else S.cfg.habits.push({ id: uid('h'), ...data });
     save(); closeModal(); toast('Сохранено', 'ok'); rerender();
   },

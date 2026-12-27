@@ -1,6 +1,6 @@
 // Карточки разделов «Настройки», «Персонализация» (имя), «Уведомления» (календарь, push) и «Данные»
 // (ключ ИИ, конфигурации, резервные копии, очистка) и их действия. Сами разделы собираются в sections.js.
-import { $, esc, uid, key, today, isTime, isKey, fmt, toast, downloadFile, clone } from './util.js';
+import { $, esc, uid, key, today, isTime, isKey, fmt, toast, downloadFile, clone, latinName } from './util.js';
 import { versionCard } from './update.js';
 import { S, save, switchTo, createConfig, deleteConfig, backupOne, backupAll, restore, restoreClashes, aiKey, emptyConfig, hasSnapshot, snapshot } from './store.js';
 import { PRESETS } from './themes.js';
@@ -15,7 +15,7 @@ import { isOn } from './features.js';
 import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect, pushTest, pushStatus, explainStatus } from './push.js';
 
 export const card = (t, body, sub = '', id = '') => `<div class="card"${id ? ` id="${id}"` : ''}><div class="card-h"><div><h2>${t}</h2>${sub ? `<div class="mu xs" style="margin-top:3px">${sub}</div>` : ''}</div></div>${body}</div>`;
-const fileName = () => 'winter-arc-' + (S.cfg.meta.name || 'config').replace(/[^\p{L}\d]+/gu, '-').toLowerCase().slice(0, 30) + '-' + key(today()) + '.json';
+const fileName = () => 'winter-arc-' + (latinName(S.cfg.meta.name) || 'config') + '-' + key(today()) + '.json';
 
 export function viewSettings() {
   return head('Настройки', 'Какие функции нужны и как приложение строит ваш день: границы дня, планировщик, сезон и категории дел.') + featuresCard() + dayCard() + categoriesCard() + versionCard();

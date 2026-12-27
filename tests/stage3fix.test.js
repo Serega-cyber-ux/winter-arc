@@ -18,12 +18,14 @@ const { parseKey } = await import('../js/util.js');
 const T = dayKey(0);
 
 /* ---------- 9. Короткий старт ---------- */
+const UIM = await import('../js/ui.js'); UIM.UI.render = () => {};
 test('9. старт: только для пустого приложения; 4 шага и выбор режима; любой шаг и весь старт можно пропустить', () => {
   fresh();
   assert.equal(ST.needsStart(), true, 'пустое приложение — старт показывается');
   assert.ok(ST.STEPS.length <= 5, '4 шага и выбор режима');
   assert.deepEqual(ST.STEPS.map(s => s.id), ['name', 'season', 'habits', 'first', 'mode']);
-  const h = V.viewHome();
+  assert.match(V.viewHome(), /id="intro"[\s\S]*data-a="start-skip-all"/, 'и со вступления можно пропустить всё');
+  UIM.ACTIONS['start-go'](); const h = V.viewHome();
   assert.match(h, /data-a="start-skip-all"/, 'весь старт можно пропустить');
   assert.match(h, /data-a="start-skip"/, 'шаг можно пропустить');
   assert.match(h, /data-a="restore"/, 'восстановление из копии остаётся доступно');

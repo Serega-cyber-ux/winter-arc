@@ -159,7 +159,7 @@ button.pline{cursor:pointer}
 main[data-tab=home] .top{margin-bottom:8px}
 .dash .card+.banner{margin:calc(12px*var(--dens)) 0 0}.dash .banner+.card{margin-top:calc(12px*var(--dens))}
 /* Подсказка быстрого ввода: когда поле активно и первые несколько раз. */
-.qhint{display:none;margin-top:6px}.quick.hint .qhint,.quick:has(#q-in:focus) .qhint{display:block}
+.qhint{display:none;margin-top:6px}.quick.hint .qhint,.quick:focus-within .qhint{display:block}
 /* Возвращение после перерыва */
 #comeback{margin-bottom:calc(10px*var(--dens))}.bchoice{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:8px;margin-top:12px}.bchoice .btn{white-space:normal}@media (max-width:560px){.bchoice{grid-template-columns:1fr 1fr}.bchoice .btn:last-child{grid-column:1/-1}}.bleft{padding:9px 0;border-bottom:1px solid var(--border)}.bleft:last-of-type{border:0}
 .md.nd,.legend i.lg-nd{background:repeating-linear-gradient(to top,var(--border) 0 2px,transparent 2px 5px)}
@@ -437,3 +437,20 @@ details.feat-g>summary .mu{text-transform:none;letter-spacing:0;font-weight:400}
   body:has(#focusbar:not([hidden])) main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-height:500px) and (orientation:landscape) and (max-width:1100px){#focusbar{bottom:calc(10px + env(safe-area-inset-bottom,0px))}#toasts{bottom:calc(20px + env(safe-area-inset-bottom,0px))}}
+
+/* Праздник за закрытый день и новый значок, вступление, итог сезона, подсказка установки */
+#party{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:rgba(0,0,0,.84);animation:fade var(--dur) both;cursor:pointer}
+.party-c{position:relative;text-align:center;padding:28px 24px;max-width:min(420px,90vw);animation:pop .5s cubic-bezier(.2,1.4,.4,1) both;color:#fff}
+.party-i{width:64px;height:64px;color:var(--accent)}
+.party-t{font-size:30px;line-height:1.15;font-weight:800;letter-spacing:-.01em}
+.party-s{margin-top:8px;font-size:18px}
+.party-b{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}.party-b .tag{font-size:14px;padding:6px 12px;background:var(--surface);color:var(--text)}
+.bits{position:absolute;left:50%;top:60px}.bits i{position:absolute;width:8px;height:8px;border-radius:2px;background:var(--accent);opacity:0;animation:bit 1.3s ease-out var(--t) both}.bits i:nth-child(3n){background:var(--accent2)}.bits i:nth-child(3n+1){border-radius:50%}
+@keyframes pop{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
+@keyframes bit{0%{opacity:1;transform:rotate(var(--a)) translateY(0)}100%{opacity:0;transform:rotate(var(--a)) translateY(calc(-1*var(--r)))}}
+.howto{display:flex;gap:14px;align-items:center;margin-top:16px}.hi{flex:none;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+#intro .stack .btn{width:100%;justify-content:center;min-height:46px}
+.fin{text-align:center;margin:4px 0 16px}.fin-n{font-size:64px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}.fin-n small{font-size:20px;font-weight:600;color:var(--muted)}
+.badf{outline:2px solid var(--bad);outline-offset:2px;border-radius:var(--radius-sm)}
+.banner.wide>.grow{flex:1 1 calc(100% - 44px)}
+#start .acts,#intro .stack{align-items:stretch}
