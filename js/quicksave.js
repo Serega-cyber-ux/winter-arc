@@ -13,7 +13,7 @@ function build(q) {
   if (kind === 'task' && !isOn('tasks')) { if (!isOn('schedule') || !q.start) return null; kind = 'event'; }
   const id = uid(kind === 'task' ? 't' : kind === 'event' ? 'e' : 's'), base = { id, title: q.title, cat: q.cat, remind: q.remind, important: q.important };
   if (kind === 'task') {
-    const rep = isOn('recur') ? q.repeat : null, plan = q.start ? { date: q.date || T, start: q.start } : null;
+    const rep = isOn('recur') ? q.repeat : null, plan = q.start || (q.date && !q.due) ? { date: q.date || T, start: q.start } : null;
     return { kind, list: 'tasks', x: { ...base, priority: q.priority, duration: q.duration || 30, due: q.due || (rep && !plan ? firstOnOrAfter(rep, T) : ''), goalId: '', plan, done: false, doneAt: 0, repeat: rep, next: '', sub: [], spent: 0 } };
   }
   if (kind === 'event') return { kind, list: 'events', x: { ...base, type: q.type, date: q.date || T, start: q.start, end: q.end, note: '' } };

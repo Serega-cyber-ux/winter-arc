@@ -10,7 +10,7 @@ import { isOn } from './features.js';
 import { notifyState, previewTone, restartSound, alarmLog, clearAlarmLog, LOG_EV } from './alarm.js';
 
 const N = () => S.cfg.settings.notify;
-const DEF = { morning: '08:00', evening: '21:30', dueTime: '09:00', quietFrom: '23:00' };
+const DEF = { morning: '08:00', evening: '21:30', rescue: '21:00', dueTime: '09:00', quietFrom: '23:00' };
 const tgl = (f, onv, label) => `<label class="row sm" style="gap:10px"><span class="switch"><input type="checkbox" data-c="n-sw" data-f="${f}" ${onv ? 'checked' : ''}><span></span></span>${label}</label>`;
 const time = (f, v, label) => `<label class="row sm" style="gap:8px">${label}<input class="in t" type="time" data-c="n-time" data-f="${f}" value="${esc(v)}" style="min-height:34px;padding:5px 8px"></label>`;
 const sec = (title, body, hint = '') => `<div class="prev-sec"><b>${title}</b>${hint ? `<div class="mu xs" style="margin:3px 0 8px">${hint}</div>` : '<div style="height:8px"></div>'}${body}</div>`;
@@ -19,12 +19,29 @@ export const standalone = () => (window.matchMedia && window.matchMedia('(displa
 const SHORTCUT = 'wa3:shortcut';
 const scName = () => { try { return localStorage.getItem(SHORTCUT) || 'WinterArc'; } catch (e) { return 'WinterArc'; } };
 
+// Три состояния: работает / нужно действие / не поддерживается — и одна кнопка.
+function state() {
+  const ns = notifyState(), btn = (off = '') => `<button class="btn p" data-a="al-perm"${off}>${ic('bell')} Включить напоминания</button>`;
+  if (ns === 'granted') { const far = isOn('push') && pushCfg(); return { c: 'ok', t: 'Работает', d: far ? 'Напоминания придут, даже если приложение закрыто.' : 'Напоминания приходят, пока приложение открыто или свёрнуто. Чтобы приходили и при закрытом — раздел «Для опытных» ниже.', b: '' }; }
+  if (ns === 'default') return { c: 'warn', t: 'Нужно действие', d: 'Нажмите кнопку и разрешите уведомления — телефон спросит один раз.', b: btn() };
+  if (ns === 'denied') return { c: 'warn', t: 'Нужно действие', d: ios() ? 'Уведомления запрещены. Откройте «Настройки» iPhone → «Уведомления» → WINTER ARC и разрешите их.' : 'Уведомления запрещены. Разрешите их для этого сайта в настройках браузера и вернитесь сюда.', b: '' };
+  if (ios() && !standalone()) return { c: 'warn', t: 'Нужно действие', d: 'На iPhone напоминания работают из приложения на экране «Домой»: «Поделиться» → «На экран „Домой“». Откройте его оттуда — и кнопка заработает.', b: btn(' disabled') };
+  return { c: '', t: 'Не поддерживается', d: 'Этот браузер не показывает уведомления. Пока приложение открыто, напоминание всё равно появится окном со звуком.', b: btn(' disabled') };
+}
+// Простая часть: состояние, одна кнопка и то, что приходит каждый день. Остальное — под «Для опытных».
+export function notifySimple() {
+  const n = N(), x = state(), row = (f, label, hint) => `<div class="nrow"><div class="grow"><b class="sm">${label}</b><div class="mu xs">${hint}</div></div>${n[f] ? time(f, n[f], '') : ''}<span class="switch-w">${tgl(f, !!n[f], '')}</span></div>`;
+  return `<div class="card"><div class="card-h"><h2>Напоминания</h2><span class="tag ${x.c}" id="n-state">${x.t}</span></div><div class="mu sm">${x.d}</div>
+    <div class="row wrap" style="gap:10px;margin-top:12px">${x.b}<button class="btn${x.b ? ' ghost' : ''}" data-a="al-test">Проверить</button></div></div>
+    <div class="card"><h2>Каждый день</h2>
+    ${row('morning', 'Утром — план', '«Сегодня 5 дел, первое в 9:00 — Тренировка»')}
+    ${row('rescue', 'Вечером — если чуть-чуть не хватило', '«Осталась одна отметка, и день засчитан». Приходит, только когда это правда.')}
+    ${row('evening', 'Перед сном — итог', '«Сделано 3 из 5. Отметьте, что успели»')}
+    <div class="mu xs" style="margin-top:10px">О делах, задачах и привычках напоминает то время, которое вы выбрали в их окне.</div></div>`;
+}
 export function notifyMain() {
-  const n = N(), st = S.cfg.settings, ns = notifyState();
-  const nsText = { granted: '<span class="tag ok">системные уведомления включены</span>', denied: '<span class="tag bad">уведомления запрещены</span> <span class="mu xs">Разрешите их для этого сайта в настройках браузера.</span>', default: `<button class="btn sm p" data-a="al-perm">${ic('bell')} Разрешить уведомления</button>`, unsupported: '<span class="tag">браузер не поддерживает системные уведомления</span>' }[ns];
-  let h = `<div class="card"><div class="card-h"><div><h2>Уведомления</h2><div class="mu xs" style="margin-top:3px">Напоминания ставятся в окне дела, задачи или привычки. Когда время приходит, появляется окно со звуком, которое не исчезает, пока вы не нажмёте «Выполнено», «Выключить» или «Отложить».</div></div></div>
-    <div class="row wrap" style="gap:10px">${nsText}<button class="btn sm" data-a="al-test">${ic('bell')} Проверить напоминание</button></div>
-    ${ios() && !standalone() ? '<div class="banner" style="margin-top:12px">На iPhone и iPad уведомления работают, только если добавить приложение на экран «Домой» (Поделиться → На экран «Домой») и открыть его оттуда.</div>' : ''}`;
+  const n = N(), st = S.cfg.settings;
+  let h = '<div class="card"><h2>Как напоминать</h2>';
 
   h += sec('Звук в открытом приложении', `<div class="row wrap" style="gap:14px">${tgl('alarmSound', st.alarmSound, 'Звук сигнала')}
       <select class="in t" data-c="n-tone" aria-label="Мелодия">${Object.entries(TONES).map(([v, t]) => `<option value="${v}"${n.tone === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
@@ -34,11 +51,6 @@ export function notifyMain() {
 
   h += sec('Напоминания по умолчанию', `<div class="chips">${REMIND_OPTS.map(([m, t]) => `<button type="button" class="chip ${n.defaultRemind.includes(m) ? 'on' : ''}" data-a="n-def" data-v="${m}">${t}</button>`).join('')}</div>`,
     'Сами ставятся во все новые дела и задачи со временем. В окне дела их можно поменять.');
-
-  h += sec('Сводки', `<div class="stack">
-      <div class="row wrap" style="gap:14px">${tgl('morning', !!n.morning, 'Утренняя сводка')}${n.morning ? time('morning', n.morning, 'в') : ''}</div>
-      <div class="row wrap" style="gap:14px">${tgl('evening', !!n.evening, 'Вечерний итог')}${n.evening ? time('evening', n.evening, 'в') : ''}</div></div>`,
-    'Утром: «Сегодня 5 дел, первое в 9:00 — Тренировка». Вечером: «Сделано 3 из 5 · привычки 2 из 3. Отметьте, что успели» — нажатие открывает день.');
 
   h += sec('Сроки задач', `<div class="row wrap" style="gap:14px">${tgl('dueTime', !!n.dueTime, 'Напоминать о сроке')}${n.dueTime ? time('dueTime', n.dueTime, 'в') + `<label class="row sm" style="gap:8px"><input type="checkbox" data-c="n-chk" data-f="dueBefore" ${n.dueBefore ? 'checked' : ''} style="width:18px;height:18px"> и накануне</label>` : ''}</div>`,
     'Для невыполненных задач со сроком — даже если у задачи нет времени выполнения: «Срок сегодня» и «Срок завтра».');
@@ -119,7 +131,7 @@ export function alarmLines(dayOffset = 0, now = Date.now()) {
 export const MARK = '❄', AUTO_KEY = 'wa3:alarm-auto', SENT_KEY = 'wa3:alarm-sent';
 const hhmm2 = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 // Сводки (утренняя, итог дня, обзор недели) можно не ставить будильником: уведомления о них остаются.
-const rings = r => N().alarmSum !== false || !['morning', 'evening', 'review'].includes(r.kind);
+const rings = r => N().alarmSum !== false || !['morning', 'evening', 'review', 'rescue'].includes(r.kind);
 export function alarmEntries(now = Date.now()) {
   const seen = new Set(), out = [], today = new Date(now).toDateString();
   remindersBetween(now + 1, now + 864e5).filter(rings).forEach(r => {
@@ -228,3 +240,6 @@ export const NCHANGES = {
   },
   'n-sc': el => { const v = el.value.trim().slice(0, 40); try { v ? localStorage.setItem(SHORTCUT, v) : localStorage.removeItem(SHORTCUT); } catch (e) {} UI.render(); }
 };
+
+// Открытый раздел «Для опытных» не закрывается при перерисовке.
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('toggle', e => { if (e.target && e.target.id === 'n-more') UI.nMore = e.target.open; }, true);

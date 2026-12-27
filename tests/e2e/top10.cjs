@@ -31,7 +31,7 @@ const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/
   });
   await part('2. черновик', async ({ p, w, has, tap, skip, shot, cfg }) => {
     await skip(); await tap('.tabbar [data-v="schedule"]');
-    const open = async () => { await tap('#main [data-a="new-sched"]'); await p.fill('#m-title', 'Йога'); await p.fill('#m-start', '18:00'); await tap('#m-days [data-v="1"]'); };
+    const open = async () => { await tap('#main [data-a="new-event"]'); await tap('[data-a="m-kind"][data-v="sched"]'); await tap('#m-days button.on'); await p.fill('#m-title', 'Йога'); await p.fill('#m-start', '18:00'); await tap('#m-days [data-v="1"]'); };
     const kept = async () => (await has('#modal #m-title')) && (await p.inputValue('#m-title')) === 'Йога' && (await p.inputValue('#m-start')) === '18:00' && (await has('#m-days [data-v="1"].on'));
     await open(); await p.mouse.click(200, 5); await w(); ok(!(await has('#modal .modal')) && await has('[data-a="form-back"]'), '2. нажал мимо окна — закрылось, есть «Вернуть»'); await shot('draft');
     await tap('[data-a="form-back"]'); ok(await kept(), '2. «Вернуть»: название, время и день на месте');
@@ -39,19 +39,19 @@ const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/
     await p.evaluate(() => history.back()); await w(); ok(!(await has('#modal .modal')) && await has('#main .view') && p.url().startsWith(URL), '2. «Назад» закрывает окно и не уводит из приложения');
     await tap('[data-a="form-back"]'); ok(await kept(), '2. и после «Назад» текст возвращается');
     await tap('[data-a="save-item"]'); ok(await cfg(c => c.schedule.length === 1 && c.schedule[0].title === 'Йога' && c.schedule[0].days.join() === '1'), '2. возвращённая форма сохраняется');
-    await tap('#main [data-a="new-sched"]'); await p.keyboard.press('Escape'); await w(); ok(!(await has('[data-a="form-back"]')), '2. пустая форма закрывается без вопросов');
+    await tap('#main [data-a="new-event"]'); await p.keyboard.press('Escape'); await w(); ok(!(await has('[data-a="form-back"]')), '2. пустая форма закрывается без вопросов');
     await open(); await tap('#modal .acts [data-a="close"]'); ok(!(await has('[data-a="form-back"]')), '2. «Отмена» — осознанное закрытие, без «Вернуть»');
   });
   await part('9. ошибка', async ({ p, tap, skip, shot, text }) => {
-    await skip(); await tap('.tabbar [data-v="schedule"]'); await tap('#main [data-a="new-sched"]'); await p.fill('#m-title', 'Без дней'); await tap('[data-a="save-item"]'); await shot('error');
+    await skip(); await tap('.tabbar [data-v="schedule"]'); await tap('#main [data-a="new-event"]'); await tap('[data-a="m-kind"][data-v="sched"]'); await tap('#m-days button.on'); await p.fill('#m-title', 'Без дней'); await tap('[data-a="save-item"]'); await shot('error');
     const g = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), e = r('#m-err'); return { hid: document.querySelector('#m-err').hidden, top: e.top, bot: e.bottom, acts: r('#modal .acts').top, days: r('#m-days').bottom }; });
     ok(!g.hid && g.top >= 0 && g.bot <= g.acts && g.top - g.days < 30 && g.top >= g.days - 1, '9. «Выберите день» — сразу под днями недели, не под кнопками ' + JSON.stringify(g));
-    await tap('#m-days [data-v="2"]'); await p.fill('#m-from', '2026-12-30'); await p.fill('#m-until', '2026-12-01'); await tap('[data-a="save-item"]');
+    await tap('#m-days [data-v="2"]'); await tap('#m-more summary'); await p.fill('#m-from', '2026-12-30'); await p.fill('#m-until', '2026-12-01'); await tap('[data-a="save-item"]');
     ok(/раньше даты начала/.test(await text('#m-err')) && await p.evaluate(() => { const e = document.querySelector('#m-err').getBoundingClientRect(); return e.bottom <= document.querySelector('#modal .acts').getBoundingClientRect().top + 1 && e.top > 0; }), '9. другая ошибка — у своего поля и видна');
   });
   await part('3. праздник', async ({ p, w, has, text, tap, skip, load, cfg, shot }) => {
     await skip(); await cfg((c, s) => { c.habits.push({ id: 'a', title: 'Зарядка', cat: 'other', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '' }, { id: 'b', title: 'Чтение', cat: 'other', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '' }); s.save(); });
-    await load(); await tap('#home-habits [data-v="a"]'); ok(!(await has('#party')), '3. половина дня — без праздника');
+    await load(); await tap('#home-habits [data-v="a"]'); ok(/Первый шаг/.test(await text('#party')) && !/Идеальный день/.test(await text('#party')), '3. самая первая отметка — значок «Первый шаг», но не «Идеальный день»'); await tap('#party');
     await tap('#home-habits [data-v="b"]'); await shot('party'); const t = await text('#party'); ok(/Идеальный день/.test(t) && /Первый идеальный день/.test(t), '3. 100%: «Идеальный день» и новый значок: ' + t.replace(/\s+/g, ' '));
     await tap('#party'); ok(!(await has('#party')), '3. закрывается нажатием');
     await tap('#home-habits [data-v="b"]'); await tap('#home-habits [data-v="b"]'); ok(!(await has('#party')), '3. снял и поставил отметку — второй раз не празднуем');

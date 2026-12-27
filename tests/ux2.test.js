@@ -30,7 +30,7 @@ const nums = () => [P.season().p, Z.streak(), P.season().best];
 
 test('5. карточка: после 1–2 дней нет, после 3 и 8 есть, с числом дней', () => {
   for (const n of [1, 2]) { gap(n); assert.equal(card(), ''); }
-  for (const [n, w] of [[3, '3 дня'], [8, '8 дней']]) { gap(n); assert.match(card(), /С возвращением/); assert.ok(card().includes('Не было отметок ' + w)); assert.ok(!/\bbad\b/.test(card()), 'без красного'); }
+  for (const [n, w] of [[3, '3 дня'], [8, '8 дней']]) { gap(n); assert.match(card(), /С возвращением/); assert.ok(card().includes('эти ' + w)); assert.ok(!/\bbad\b/.test(card()), 'без красного'); }
 });
 test('5. любая запись — отметка, дневник, трекер, выполненная задача, отдых — это не перерыв', () => {
   const y = dayKey(-1);

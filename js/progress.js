@@ -2,7 +2,7 @@
 // трекеры, еженедельный обзор, сезон «Winter Arc» и значки. Интерфейс — в progressui.js.
 import { S, dayLog, DEFAULT_TRACKERS } from './store.js';
 import { key, parseKey, addDays, today, pct, isKey } from './util.js';
-import { dayProgress, dayHabits, habitDue, goodDay, seasonInfo, dayOff, avgOf } from './schedule.js';
+import { dayProgress, dayHabits, habitDue, goodDay, seasonInfo, avgOf, runOf } from './schedule.js';
 import { isOn } from './features.js';
 
 const T = () => key(today());
@@ -77,8 +77,8 @@ export function correlations(n = 90) {
   const out = tests.map(t => {
     const lo = days.filter(t.lo), hi = days.filter(t.hi), used = lo.length + hi.length;
     if (used < MIN_DAYS || lo.length < MIN_GROUP || hi.length < MIN_GROUP) return { ...t, ok: false, used, lo: lo.length, hi: hi.length };
-    const a = avg(lo), b = avg(hi), rel = b ? Math.round((1 - a / b) * 100) : 0;
-    return { ...t, ok: true, used, lo: lo.length, hi: hi.length, pa: Math.round(a * 100), pb: Math.round(b * 100), rel };
+    const a = avg(lo), b = avg(hi);
+    return { ...t, ok: true, used, lo: lo.length, hi: hi.length, pa: Math.round(a * 100), pb: Math.round(b * 100) };
   });
   return { days: days.length, list: out, need: MIN_DAYS };
 }
@@ -115,8 +115,18 @@ export function reviewData(now = today()) {
   const tasks = isOn('tasks') ? c.tasks.filter(t => t.done && t.doneAt >= a && t.doneAt < b) : [];
   const rate = (hb, L) => { const due = L.filter(k => habitDue(hb, k)); return due.length ? { r: pct(due.filter(k => dayLog(k).h[hb.id]).length, due.length), n: due.length } : null; };
   const habits = isOn('habits') ? c.habits.map(hb => ({ hb, now: rate(hb, D), was: rate(hb, prev) })).filter(x => x.now && x.now.n >= 3 && (x.now.r < 60 || (x.was && x.was.n >= 3 && x.was.r - x.now.r >= 20))) : []; // меньше 3 дней данных — рано делать выводы
+  // Честно: сколько раз из скольких — по каждой привычке, и цели, к которым не притронулись.
+  const rates = isOn('habits') ? c.habits.map(hb => { const L = D.filter(k => habitDue(hb, k)); return { hb, n: L.length, done: L.filter(k => dayLog(k).h[hb.id]).length }; }).filter(x => x.n).sort((x, y) => x.done / x.n - y.done / y.n) : [];
+  const zero = isOn('goals') ? c.goals.filter(g => goalProgress(g) === 0) : [];
   const stalled = isOn('goals') ? c.goals.filter(g => goalProgress(g) < 100 && Date.now() - goalTouched(g) > 7 * 864e5) : [];
-  return { from, to, p: avgOf(q).p, done, tot, tasks, habits, stalled, focus: isOn('focus') ? focusSeconds(from, to) : 0 };
+  return { from, to, p: avgOf(q).p, done, tot, tasks, habits, rates, zero, stalled, focus: isOn('focus') ? focusSeconds(from, to) : 0 };
+}
+
+// Среднее за последние 7 дней и с возвращения после перерыва: по среднему сезона не видно, что сейчас дела пошли лучше.
+export function recent(now = today()) {
+  // Сегодня входит, только когда день уже засчитан: утром пустой день не должен портить неделю.
+  const t = key(now), last = goodDay(t) ? t : key(addDays(now, -1)), avg = L => avgOf(L.map(k => dayProgress(k))).p, b = S.cfg.profile.back, from = b && b.to ? key(addDays(parseKey(b.to), 1)) : '';
+  return { week: avg(range(key(addDays(now, -6)), last)), back: from && from <= last ? avg(range(from, last)) : null, from };
 }
 
 /* ---------- сезон «Winter Arc» ---------- */
@@ -133,8 +143,8 @@ export function season() {
     return { name, from: L[0], to: L[L.length - 1], st, p: avg(L.filter(k => k <= t)), passed: st === 'done' && (avg(L) || 0) >= 60 };
   }).filter(Boolean);
   // Лучшая серия дней от 60% в сезоне и идеальные дни (100%).
-  let run = 0, best = 0, perfect = 0;
-  days.filter(k => k <= t).forEach(k => { const x = q[k]; if (dayOff(k)) return; if (goodDay(k)) { run++; best = Math.max(best, run); } else if (k < t) run = 0; if (x && x.total && x.p >= 1) perfect++; });
+  let perfect = 0; const best = runOf(s.start, s.end < t ? s.end : t, t).best;
+  days.filter(k => k <= t).forEach(k => { const x = q[k]; if (x && x.total && x.p >= 1) perfect++; });
   const a = +parseKey(s.start), b = +addDays(parseKey(s.end), 1);
   const tasks = S.cfg.tasks.filter(x => x.done && x.doneAt >= a && x.doneAt < b).length;
   const focus = focusSeconds(s.start, s.end < t ? s.end : t);
@@ -152,10 +162,12 @@ export function bestWeek(si = season()) {
 }
 // Значки: за серии, идеальные дни, выполненные задачи, часы фокуса, записи дневника.
 export function badges(si = season()) {
+  const mark = Object.values(S.cfg.log).some(d => Object.values(d.s || {}).includes(1) || Object.keys(d.h || {}).length) || S.cfg.tasks.some(x => x.done);
   const L = [], kept = new Set();
   // Полученный значок не отбирается: он записан в дне получения (log[день].bg) и действует для сезона с этим днём.
   Object.keys(S.cfg.log).forEach(k => { const b = S.cfg.log[k].bg; if (b && k >= si.start && k <= si.end) Object.keys(b).forEach(id => kept.add(id)); });
   const add = (id, name, need, have, on = true) => { if (on) L.push({ id, name, need, have, got: have >= need || kept.has(id), kept: kept.has(id) }); };
+  add('start1', 'Первый шаг', 1, mark ? 1 : 0);
   [3, 7, 14, 30, 60, 90].forEach(n => add('streak' + n, `Серия ${n} ${n === 3 ? 'дня' : 'дней'}`, n, si.best));
   [1, 10, 30].forEach(n => add('perfect' + n, n === 1 ? 'Первый идеальный день' : `${n} идеальных дней`, n, si.perfect));
   [10, 50, 100].forEach(n => add('tasks' + n, `${n} задач`, n, si.tasks, isOn('tasks')));

@@ -11,6 +11,41 @@ const WD = WD_WORDS.map(d => [d[0], dayRe(d)]);
 const DAY_ANY = WD.map(d => d[1]).join('|');
 const NUMW = { 'один': 1, 'одну': 1, 'два': 2, 'две': 2, 'три': 3, 'четыре': 4, 'пять': 5, 'шесть': 6, 'семь': 7, 'десять': 10, 'пятнадцать': 15, 'двадцать': 20, 'тридцать': 30, 'сорок': 40 };
 
+/* ---------- время словами: приводится к «ЧЧ:ММ» до остального разбора ---------- */
+const HW = ['', 'час|один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять', 'десять', 'одиннадцать', 'двенадцать'];
+const hourOf = w => /^\d/.test(w) ? +w : HW.findIndex(x => x && new RegExp(`^(?:${x})$`, 'i').test(w));
+const hm = (h, m) => pad(h) + ':' + pad(m);
+// «в 7 вечера», «в три часа дня», «с 9 утра до 6 вечера», «в 12 ночи». Без «утра / дня / вечера» слова не трогаем: «в три часа» — неясно.
+function partOfDay(s) {
+  return s.replace(new RegExp(`${W}(в|во|к|с|со|до)\\s+(\\d{1,2}|${HW.slice(1).join('|')})(?::(\\d{2}))?(?:\\s+(?:час(?:а|ов|ам)?|ч\\.?))?\\s+(утра|дня|вечера|ночи)${E}`, 'giu'), (x, p, w, mm, part) => {
+    let h = hourOf(w), t = part.toLowerCase(); if (h < 1 || h > 23 || +(mm || 0) > 59) return x;
+    if (h === 12) h = t === 'дня' ? 12 : 0;
+    else if (h < 12 && (t === 'вечера' || (t === 'дня' && h < 9) || (t === 'ночи' && h > 8))) h += 12;
+    return `${p} ${hm(h, +(mm || 0))}`;
+  });
+}
+// «через 2 часа», «через час», «через полчаса», «через 15 минут» — время от сейчас. Дни и недели — в findRelDate.
+function fromNow(s, now) {
+  const m = new RegExp(`${W}через\\s+(?:(полчаса)|(полтора)\\s+часа|(\\d{1,3}|${Object.keys(NUMW).join('|')})?\\s*(час[а-я]*|ч|минут[а-я]*|мин))${E}\\.?`, 'iu').exec(s); if (!m) return null;
+  const n = m[3] ? NUMW[m[3].toLowerCase()] || +m[3] : 1, d = new Date(now); d.setMinutes(d.getMinutes() + (m[1] ? 30 : m[2] ? 90 : /^ч/i.test(m[4]) ? 60 * n : n), 0, 0);
+  return { date: key(d), strip: s.replace(m[0], ` ${hm(d.getHours(), d.getMinutes())} `) };
+}
+// «йога 19-20» в конце строки. Только вечерние часы и не больше 4 часов: «подтягивания 8-10», «главы 19-20» — не время.
+function hourSpan(s) {
+  const m = /(\p{L}+)\s+(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*$/u.exec(s); if (!m) return s;
+  const a = +m[2], b = +m[3]; if (a < 13 || b <= a || b > 24 || b - a > 4 || /^(глав|стр|урок|упражн|пункт|раздел|задани|номер|задач|параграф|тест|част|том|сери|вопрос|№)/i.test(m[1])) return s;
+  return s.slice(0, m.index) + `${m[1]} ${hm(a, 0)}-${hm(b % 24, 0)} `;
+}
+// Несколько дней недели со временем — это каждую неделю: «пн ср пт 7:00 бег», «в пн, ср и пт», «пн-пт».
+function dayList(s) {
+  if (!/\d{1,2}:\d{2}/.test(s)) return null;
+  const one = `(?:(?:в|во)\\s+)?(?:${DAY_ANY})`, m = new RegExp(`${W}${one}(?:\\s*[-–—]\\s*(?:${DAY_ANY})|(?:\\s*,\\s*(?:и\\s+)?|\\s+и\\s+|\\s+)${one})+`, 'iu').exec(s); if (!m) return null;
+  const L = [...m[0].matchAll(new RegExp(`${W}(?:${DAY_ANY})`, 'giu'))].map(x => WD.find(d => new RegExp(`^(?:${d[1]})`, 'iu').test(x[0]))[0]);
+  const days = /[-–—]/.test(m[0]) && L.length === 2 ? [] : [...new Set(L)];
+  if (!days.length) for (let d = L[0], i = 0; i < 7; i++, d = (d + 1) % 7) { days.push(d); if (d === L[1]) break; }
+  return days.length > 1 ? { rep: { k: 'week', days }, strip: s.replace(m[0], ' '), two: days.length === 2 } : null;
+}
+
 // Напоминания: «напомни за 10 мин», «напомнить за час и за 5 минут», «напомни в момент начала».
 function findRemind(s) {
   const m = new RegExp(`[,;]?\\s*${W}(?:напомн[а-я]*|напоминани[а-я]*)${E}([^,;]*)`, 'iu').exec(s);
@@ -73,13 +108,16 @@ export function parseQuick(text, now = new Date()) {
   const explicitTask = new RegExp(`${W}(задач[а-я]*|todo)${E}\\s*:?`, 'iu');
   const isTask = explicitTask.test(s) || new RegExp(`${W}(сделать|купить|оплатить|заплатить|отправить|написать|подготовить|закончить|сдать|дедлайн|срок)${E}`, 'iu').test(s);
   s = s.replace(explicitTask, ' ');
+  s = hourSpan(partOfDay(s));
+  const soon = fromNow(s, now); if (soon) s = soon.strip;
   const rem = findRemind(s); if (rem) { q.remind = rem.self ? [0] : rem.remind.length ? rem.remind : null; s = rem.strip; q.found.push('напоминание'); }
-  const rep = parseRepeat(s); if (rep) { s = rep.strip; q.found.push('повтор'); }
+  const rep = parseRepeat(s) || dayList(s); if (rep) { s = rep.strip; q.found.push('повтор'); }
   // «до пятницы», «к 20 декабря» — срок задачи, а не время дела.
   // Срок — только «до/к» перед датой или днём недели; «до 19:30» — это конец времени, «до встречи» — слова.
-  const dueWord = new RegExp(`${W}(?:до|к)\\s+(?:${DAY_ANY}|(?:завтра|послезавтра)${E}|\\d{1,2}(?:\\.\\d{1,2}(?![\\d:])|\\s+(?:январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)))`, 'iu').test(s);
+  const dueWord = new RegExp(`${W}(?:до|к)\\s+(?:${DAY_ANY}|(?:завтра|послезавтра)${E}|\\d{1,2}(?:\\.\\d{1,2}(?![\\d:])|\\s+(?:январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)))|${W}(?:срок|дедлайн)${E}`, 'iu').test(s);
   const rel = findRelDate(s, base); if (rel) { q.date = rel.date; s = rel.strip; }
   if (!q.date) { const d = findDate(s); if (d) { q.date = d.date; s = d.strip; } }
+  if (soon) q.date = q.date || soon.date;
   // Предлог перед временем («в 18:00», «к 9:00») к названию не относится.
   s = s.replace(new RegExp(`${W}(?:в|во|к)\\s+(?=\\d{1,2}:\\d{2})`, 'iu'), ' ');
   const tm = findTime(s); if (tm) { q.start = tm.start; q.end = tm.end; s = tm.strip.replace(new RegExp(`${W}(?:с|со)(?=\\s{2,}|\\s*$)`, 'iu'), ' '); }
@@ -91,6 +129,8 @@ export function parseQuick(text, now = new Date()) {
   if (q.start && !q.end && q.duration) { const e = (+q.start.slice(0, 2) * 60 + +q.start.slice(3) + q.duration) % 1440; q.end = pad(Math.floor(e / 60)) + ':' + pad(e % 60); }
   q.priority = priorityOf(s); q.important = /важн|срочн|!!/i.test(s);
   q.unsure = leftover(s) || (rel && rel.byWeekday && q.date === key(base) ? 'Сегодня как раз этот день недели — проверьте дату.' : '');
+  if (rep && rep.two) q.unsure = q.unsure || 'Каждую неделю по этим дням? Проверьте.';
+  if (q.date && !soon && q.start === '00:00' && /12\s+ночи|двенадцать\s+ночи/i.test(text)) q.unsure = q.unsure || '12 ночи — начало суток: проверьте, тот ли день.';
   // Просили напомнить, а время не названо или не понято — нельзя молча сохранить без напоминания.
   if (rem && !q.start) { q.remind = null; q.unsure = q.unsure || 'Не понял, когда напомнить.'; }
   q.title = tidy(s.replace(new RegExp(`${W}(?:в|во|на|к|до|с)\\s*$`, 'iu'), ' ')).replace(/^\p{Ll}/u, c => c.toUpperCase());
@@ -117,7 +157,8 @@ export function parseQuick(text, now = new Date()) {
     q.date = key(addDays(base, late ? 1 : 0));
     if (late) q.unsure = q.unsure || 'Сегодня это время уже прошло — предлагаю завтра.';
   }
-  if (q.kind === 'task' && q.date && (dueWord || !q.start)) { q.due = q.date; }
+  // День без времени — план на этот день. Срок — только когда его назвали: «до пятницы», «срок завтра» (и у повторов: от него считается следующий раз).
+  if (q.kind === 'task' && q.date && (dueWord || (q.repeat && !q.start))) { q.due = q.date; }
   return q;
 }
 

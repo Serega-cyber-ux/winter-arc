@@ -11,7 +11,8 @@
     "e2e:new": "node tests/e2e/newuser.cjs",
     "e2e:update": "node tests/e2e/update.cjs",
     "e2e:friends": "node tests/e2e/friends.cjs",
-    "e2e:top": "node tests/e2e/top10.cjs"
+    "e2e:top": "node tests/e2e/top10.cjs",
+    "e2e:now": "node tests/e2e/now.cjs"
   },
   "engines": {
     "node": ">=20"

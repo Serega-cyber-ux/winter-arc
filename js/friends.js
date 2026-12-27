@@ -118,7 +118,7 @@ export async function leaveGroup(all = false) {
 }
 export async function newInvite() { const st = group(), inv = randomHex(32), r = await api(st, '/g/invite', { invite: inv }); patch(st, { inv, until: r.until }); }
 // Что показывать друзьям. Меньше — прежняя запись на сервере сразу заменяется.
-export async function setLevel(v) { const st = group(); if (!st) return; if (foreign(st)) throw fail('cfg', 'Откройте конфигурацию, с которой вошли в группу, и повторите.'); if (busy) await busy; const nl = lvl(v)[0], b = await blobOf({ ...st, lvl: nl });
+export async function setLevel(v) { const st = group(); if (!st) return; if (foreign(st)) throw fail('cfg', 'Откройте профиль, с которым вошли в группу, и повторите.'); if (busy) await busy; const nl = lvl(v)[0], b = await blobOf({ ...st, lvl: nl });
   patch(st, { lvl: nl }); // сразу: обновление, начавшееся в это время, не отправит прежний показ
   try { await api(st, '/g/put', { blob: b.blob }); } catch (e) { patch(st, { lvl: st.lvl }); throw e; }
   patch(st, { sent: b.sent }); await now(); }

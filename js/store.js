@@ -35,7 +35,7 @@ export const DEFAULT_TRACKERS = [
   { id: 'steps', name: 'Шаги', unit: 'шагов', goal: 8000, dir: 'up', body: false, off: false },
   { id: 'pushups', name: 'Отжимания', unit: 'раз', goal: null, dir: 'up', body: false, off: false }
 ];
-export const TYPES = { busy: 'Занятость', activity: 'Занятие', rest: 'Отдых' };
+export const TYPES = { activity: 'Отмечать', busy: 'Просто занято', rest: 'Отдых' };
 export const HORIZONS = { week: 'На неделю', month: 'На месяц', season: 'На сезон' };
 export const PRIORITY = { 1: 'Высокий', 2: 'Средний', 3: 'Низкий' };
 
@@ -43,6 +43,7 @@ export const PRIORITY = { 1: 'Высокий', 2: 'Средний', 3: 'Низк
 export const NOTIFY = {
   defaultRemind: [],          // напоминания, которые сами ставятся в новые дела и задачи
   morning: '', evening: '',   // утренняя сводка и вечерний итог
+  rescue: '',                 // «осталась одна отметка, и день засчитан» — время или пусто
   dueTime: '', dueBefore: true, // напоминания о сроках задач: время; ещё и за день до срока
   quietFrom: '', quietTo: '', // тихие часы: напоминания не приходят, кроме важных дел
   alarmSum: true,             // утренняя сводка, итог дня и обзор недели — ещё и будильником iPhone
@@ -60,7 +61,7 @@ export function useStart(c) {
   (c.tasks || []).forEach(t => { if (t.done && +t.doneAt > 0) L.push(key(new Date(+t.doneAt))); });
   return L.sort()[0];
 }
-export function emptyConfig(name = 'Моя конфигурация') {
+export function emptyConfig(name = 'Мой профиль') {
   const t = today();
   return {
     format: FORMAT, version: VERSION,
@@ -77,7 +78,7 @@ export function emptyConfig(name = 'Моя конфигурация') {
     priorities: [], rules: [], notes: '',
     templates: clone(DEFAULT_TEMPLATES), // шаблоны дня
     tplUndo: null,            // последнее применение шаблона — чтобы его можно было отменить
-    trackers: clone(DEFAULT_TRACKERS), // свои трекеры чисел; значения — в log[k].t
+    trackers: DEFAULT_TRACKERS.map(t => ({ ...t, off: true })), // свои трекеры чисел; значения — в log[k].t
     focus: { run: null, brk: null, work: 25, rest: 5 }, // таймер фокуса: идёт сейчас (с какого момента), перерыв, длины
     review: { day: 0, time: '19:00', last: '' },          // еженедельный обзор: день недели, время, когда был последний
     features: {},             // выключенные функции: { id: false }; всё, чего здесь нет, включено
@@ -96,7 +97,7 @@ function normNotify(n) {
   n = n && typeof n === 'object' ? n : {};
   return {
     defaultRemind: normRemind(n.defaultRemind) || [],
-    morning: tm(n.morning), evening: tm(n.evening), dueTime: tm(n.dueTime), dueBefore: n.dueBefore !== false,
+    morning: tm(n.morning), evening: tm(n.evening), rescue: tm(n.rescue), dueTime: tm(n.dueTime), dueBefore: n.dueBefore !== false,
     quietFrom: tm(n.quietFrom), quietTo: tm(n.quietTo), alarmSum: n.alarmSum !== false,
     repeatTimes: num(n.repeatTimes, 0, 0, 5) | 0, repeatEvery: [2, 5, 10, 15].includes(+n.repeatEvery) ? +n.repeatEvery : 5,
     tone: TONES[n.tone] ? n.tone : 'classic', volume: num(n.volume, .8, .05, 1)
@@ -115,10 +116,10 @@ function normFrozen(f) {
 }
 
 export function normalize(raw) {
-  if (!raw || typeof raw !== 'object') throw new Error('Файл не похож на конфигурацию WINTER ARC.');
-  if (raw.format !== FORMAT) throw new Error('Это не конфигурация WINTER ARC.');
+  if (!raw || typeof raw !== 'object') throw new Error('Файл не похож на профиль WINTER ARC.');
+  if (raw.format !== FORMAT) throw new Error('Это не профиль WINTER ARC.');
   const v = Number(raw.version) || 0;
-  if (v > VERSION) throw new Error('Конфигурация создана в более новой версии приложения (' + v + '). Обновите страницу и попробуйте снова.');
+  if (v > VERSION) throw new Error('Профиль создан в более новой версии приложения (' + v + '). Обновите страницу и попробуйте снова.');
   const c = emptyConfig();
   const m = raw.meta || {};
   c.meta = { id: str(m.id, 40) || c.meta.id, name: str(m.name, 60) || 'Конфигурация', created: +m.created || Date.now(), updated: +m.updated || Date.now(), lastBackup: +m.lastBackup || 0 };
@@ -318,7 +319,7 @@ export function readBackup(text) {
   if (o && o.format === BACKUP_FORMAT) {
     if ((+o.version || 0) > VERSION) throw new Error('Копия создана в более новой версии приложения.');
     const list = (Array.isArray(o.profiles) ? o.profiles : []).map(p => { try { return normalize(p); } catch (e) { return null; } }).filter(Boolean);
-    if (!list.length) throw new Error('В архиве нет ни одной целой конфигурации.');
+    if (!list.length) throw new Error('В архиве нет ни одного целого профиля.');
     return { list, active: o.active };
   }
   if (o && o.format === FORMAT) return { list: [normalize(o)], active: o.meta && o.meta.id };

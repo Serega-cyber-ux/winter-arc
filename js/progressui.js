@@ -6,15 +6,17 @@ import { isOn } from './features.js';
 import { rmBtn, rmX } from './featureui.js';
 import { UI, on, head, openModal, closeModal, emptyBox } from './ui.js';
 import { ic } from './icons.js';
+import { advice } from './praise.js';
+import './share.js';
 import { previewTone, notifyState } from './alarm.js';
 import { parseQuick } from './quick.js';
 import { addQuick } from './quicksave.js';
 import { friendsCard } from './friends.js';
 import { firstOnOrAfter } from './recur.js';
-import { AVG_NAME, AVG_NOTE } from './schedule.js';
+import { AVG_NAME, AVG_NOTE, streakInfo, ICE } from './schedule.js';
 import {
   goalUnits, goalProgress, focusSeconds, addFocus, focusByTask, JOURNAL, journal, correlations,
-  tval, series, lastValue, reviewData, reviewDue, reviewWeek, season, badges, trackerSteps
+  tval, series, lastValue, reviewData, reviewDue, reviewWeek, season, badges, recent, trackerSteps
 } from './progress.js';
 export { goalProgress };
 
@@ -128,7 +130,7 @@ function corrCard() {
   const r = correlations();
   const ok = r.list.filter(x => x.ok);
   return `<div class="card"><div class="card-h"><div><h2>Связи с выполнением</h2><div class="mu xs" style="margin-top:3px">Сравнение средних процентов выполнения в разные дни. Это совпадение во времени, а не доказательство причины.</div></div></div>
-    ${ok.length ? ok.map(x => `<div class="corr"><div>В дни ${esc(x.a)} выполнено в среднем <b>${x.pa}%</b>, в дни ${esc(x.b)} — <b>${x.pb}%</b>${Math.abs(x.rel) >= 5 ? ` (на ${Math.abs(x.rel)}% ${x.rel > 0 ? 'меньше' : 'больше'})` : ' — почти без разницы'}.</div><div class="mu xs">Посчитано по ${x.used} ${plural(x.used, 'дню', 'дням', 'дням')}: ${x.lo} и ${x.hi}.</div></div>`).join('')
+    ${ok.length ? ok.map(x => `<div class="corr"><div>В дни ${esc(x.a)} выполнено в среднем <b>${x.pa}%</b>, в дни ${esc(x.b)} — <b>${x.pb}%</b>${Math.abs(x.pa - x.pb) >= 3 ? ` (на ${Math.abs(x.pa - x.pb)} ${plural(Math.abs(x.pa - x.pb), 'пункт', 'пункта', 'пунктов')} ${x.pa < x.pb ? 'меньше' : 'больше'})` : ' — почти без разницы'}.</div><div class="mu xs">Посчитано по ${x.used} ${plural(x.used, 'дню', 'дням', 'дням')}: ${x.lo} и ${x.hi}.</div></div>`).join('')
       : `<div class="mu sm">Пока мало данных. Связи появятся, когда в дневнике будет хотя бы ${r.need} прошедших дней с отметками дел, и в каждой сравниваемой группе — не меньше 5 дней. Сейчас подходящих дней: ${r.days}.</div>`}</div>`;
 }
 export function viewJournal() {
@@ -167,13 +169,13 @@ export function viewTrackers() {
   const k = UI.tday || key(today()), T = key(today()), L = TR().filter(t => !t.off), off = TR().filter(t => t.off);
   let h = head('Трекеры', 'Свои числа: вес, вода, шаги и что угодно ещё. Только цифры и график, без оценок.', `<button class="btn p" data-a="t-new">${ic('plus')} Трекер</button>${rmBtn('trackers')}`);
   h += `<div class="card"><div class="row between"><div class="row"><button class="ib" data-a="t-day" data-v="-1" aria-label="Предыдущий день">${ic('left')}</button><div><b>${k === T ? 'Сегодня' : esc(fmt(parseKey(k), { weekday: 'long' }))}</b><div class="mu xs">${esc(fmt(parseKey(k), { day: 'numeric', month: 'long' }))}</div></div>${k < T ? `<button class="ib" data-a="t-day" data-v="1" aria-label="Следующий день">${ic('right')}</button>` : ''}</div><span class="mu xs">записи за выбранный день</span></div></div>`;
-  if (!L.length) h += `<div class="card">${emptyBox('chart', 'Все трекеры убраны.', `<button class="btn p" data-a="t-new">${ic('plus')} Добавить трекер</button>`)}</div>`;
+  if (!L.length) return head('Трекеры', 'Свои числа: вес, вода, шаги и что угодно ещё. Только цифры и график, без оценок.', rmBtn('trackers')) + `<div class="card"><h2>Выберите, за чем следить</h2><div class="mu sm" style="margin-top:4px">Можно один или несколько. Лишнее убирается так же легко, записи при этом остаются.</div><div class="tpick">${off.map(t => `<button type="button" class="btn" data-a="t-on" data-v="${esc(t.id)}">${ic('plus')} ${esc(t.name)}</button>`).join('')}<button type="button" class="btn ghost" data-a="t-new">Свой трекер</button></div></div>`;
   h += `<div class="grid g2">${L.map(t => { const v = tval(k, t.id), last = lastValue(t.id); return `<div class="card" style="margin:0"><div class="card-h"><div><h2>${esc(t.name)}</h2><div class="mu xs">${esc(t.unit)}${t.goal !== null ? ' · цель ' + fmtN(t.goal) + ' ' + esc(t.unit) : ''}${last && last.k !== k ? ' · последнее: ' + fmtN(last.v) + ' (' + esc(short(last.k)) + ')' : ''}</div></div><div class="row"><button class="ib" data-a="t-edit" data-v="${esc(t.id)}" aria-label="Изменить трекер">${ic('edit')}</button><button class="ib" data-a="t-off" data-v="${esc(t.id)}" aria-label="Убрать трекер" title="Убрать трекер. Вернуть — внизу этого раздела или в «Настройках» → «Функции приложения».">${ic('eyeoff')}</button></div></div>
     <div class="row" style="gap:8px"><input class="in grow" type="number" step="any" inputmode="decimal" data-c="t-val" data-v="${esc(t.id)}" data-d="${k}" value="${v === null ? '' : v}" placeholder="Значение" aria-label="${esc(t.name)}, ${esc(t.unit)}"><span class="mu sm">${esc(t.unit)}</span></div>
     ${trackerSteps(t).length ? `<div class="chips" style="margin-top:8px">${trackerSteps(t).map(n => `<button class="chip" data-a="t-add" data-v="${esc(t.id)}" data-n="${n}" data-d="${k}" aria-label="${esc(t.name)}: прибавить ${n}">+${fmtN(n)}</button>`).join('')}</div>` : ''}
     ${t.goal !== null && v !== null && !t.body ? `<div class="bar" style="margin-top:10px"><i style="width:${Math.max(0, Math.min(100, t.dir === 'down' ? (v <= t.goal ? 100 : t.goal / v * 100) : v / t.goal * 100)).toFixed(0)}%"></i></div>` : ''}
     <div style="margin-top:10px">${spark(t.id, t.goal)}</div></div>`; }).join('')}</div>`;
-  if (off.length) h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Убранные трекеры</h2><span class="mu xs">записи сохранены</span></div>${off.map(t => `<div class="row between" style="padding:6px 0"><span>${esc(t.name)}</span><button class="btn sm" data-a="t-on" data-v="${esc(t.id)}">Вернуть</button></div>`).join('')}</div>`;
+  if (off.length) h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Ещё можно добавить</h2><span class="mu xs">прежние записи сохранены</span></div>${off.map(t => `<div class="row between" style="padding:6px 0"><span>${esc(t.name)}</span><button class="btn sm" data-a="t-on" data-v="${esc(t.id)}">Добавить</button></div>`).join('')}</div>`;
   return h;
 }
 function trackerForm(t) {
@@ -241,12 +243,14 @@ export function reviewCard() {
 }
 export const reviewBtn = () => isOn('review') ? `<button class="btn sm" data-a="rv-open">${ic('stats')} Обзор недели</button>` : '';
 function reviewModal() {
-  const d = reviewData(), WD = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+  const d = reviewData(), stalled = d.stalled.filter(g => !d.zero.includes(g)), WD = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
   openModal(`<div class="card-h"><div><h2>Обзор недели</h2><div class="mu sm">${esc(short(d.from))} — ${esc(short(d.to))}</div></div><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
-    <div class="grid g3"><div class="stat"><b>${d.p === null ? '—' : d.p + '%'}</b><span>${AVG_NAME} · сделано ${d.done} из ${d.tot}</span></div>${isOn('tasks') ? `<div class="stat"><b>${d.tasks.length}</b><span>${plural(d.tasks.length, 'задача', 'задачи', 'задач')} сделано</span></div>` : ''}${isOn('focus') ? `<div class="stat"><b>${esc(durTxt(d.focus))}</b><span>фокуса</span></div>` : ''}</div>
+    <div class="grid g3"><div class="stat"><b>${d.p === null ? '—' : d.p + '%'}</b><span>${AVG_NAME} · сделано ${d.done} из ${d.tot}</span></div>${isOn('tasks') ? `<div class="stat"><b>${d.tasks.length}</b><span>${plural(d.tasks.length, 'задача сделана', 'задачи сделаны', 'задач сделано')}</span></div>` : ''}${isOn('focus') ? `<div class="stat"><b>${esc(durTxt(d.focus))}</b><span>фокуса</span></div>` : ''}</div>
     ${d.tasks.length ? `<div class="prev-sec"><b>Сделано</b><div class="chips" style="margin-top:8px">${d.tasks.slice(0, 12).map(t => `<span class="chip">${esc(t.title)}</span>`).join('')}${d.tasks.length > 12 ? `<span class="mu xs">и ещё ${d.tasks.length - 12}</span>` : ''}</div></div>` : ''}
-    ${isOn('habits') ? `<div class="prev-sec"><b>Проседают привычки</b>${d.habits.length ? d.habits.map(x => `<div class="row between sm" style="padding:4px 0"><span>${esc(x.hb.title)}</span><span class="tag warn">${x.now.r}%${x.was ? ` (было ${x.was.r}%)` : ''}</span></div>`).join('') : '<div class="mu sm" style="margin-top:4px">Нет — все привычки держатся.</div>'}</div>` : ''}
-    ${isOn('goals') ? `<div class="prev-sec"><b>Цели без движения больше недели</b>${d.stalled.length ? d.stalled.map(g => `<div class="row between sm" style="padding:4px 0"><span>${esc(g.title)}</span><span class="tag">${goalProgress(g)}%</span></div>`).join('') : '<div class="mu sm" style="margin-top:4px">Нет — по всем целям было движение.</div>'}</div>` : ''}
+    ${d.rates.length ? `<div class="prev-sec"><b>Привычки за неделю</b>${d.rates.map(x => { const w = d.habits.find(y => y.hb.id === x.hb.id), r = x.done / x.n; return `<div class="row between sm rv-r"><span class="grow">${esc(x.hb.title)}${w && w.was ? ` <span class="mu xs">было ${w.was.r}%</span>` : ''}</span><span class="tag ${r >= .8 ? 'ok' : r < .6 ? 'warn' : ''}">${x.done} из ${x.n}</span></div>`; }).join('')}</div>` : ''}
+    ${d.p === null ? '' : `<div class="prev-sec rv-w">${ic(d.p >= 60 ? 'flame' : 'bolt')}<span class="sm">${d.p >= 80 ? 'Сильная неделя, вы молодец. Держите тот же темп.' : d.p >= 60 ? 'Хорошая неделя, вы молодец. Есть куда расти — начните с верхней строчки.' : 'Вы молодец, что дошли до обзора. Неделя вышла слабее, чем хотелось: можно поднажать.'}${d.p < 80 ? ' ' + esc(advice()[0].text) : ''}</span></div>`}
+    ${d.zero.length ? `<div class="prev-sec"><b>Цели, которые ещё на нуле</b>${d.zero.map(g => `<div class="row between sm rv-r"><span class="grow">${esc(g.title)}</span><span class="tag warn">0%</span></div>`).join('')}<div class="mu xs">Добавьте один маленький шаг на эту неделю — цель сдвинется.</div></div>` : ''}
+    ${stalled.length ? `<div class="prev-sec"><b>Цели без движения больше недели</b>${stalled.map(g => `<div class="row between sm rv-r"><span class="grow">${esc(g.title)}</span><span class="tag">${goalProgress(g)}%</span></div>`).join('')}</div>` : ''}
     <div class="prev-sec"><b>План на следующую неделю</b><div class="mu xs" style="margin:3px 0 8px">По одному делу в строке, как в быстром вводе: «пн 19:00 тренировка», «отчёт до пятницы», «купить подарок».</div>
       <textarea class="in" id="rv-plan" rows="4" placeholder="пн 19:00 тренировка&#10;отчёт до пятницы&#10;купить подарок"></textarea>
       <div class="row wrap" style="margin-top:8px;gap:8px"><button class="btn sm p" data-a="rv-plan">${ic('plus')} Добавить в план</button>${UI.rvUndo ? `<button class="btn sm ghost" data-a="rv-plan-undo">${ic('undo')} Убрать добавленное (${UI.rvUndo.length})</button>` : ''}</div></div>
@@ -286,11 +290,11 @@ export const RCHANGES = {
    Сезон «Winter Arc»
    ========================================================================= */
 export function viewSeason() {
-  const si = season(), B = badges(si), got = B.filter(b => b.got);
-  let h = head('Сезон «Winter Arc»', `${esc(fmt(parseKey(si.start), { day: 'numeric', month: 'long' }))} — ${esc(fmt(parseKey(si.end), { day: 'numeric', month: 'long', year: 'numeric' }))} Даты сезона — в «Настройках».`, rmBtn('challenge'));
+  const si = season(), B = badges(si), got = B.filter(b => b.got), r = recent(), ice = streakInfo();
+  let h = head('Сезон «Winter Arc»', `${esc(fmt(parseKey(si.start), { day: 'numeric', month: 'long' }))} — ${esc(fmt(parseKey(si.end), { day: 'numeric', month: 'long', year: 'numeric' }))} Даты сезона — в «Настройках».`, `<button class="btn sm" data-a="share-pic">${ic('share')} Картинка</button>${rmBtn('challenge')}`);
   if (si.over) h += `<div class="banner">${ic('trophy')}<div class="grow"><b>Сезон завершён.</b> Ниже — итоги. Даты можно поменять и в «Настройках» → «День и планировщик».</div><div class="row wrap"><button class="btn sm p" data-a="fin-open">Посмотреть итоги</button><button class="btn sm" data-a="fin-new">Следующий сезон</button></div></div>`;
-  h += `<div class="grid g4"><div class="stat"><b>${Math.min(si.passed + 1, si.len)}<small class="mu" style="font-size:14px"> / ${si.len}</small></b><span>день сезона</span></div><div class="stat"><b>${si.p === null ? '—' : si.p + '%'}</b><span>${AVG_NAME}</span></div><div class="stat"><b>${si.best}</b><span>лучшая серия от 60%</span></div><div class="stat"><b>${si.perfect}</b><span>${plural(si.perfect, 'идеальный день', 'идеальных дня', 'идеальных дней')}</span></div></div>`;
-  h += `<div class="mu xs" style="margin-top:8px">${AVG_NOTE}</div>`;
+  h += `<div class="grid g4"><div class="stat"><b>${Math.min(si.passed + 1, si.len)}<small class="mu" style="font-size:14px"> / ${si.len}</small></b><span>день сезона</span></div><div class="stat"><b>${si.p === null ? '—' : si.p + '%'}</b><span>${AVG_NAME}${r.week === null || si.over ? '' : `<br>последние 7 дней: <strong>${r.week}%</strong>`}${r.back === null || si.over ? '' : `<br>с возвращения: <strong>${r.back}%</strong>`}</span></div><div class="stat"><b>${si.best}</b><span>лучшая серия от 60%</span></div><div class="stat"><b>${si.perfect}</b><span>${plural(si.perfect, 'идеальный день', 'идеальных дня', 'идеальных дней')}</span></div></div>`;
+  h += `<details class="why"><summary>Как считается</summary><div class="mu sm">${AVG_NOTE} Серия — дни подряд, где сделано от 60%. ${ICE} слабых дня в месяц закрывают заморозки: серия не обрывается, но и не растёт. ${si.over ? '' : `В этом месяце осталось заморозок: ${ice.left}.`}</div></details>`;
   h += friendsCard();
   h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Этапы</h2><span class="mu xs">этап пройден, если среднее по дням в нём — от 60%</span></div>${si.stages.map((s, i) => `<div class="stage ${s.st}"><div class="row between"><b>${i + 1}. ${esc(s.name)}</b><span class="tag ${s.st === 'done' ? (s.passed ? 'ok' : 'warn') : s.st === 'now' ? 'ok' : ''}">${s.st === 'done' ? (s.passed ? 'пройден' : 'завершён') : s.st === 'now' ? 'идёт сейчас' : 'впереди'}</span></div><div class="mu xs">${esc(short(s.from))} — ${esc(short(s.to))}${s.p !== null ? ' · среднее по дням ' + s.p + '%' : ''}</div><div class="bar" style="margin-top:6px"><i style="width:${s.p || 0}%"></i></div></div>`).join('')}</div>`;
   h += `<div class="card"><div class="card-h"><h2>Значки</h2><span class="mu sm">${got.length} из ${B.length}</span></div><div class="badges">${B.map(b => `<div class="badge ${b.got ? 'got' : ''}" title="${esc(b.name)}">${ic(b.got ? 'trophy' : 'flame')}<b>${esc(b.name)}</b><span class="mu xs">${b.got ? 'получен' : Math.min(b.have, b.need) + ' из ' + b.need}</span></div>`).join('')}</div></div>`;

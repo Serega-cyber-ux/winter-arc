@@ -8,6 +8,7 @@ import { hasMark, doneDays, beforeStart, setDayOff, dayProgress, itemState, coun
 import { toCheck, markRest, mark } from './daycheck.js';
 import { dueText, dueDate, clash } from './tomorrow.js';
 import { isOn } from './features.js';
+import { season, badges } from './progress.js';
 import { needsStart } from './start.js';
 import { UI, on, catDot, toastUndo } from './ui.js';
 import { ic } from './icons.js';
@@ -46,13 +47,20 @@ function dayRows(sp) {
     return `<div class="habit" data-d="${k}"><div class="grow"><div>${esc(fmt(parseKey(k), { weekday: 'short', day: 'numeric', month: 'long' }))}</div><div class="mu xs">${q.total ? `отмечено ${q.done} из ${q.total}` : 'нечего отмечать'}</div></div>${q.total && !all ? `<button class="btn sm ghost" data-a="back-day" data-d="${k}">Всё сделано</button>` : ''}<button class="btn sm" data-a="open-day" data-d="${k}">Открыть</button></div>`; }).join('')
     + (D.length > N && !UI.backAll ? `<button class="btn sm ghost" data-a="back-all">Ещё ${D.length - N}</button>` : '');
 }
+// Сначала — что осталось: идеальные дни, рекорд и значки перерыв не отнимает.
+function kept_() {
+  if (!isOn('challenge')) return 'Всё, что вы сделали раньше, на месте. Продолжим с сегодняшнего дня.';
+  const si = season(), n = badges(si).filter(x => x.got).length, L = [si.perfect ? `${si.perfect} ${plural(si.perfect, 'идеальный день', 'идеальных дня', 'идеальных дней')}` : '', si.best ? `рекорд — ${nDays(si.best)} подряд` : '', n ? `${n} ${plural(n, 'значок', 'значка', 'значков')}` : ''].filter(Boolean);
+  return L.length ? `Всё ваше осталось с вами: <b>${L.join(', ')}</b>. Вы уже это умеете — продолжим с сегодняшнего дня.` : 'Начать снова — уже шаг. Продолжим с сегодняшнего дня.';
+}
 export function comebackCard() {
   const v = visible(); if (!v) return '';
   const { sp, L } = v, b = back(), N = 4;
   const acts = id => [['today', 'Сегодня'], ['tomorrow', 'Завтра'], ['drop', 'Снять с плана']].map(([m, n]) => `<button class="btn sm${id ? ' ghost' : ''}" data-a="back-left" data-m="${m}"${id ? ` data-v="${esc(id)}"` : ''}>${n}</button>`).join('');
-  const top = sp.ask ? `<h2>С возвращением</h2><div class="mu sm" style="margin-top:3px">Не было отметок ${nDays(sp.n)}. Что это было?</div>
-      <div class="bchoice"><button class="btn" data-a="back-set" data-v="mark">Отметить пропущенные дни</button><button class="btn" data-a="back-set" data-v="rest">Это был отдых</button><button class="btn" data-a="back-set" data-v="sick">Я болел</button><button class="btn" data-a="back-set" data-v="none">Не вёл записи</button><button class="btn" data-a="back-set" data-v="keep">Продолжить с сегодня</button></div>
-      <div class="mu xs" style="margin-top:8px">Отдых и болезнь серию сохраняют. «Не вёл записи» — дни без данных: в проценты не входят, серия начнётся заново. Выбор можно отменить.</div>`
+  const top = sp.ask ? `<h2>С возвращением</h2><div class="sm" style="margin-top:4px">${kept_()}</div>
+      <button class="btn p big" data-a="back-set" data-v="keep">Продолжить</button>
+      ${UI.backMore ? '' : `<button class="btn sm ghost" data-a="back-more">Уточнить, что было эти ${nDays(sp.n)}</button>`}${UI.backMore ? `<div class="mu sm" style="margin-top:12px">Не было отметок ${nDays(sp.n)}. Что это было?</div><div class="bchoice"><button class="btn" data-a="back-set" data-v="mark">Отметить пропущенные дни</button><button class="btn" data-a="back-set" data-v="rest">Это был отдых</button><button class="btn" data-a="back-set" data-v="sick">Я болел</button><button class="btn" data-a="back-set" data-v="none">Не вёл записи</button></div>
+      <div class="mu xs" style="margin-top:8px">Отдых и болезнь серию сохраняют. «Не вёл записи» — дни без данных: в проценты не входят, серия начнётся заново. Выбор можно отменить.</div>` : ''}`
     : `<div class="row between wrap" style="gap:10px"><span class="grow" style="flex-basis:220px">${esc(DONE[b.choice] ? DONE[b.choice](sp.n) : '')}</span><div class="row"><button class="btn sm ghost" data-a="back-undo">${ic('undo')} Отменить</button><button class="btn sm" data-a="back-close">${ic('check')} Готово</button></div></div>${b.choice === 'mark' ? `<div style="margin-top:8px">${dayRows(sp)}</div>` : ''}`;
   const left = L.length ? `<div class="prev-sec"><b>Осталось с перерыва</b> <span class="mu sm">${L.length}</span>
       ${L.length > 1 ? `<div class="row wrap uacts"><span class="mu xs">Для всех:</span>${acts('')}</div>` : ''}
@@ -92,7 +100,8 @@ function resolve(m, id = '') {
 }
 const redraw = () => UI.render();
 on({
-  'back-set': el => { choose(el.dataset.v); UI.backAll = false; redraw(); },
+  'back-set': el => { choose(el.dataset.v); UI.backAll = false; UI.backMore = false; redraw(); },
+  'back-more': () => { UI.backMore = true; redraw(); },
   'back-undo': () => { undoChoice(); redraw(); },
   'back-close': () => { const b = back(); if (b) { b.open = false; save(); } redraw(); },
   'back-all': () => { UI.backAll = true; redraw(); },

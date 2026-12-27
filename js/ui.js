@@ -10,6 +10,8 @@ export const ACTIONS = {};
 export const on = obj => Object.assign(ACTIONS, obj);
 
 export const catDot = id => `<span class="dot" style="background:${esc(cat(id).color)}"></span>`;
+// Галочка отметки: рисуется линией (css: .ck.draw).
+export const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.7 4.7L19 7.5"/></svg>';
 export const catOptions = sel => S.cfg.categories.map(c => `<option value="${esc(c.id)}"${c.id === sel ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
 export const dayChips = (days, act, extra = '') => `<div class="dchips">${WD_ORDER.map(d => `<button type="button" class="${days.includes(d) ? 'on' : ''}" data-a="${act}" data-v="${d}" ${extra}>${WD_SHORT[d]}</button>`).join('')}</div>`;
 export const head = (title, sub, right = '') => `<div class="top"><div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${right ? `<div class="row wrap">${right}</div>` : ''}</div>`;

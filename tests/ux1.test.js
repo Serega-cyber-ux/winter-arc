@@ -34,7 +34,7 @@ test('1. главная: строка прогресса → быстрый вв
 });
 test('1. строка прогресса: процент дня, серия, день сезона; нажатие открывает статистику', () => {
   const c = ready(since(fresh(), -3)); c.schedule.push(sched('А', '08:00', '09:00'), sched('Б', '10:00', '11:00')); dayLog(T, true).s['s_А'] = 1;
-  const line = /<(button|div)[^>]*class="pline[\s\S]*?<\/\1>/.exec(home())[0];
+  const line = /<div class="pline[\s\S]*?<\/div><\/div>/.exec(home())[0];
   assert.match(line, /data-a="go" data-v="stats"/); assert.match(line, /50%/); assert.match(line, /1 из 2/); assert.match(line, /сезон/i);
   c.features['h-tiles'] = false; assert.ok(!home().includes('class="pline'), 'настройка «Сводка дня» действует');
 });

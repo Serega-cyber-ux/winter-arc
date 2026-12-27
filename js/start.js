@@ -27,7 +27,7 @@ export function showTip(id, text) {
   tips().push(id); save(); lastTip = text; toast(text);
   return true;
 }
-export const MARKS_TIP = 'Отметка меняется по кругу: ✓ сделано → ✕ пропущено → пусто, не отмечено. «Пропущено» — вы решили не делать: напоминаний и «Не сделано» по делу не будет, но в процент дня оно идёт как невыполненное.';
+export const MARKS_TIP = 'Нажатие ставит ✓ и снимает её. Решили не делать — подержите кружок или смахните строку влево: будет ✕ «пропущено», напоминаний не будет, а в процент дня оно войдёт как невыполненное.';
 
 /* ---------- старт ---------- */
 // Шаг хранится и в конфигурации: перезагрузка посреди старта продолжает его, а не теряет.
@@ -38,7 +38,7 @@ const stepNow = () => (mine() && UI.startStep) || S.cfg.profile.step || 0;
 // Начатый старт доводится до конца, даже когда на шаге 3 уже появились первые данные.
 export const needsStart = () => !seen('start') && ((UI.startActive && mine()) || stepNow() > 0 || !hasPersonalData());
 // Режим применяется один раз — в конце старта. Пропустили последний шаг или весь старт — «Просто».
-export function finish(mode = 'simple') { if (!seen('start')) { tips().push('start'); applyMode(mode); } delete S.cfg.profile.step; UI.startMode = ''; UI.startStep = 0; UI.startHabits = null; UI.startActive = false; save(); }
+export function finish(mode = 'simple') { if (!seen('start')) { tips().push('start', 'win0'); applyMode(mode); } delete S.cfg.profile.step; UI.startMode = ''; UI.startStep = 0; UI.startHabits = null; UI.startActive = false; save(); }
 export function skipAll() { finish(); }
 
 export function applyStep(id, d = {}) {
@@ -116,6 +116,18 @@ on({
     if (i >= 0) sel.splice(i, 1); else if (sel.length >= 3) { toast('Для начала хватит трёх.'); return; } else sel.push(v);
     $$('#start [data-a="start-hab"]').forEach(b => { const on_ = sel.includes(b.dataset.v); b.classList.toggle('on', on_); b.setAttribute('aria-pressed', on_); });
   }
+});
+
+/* ---------- первая победа: сразу после старта ---------- */
+export function firstWinCard() {
+  if (!seen('win0') || seen('win1') || !isOn('tasks') || needsStart() || S.cfg.tasks.some(t => t.done) || Object.values(S.cfg.log).some(l => Object.values(l.h || {}).length || Object.values(l.s || {}).includes(1))) return '';
+  return `<div class="card hero" id="first-win"><div class="row" style="gap:14px;align-items:flex-start"><span class="hi">${ic('spark')}</span><div class="grow"><h2>Сделайте одно прямо сейчас</h2><div class="mu sm" style="margin-top:4px">Выпейте стакан воды. Это минута — и у вас уже есть первая отметка и первый значок.</div></div></div>
+    <div class="acts2"><button class="btn p" data-a="first-win">${ic('check')} Готово, сделано</button><button class="btn ghost" data-a="first-win-no">Потом</button></div></div>`;
+}
+const winDone = () => { if (!seen('win1')) tips().push('win1'); };
+on({
+  'first-win': () => { S.cfg.tasks.push({ id: uid('t'), title: 'Стакан воды', cat: 'other', priority: 2, duration: 5, due: '', goalId: '', plan: null, done: true, doneAt: Date.now(), remind: null, important: false, sub: [], spent: 0, next: '' }); winDone(); save(); UI.render(); },
+  'first-win-no': () => { winDone(); save(); UI.render(); }
 });
 
 /* ---------- подсказки о функциях ---------- */

@@ -79,8 +79,8 @@ test('11. просьба о копии: через 2 дня или после 10
   assert.equal(ask(), false, 'сразу после старта не просим');
   for (let i = 0; i < 9; i++) c.tasks.push(task('n' + i)); assert.equal(ask(), true, '10 записей');
   c.tasks.length = 1; c.hist.start = dayKey(-1); assert.equal(ask(), false); c.hist.start = dayKey(-2); assert.equal(ask(), true, '2 дня');
-  c.meta.lastBackup = Date.now() - 5 * 864e5; assert.equal(ask(), true);
-  localStorage.setItem('wa3:sync', JSON.stringify({ on: true })); assert.equal(ask(), false, 'есть синхронизация — реже');
+  c.meta.lastBackup = Date.now() - 5 * 864e5; assert.equal(ask(), false, 'раз в две недели');
+  localStorage.setItem('wa3:sync', JSON.stringify({ on: true })); assert.equal(ask(), false);
   c.meta.lastBackup = Date.now() - 15 * 864e5; assert.equal(ask(), true, 'но совсем не убираем'); localStorage.removeItem('wa3:sync');
 });
 test('7. посреди старта восстановили копию или подключили синхронизацию — старт прекращается, функции чужих данных не выключаются', () => {

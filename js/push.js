@@ -33,7 +33,7 @@ export function pushPayload(now, snoozed = [], testAt = 0, notify = (S.cfg && S.
   const add = (r, at) => {
     if (seen.has(r.id) || at <= now) return; seen.add(r.id);
     const e = { id: r.id, at, title: r.kind ? pushTitle(r, at) : reminderHead(r, at), body: r.kind ? pushText(r, at, P) : reminderBody(r, at, true) };
-    if (times && !['morning', 'evening', 'review'].includes(r.kind)) e.rep = { every: notify.repeatEvery || 5, times };
+    if (times && !['morning', 'evening', 'review', 'rescue'].includes(r.kind)) e.rep = { every: notify.repeatEvery || 5, times };
     out.push(e);
   };
   if (testAt > now) { seen.add('test:push'); out.push({ id: 'test:push', at: testAt, title: 'Проверка push WINTER ARC', body: 'Push работает: напоминания будут приходить и при закрытом приложении.' + (times ? ` Уведомление повторится ${times} раз, пока вы его не откроете.` : ''), ...(times ? { rep: { every: Math.min(notify.repeatEvery || 5, 2), times: 1 } } : {}) }); }

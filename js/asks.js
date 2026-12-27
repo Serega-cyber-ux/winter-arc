@@ -12,8 +12,8 @@ import { ic } from './icons.js';
 
 const LS = 'wa3:asks', PAUSE = 14 * 864e5;
 const load = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } };
-const later = id => { try { localStorage.setItem(LS, JSON.stringify({ ...load(), [id]: Date.now() })); } catch (e) { /* нет хранилища */ } };
-const quiet = id => Date.now() - (+load()[id] || 0) < PAUSE;
+export const later = id => { try { localStorage.setItem(LS, JSON.stringify({ ...load(), [id]: Date.now() })); } catch (e) { /* нет хранилища */ } };
+export const quiet = id => Date.now() - (+load()[id] || 0) < PAUSE;
 
 let promptEv = null; // Android и компьютер: браузер сам умеет ставить приложение
 try { window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEv = e; }); } catch (e) { /* нет окна */ }

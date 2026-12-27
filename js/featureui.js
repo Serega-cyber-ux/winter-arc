@@ -63,7 +63,7 @@ on({
     const id = el.dataset.v, f = FMAP[id], n = dataCount(id);
     openModal(`<div class="card-h"><h2>Удалить данные «${esc(f.name)}»?</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
       <div class="stack sm"><div>Будет удалено: ${n} ${plural(n, 'запись', 'записи', 'записей')}. ${esc(f.wipeNote || '')}</div>
-      <div class="banner bad" style="margin:0">${ic('trash')}<div class="grow">Вернуть их можно только из резервной копии${isOn('import') ? ' или кнопкой «Отменить последнее применение» в «Данные» → «Импорт из файлов» (до следующего применения)' : ''}.</div></div></div>
+      <div class="banner bad" style="margin:0">${ic('trash')}<div class="grow">Вернуть их можно только из резервной копии${isOn('import') ? ' или кнопкой «Отменить последнее применение» в «Данные» → «Загрузить свои файлы» (до следующего применения)' : ''}.</div></div></div>
       <div class="acts"><button class="btn d" data-a="feat-wipe-ok" data-v="${id}">${ic('trash')} Удалить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
   },
   'feat-wipe-ok': el => { const id = el.dataset.v; snapshot(); wipeData(id); save(); closeModal(); toast(`Данные «${name(id)}» удалены`); UI.render(); }

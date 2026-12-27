@@ -22,7 +22,7 @@ const count = L => L.filter(x => x.include !== false).length;
 export function importSection() {
   const undo = hasSnapshot() ? `<button class="btn sm" data-a="p-undo">${ic('undo')} Отменить последнее применение</button>` : '';
   if (UI.draft) return (undo ? `<div class="row wrap" style="margin-bottom:12px">${undo}</div>` : '') + preview(UI.draft);
-  let h = `<div class="row between wrap" style="margin:0 0 10px;gap:10px"><div><h2>Импорт из файлов</h2><div class="mu xs" style="margin-top:3px">Система найдёт расписание, цели, привычки, ограничения и стиль. Перед применением всё можно проверить и исправить.</div></div>${undo}</div>
+  let h = `<div class="row between wrap" style="margin:0 0 10px;gap:10px"><div><h2>Загрузить свои файлы</h2><div class="mu xs" style="margin-top:3px">Система найдёт расписание, цели, привычки, ограничения и стиль. Перед применением всё можно проверить и исправить.</div></div>${undo}</div>
   <div class="grid g2"><div class="card" style="margin:0">
     <div class="drop" data-a="p-pick" id="p-drop">${ic('upload')}<div style="margin-top:8px;font-weight:600">Перетащите файлы сюда или нажмите</div><div class="mu sm">PDF, DOCX, TXT, MD, CSV, JSON, ICS — можно несколько сразу</div></div>
     ${UI.pFiles.length ? `<div class="flist">${UI.pFiles.map((f, i) => `<span class="chip">${ic('file')} ${esc(f.name)} <button class="ib" style="width:22px;height:22px" data-a="p-rm" data-v="${i}" aria-label="Убрать файл">${ic('x')}</button></span>`).join('')}</div>` : ''}
@@ -79,7 +79,7 @@ function preview(d) {
   if (d.unknown.length) h += sec(`Не распознано · ${d.unknown.length}`, `<div class="mu xs" style="margin-bottom:8px">Эти строки не применятся. Если среди них есть важное — добавьте вручную после применения или поправьте файл.</div><div class="stack sm" style="max-height:220px;overflow:auto">${d.unknown.slice(0, 200).map(u => `<div class="mu">· ${esc(u.slice(0, 200))}</div>`).join('')}</div>`);
   if (!isEmptyDraft(d)) h += `<div class="card"><div class="card-h"><h2>Применить</h2></div>
     <label class="row sm" style="margin:6px 0"><input type="radio" name="p-mode" value="add" ${UI.pMode !== 'replace' ? 'checked' : ''} data-c="p-mode"> <span><b>Добавить</b> к текущим данным</span></label>
-    <label class="row sm" style="margin:6px 0"><input type="radio" name="p-mode" value="replace" ${UI.pMode === 'replace' ? 'checked' : ''} data-c="p-mode"> <span><b>Заменить</b> расписание, цели, привычки, задачи и правила этой конфигурации (оформление и настройки останутся, если в файлах их нет)</span></label>
+    <label class="row sm" style="margin:6px 0"><input type="radio" name="p-mode" value="replace" ${UI.pMode === 'replace' ? 'checked' : ''} data-c="p-mode"> <span><b>Заменить</b> расписание, цели, привычки, задачи и правила этого профиля (оформление и настройки останутся, если в файлах их нет)</span></label>
     <div class="mu xs">Перед применением сохраняется точка отката — всё можно отменить одной кнопкой.</div>
     <div class="acts" style="display:flex;gap:8px;margin-top:14px"><button class="btn p" data-a="p-apply">${ic('check')} Применить</button><button class="btn ghost" data-a="p-back">Отмена</button></div></div>`;
   return h;
@@ -147,7 +147,7 @@ on({
   'p-style-try': () => { const d = UI.draft; applyTheme({ preset: d.style.preset || S.cfg.theme.preset, overrides: d.style.overrides }); toast('Предпросмотр стиля'); clearTimeout(UI.tryT); UI.tryT = setTimeout(() => applyTheme(S.cfg.theme), 5000); },
   'p-apply': () => {
     const mode = UI.pMode === 'replace' ? 'replace' : 'add';
-    if (mode === 'replace' && !window.confirm('Заменить данные этой конфигурации найденными в файлах? Отменить можно кнопкой «Отменить последнее применение».')) return;
+    if (mode === 'replace' && !window.confirm('Заменить данные этого профиля найденными в файлах? Отменить можно кнопкой «Отменить последнее применение».')) return;
     const r = applyDraft(UI.draft, mode);
     UI.draft = null; UI.pFiles = []; UI.pText = ''; UI.pStyle = ''; UI.tab = 'home'; UI.render();
     toast(`Готово: добавлено ${r.n} пунктов расписания${r.skipped ? `, пропущено без дня/названия: ${r.skipped}` : ''}.`, 'ok');

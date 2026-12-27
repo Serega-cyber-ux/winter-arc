@@ -6,7 +6,7 @@ import { setTaskDone } from './recur.js';
 import { isOn } from './features.js';
 import { rmX } from './featureui.js';
 import { isShown } from './comeback.js';
-import { UI, on, catDot } from './ui.js';
+import { UI, on, catDot, TICK } from './ui.js';
 import { ic } from './icons.js';
 
 const nowMin = d => d.getHours() * 60 + d.getMinutes();
@@ -83,7 +83,7 @@ export function checkCard(now = new Date()) {
   if (!D.length) return u ? `<div class="card"><div class="row" style="margin-bottom:8px">${ic('check')}<b>Всё отмечено</b></div>${undo}</div>` : '';
   const T = key(now);
   const row = (k, kind, id, title, ct, when) => `<div class="habit">${catDot(ct)}<div class="grow"><div>${esc(title)}</div><div class="mu xs">${esc(when)}</div></div>
-    <button class="ck no" data-a="chk" data-s="2" data-k="${kind}" data-v="${esc(id)}" data-d="${k}" aria-label="Не сделано: ${esc(title)}">✕</button><button class="ck yes" data-a="chk" data-s="1" data-k="${kind}" data-v="${esc(id)}" data-d="${k}" aria-label="Сделано: ${esc(title)}">✓</button></div>`;
+    <button class="ck no" data-a="chk" data-s="2" data-k="${kind}" data-v="${esc(id)}" data-d="${k}" aria-label="Не сделано: ${esc(title)}">✕</button><button class="ck yes" data-a="chk" data-s="1" data-k="${kind}" data-v="${esc(id)}" data-d="${k}" aria-label="Сделано: ${esc(title)}">${TICK}</button></div>`;
   return `<div class="card" id="daycheck">${D.map((r, i) => { const n = r.items.length + r.habits.length;
     return `<div class="card-h"${i ? ' style="margin-top:16px"' : ''}><div><h2>${r.k === T ? 'Отметить сегодня' : 'Отметить вчера'}</h2><div class="mu xs" style="margin-top:3px">${esc(fmt(parseKey(r.k), { weekday: 'long', day: 'numeric', month: 'long' }))} · без отметки: ${n}</div></div>${i ? '' : rmX('h-check')}</div>
     ${r.items.map(it => row(r.k, it.kind, it.id, it.title, it.cat, (it.start ? it.start + (it.end ? '–' + it.end : '') : 'весь день') + (it.kind === 'task' ? ' · задача' : ''))).join('')}${r.habits.map(h => row(r.k, 'habit', h.id, h.title, h.cat, 'привычка')).join('')}
