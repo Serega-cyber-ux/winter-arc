@@ -48,7 +48,7 @@ test('7. существующим пользователям и старым к�
   assert.deepEqual(S.cfg.features, { goals: false }); assert.equal(ST.needsStart(), false); assert.match(home(), /Свободное время/);
 });
 test('8. пока идёт старт — только карточка старта и ссылки на восстановление и импорт', () => {
-  start(); const h = home(); assert.match(h, /id="start"/); assert.match(h, /data-a="restore"/); assert.match(h, /data-v="data"/);
+  start(); assert.match(home(), /id="intro"[\s\S]*data-a="restore"[\s\S]*data-v="data"/, 'сначала вступление'); act('start-go'); const h = home(); assert.match(h, /id="start"/); assert.match(h, /data-a="restore"/); assert.match(h, /data-v="data"/);
   for (const s of ['class="pline', 'id="q-in"', 'id="plan"', 'Свободное время', 'Как день?', 'Система готова']) assert.ok(!h.includes(s), 'нет: ' + s);
 });
 

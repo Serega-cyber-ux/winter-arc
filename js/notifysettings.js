@@ -14,8 +14,8 @@ const DEF = { morning: '08:00', evening: '21:30', dueTime: '09:00', quietFrom: '
 const tgl = (f, onv, label) => `<label class="row sm" style="gap:10px"><span class="switch"><input type="checkbox" data-c="n-sw" data-f="${f}" ${onv ? 'checked' : ''}><span></span></span>${label}</label>`;
 const time = (f, v, label) => `<label class="row sm" style="gap:8px">${label}<input class="in t" type="time" data-c="n-time" data-f="${f}" value="${esc(v)}" style="min-height:34px;padding:5px 8px"></label>`;
 const sec = (title, body, hint = '') => `<div class="prev-sec"><b>${title}</b>${hint ? `<div class="mu xs" style="margin:3px 0 8px">${hint}</div>` : '<div style="height:8px"></div>'}${body}</div>`;
-const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const standalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+export const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const standalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
 const SHORTCUT = 'wa3:shortcut';
 const scName = () => { try { return localStorage.getItem(SHORTCUT) || 'WinterArc'; } catch (e) { return 'WinterArc'; } };
 

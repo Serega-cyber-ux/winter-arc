@@ -28,15 +28,45 @@ export function toastUndo(text, undo, kind = '', extra = '') {
 }
 
 /* ---------- модальные окна ---------- */
+// Случайно закрытое окно с набранным текстом не теряется: оно снимается с экрана целиком, и «Вернуть» ставит его обратно.
+let sig0 = '', kept = null;
+const signature = () => { const m = $('#modal .modal'); return m && m.querySelectorAll ? [...m.querySelectorAll('input,textarea,select')].map(e => e.type === 'checkbox' ? +e.checked : e.value).join('\u0001') + '|' + [...m.querySelectorAll('.dchips .on,#m-rems .on')].map(e => e.dataset.v).join() : ''; };
+const formOpen = () => !!($('#modal .modal .acts') && $('#modal .modal .in'));
+export function dismissModal() {
+  const ov = $('#modal .ov');
+  if (!ov || !formOpen() || !(UI.formDirty || signature() !== sig0)) { closeModal(); return; }
+  kept = { ov, modal: UI.modal, rem: UI.remTouched, drop: UI.remDropped, quick: UI.quick, why: UI.quickWhy };
+  ov.remove(); closeModal();
+  const box = $('#toasts'); if (!box) return;
+  box.querySelectorAll('.toast.back').forEach(e => e.remove());
+  const el = document.createElement('div'); el.className = 'toast act back'; el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="grow">Окно закрыто, введённое не сохранено.</span><div class="row"><button class="btn sm p" data-a="form-back">${ic('undo')} Вернуть</button></div>`;
+  box.appendChild(el); setTimeout(() => el.remove(), 15000);
+}
+function restoreModal() {
+  document.querySelectorAll('.toast.back').forEach(e => e.remove());
+  if (!kept) return;
+  const k = kept; kept = null;
+  $('#modal').replaceChildren(k.ov); document.body.style.overflow = 'hidden';
+  Object.assign(UI, { modal: k.modal, remTouched: k.rem, remDropped: k.drop, quick: k.quick, quickWhy: k.why, formDirty: true }); armBack();
+}
+// «Назад» телефона и браузера закрывает окно, а не приложение: пока окно открыто, в истории есть одна запасная запись.
+let armed = false; try { armed = !!(history.state && history.state.wa); } catch (e) { /* нет истории */ }
+function armBack() { if (armed) return; try { history.pushState({ wa: 1 }, ''); armed = true; } catch (e) { /* нет истории */ } }
+try { window.addEventListener('popstate', e => { armed = !!(e.state && e.state.wa); if (!armed && $('#modal').innerHTML) dismissModal(); }); } catch (e) { /* нет окна */ }
 export function openModal(html, wide = false) {
   $('#modal').innerHTML = `<div class="ov" data-a="close-ov"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
   document.body.style.overflow = 'hidden';
+  UI.formDirty = false; sig0 = ''; queueMicrotask(() => { sig0 = signature(); }); armBack();
+  const old = $('#toasts .toast.back'); if (old) old.remove();
   const f = $('#modal [autofocus]') || $('#modal .in'); if (f && window.matchMedia('(pointer:fine)').matches) f.focus();
 }
 export function closeModal() { $('#modal').innerHTML = ''; document.body.style.overflow = ''; UI.modal = null; resetPage(); }
 on({
-  'close-ov': (el, e) => { if (e.target === el) closeModal(); },
-  'close': () => closeModal()
+  'close-ov': (el, e) => { if (e.target === el) dismissModal(); },
+  // «Отмена» внизу формы — осознанное закрытие; крестик могли задеть случайно.
+  'close': el => (el && el.closest && !el.closest('.acts') ? dismissModal() : closeModal()),
+  'form-back': () => restoreModal()
 });
 
 /* ---------- видимая область и клавиатура ---------- */

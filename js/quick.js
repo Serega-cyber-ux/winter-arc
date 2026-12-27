@@ -24,7 +24,12 @@ function findRemind(s) {
     else if (/^ч|^час/.test(u)) out.push(60 * n);
     else out.push(n);
   }
-  if (!out.length && /за/.test(part)) return null;
+  if (!out.length && /(^|\s)за\s/.test(part)) return null;
+  // «напомни выпить таблетку в 21:30»: срока «за …» нет — само дело и есть напоминание, звенит в его время.
+  if (!out.length || !(/(^|\s)за\s|момент начала|вовремя|в начале|в срок|сразу/.test(part) || /^\s*(\d|полчаса)/.test(part))) {
+    const lead = new RegExp(`[,;]?\\s*${W}(напомн[а-я]*|напоминани[а-я]*)${E}(?:\\s+(?:мне|нам)${E})?(?:[,\\s]*пожалуйста${E})?[,:]?`, 'iu').exec(s);
+    return { remind: [], self: true, strip: s.replace(lead[0], ' ') };
+  }
   return { remind: out.filter(n => n >= 0 && n <= 1440), strip: s.replace(m[0], ' ') };
 }
 // Относительные даты: сегодня, завтра, послезавтра, через N дней, через неделю, в пятницу, к пятнице.
@@ -68,7 +73,7 @@ export function parseQuick(text, now = new Date()) {
   const explicitTask = new RegExp(`${W}(задач[а-я]*|todo)${E}\\s*:?`, 'iu');
   const isTask = explicitTask.test(s) || new RegExp(`${W}(сделать|купить|оплатить|заплатить|отправить|написать|подготовить|закончить|сдать|дедлайн|срок)${E}`, 'iu').test(s);
   s = s.replace(explicitTask, ' ');
-  const rem = findRemind(s); if (rem) { q.remind = rem.remind.length ? rem.remind : null; s = rem.strip; q.found.push('напоминание'); }
+  const rem = findRemind(s); if (rem) { q.remind = rem.self ? [0] : rem.remind.length ? rem.remind : null; s = rem.strip; q.found.push('напоминание'); }
   const rep = parseRepeat(s); if (rep) { s = rep.strip; q.found.push('повтор'); }
   // «до пятницы», «к 20 декабря» — срок задачи, а не время дела.
   // Срок — только «до/к» перед датой или днём недели; «до 19:30» — это конец времени, «до встречи» — слова.
@@ -86,6 +91,8 @@ export function parseQuick(text, now = new Date()) {
   if (q.start && !q.end && q.duration) { const e = (+q.start.slice(0, 2) * 60 + +q.start.slice(3) + q.duration) % 1440; q.end = pad(Math.floor(e / 60)) + ':' + pad(e % 60); }
   q.priority = priorityOf(s); q.important = /важн|срочн|!!/i.test(s);
   q.unsure = leftover(s) || (rel && rel.byWeekday && q.date === key(base) ? 'Сегодня как раз этот день недели — проверьте дату.' : '');
+  // Просили напомнить, а время не названо или не понято — нельзя молча сохранить без напоминания.
+  if (rem && !q.start) { q.remind = null; q.unsure = q.unsure || 'Не понял, когда напомнить.'; }
   q.title = tidy(s.replace(new RegExp(`${W}(?:в|во|на|к|до|с)\\s*$`, 'iu'), ' ')).replace(/^\p{Ll}/u, c => c.toUpperCase());
   q.cat = guessCat(q.title); q.type = guessType(q.title);
 

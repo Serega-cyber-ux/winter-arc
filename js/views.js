@@ -4,6 +4,7 @@ import { remindLabel } from './remind.js';
 import { S, save, cat, dayLog, hasPersonalData, legacyData, TYPES, HORIZONS, PRIORITY } from './store.js';
 import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, taskHours, itemRange, dayHabits, habitDue, movedFrom, dayOff, setDayOff, noData, avgOf, AVG_NAME, AVG_NOTE } from './schedule.js';
 import { needsStart, startCard, hintCard } from './start.js';
+import { finaleCard, seasonOver } from './finale.js';
 import { isOn } from './features.js';
 import { rmBtn, rmX } from './featureui.js';
 import { quickBar, carryCard, tplButton, tplUndoBar, templatesCard } from './planning.js';
@@ -13,7 +14,7 @@ import { focusBtn, spentTag, focusStatsCard, journalForm, journalHomeCard, revie
 import { zoomOf, vScale, bindZoom, keepPos } from './weekzoom.js';
 import { nowNextCard, checkCard } from './daycheck.js';
 import { comebackCard } from './comeback.js';
-import { dueDate, dueText, canMove, moveBtn, urgentCard } from './tomorrow.js';
+import { dueDate, dueText, canMove, moveBtn, urgentCard, looseCard } from './tomorrow.js';
 import { UI, on, catDot, head, emptyBox } from './ui.js';
 import { ic } from './icons.js';
 
@@ -100,7 +101,7 @@ function askBackup() {
 function progressLine(q, st, si) {
   if (!isOn('h-tiles')) return '';
   const p = q.total ? pct(q.done, q.total) : 0, to = isOn('stats') ? 'stats' : isOn('challenge') ? 'season' : '', tag = to ? 'button' : 'div';
-  return `<${tag} class="pline"${to ? ` data-a="go" data-v="${to}" title="Открыть статистику"` : ''}><span class="pl"><span>${q.off ? OFF_NAME[q.off] : `<b>${q.total ? p + '%' : '—'}</b> ${q.done} из ${q.total}`}</span><span><b>${st}</b> ${plural(st, 'день', 'дня', 'дней')} подряд</span><span>день сезона <b>${si.pass}</b> из ${si.total}</span></span><span class="bar"><i style="width:${p}%"></i></span></${tag}>`;
+  return `<${tag} class="pline"${to ? ` data-a="go" data-v="${to}" title="Открыть статистику"` : ''}><span class="pl"><span>${q.off ? OFF_NAME[q.off] : `<b>${q.total ? p + '%' : '—'}</b> ${q.done} из ${q.total}`}</span><span><b>${st}</b> ${plural(st, 'день', 'дня', 'дней')} подряд</span>${seasonOver() ? '<span>сезон завершён</span>' : `<span>день сезона <b>${si.pass}</b> из ${si.total}</span>`}</span><span class="bar"><i style="width:${p}%"></i></span></${tag}>`;
 }
 export function viewHome() {
   const c = S.cfg, k = UI.day, T = key(today()), q = dayProgress(T), si = seasonInfo(), st = streak();
@@ -116,7 +117,7 @@ export function viewHome() {
     h += `<div class="card hero"><div class="row wrap" style="gap:18px"><div class="grow" style="min-width:240px"><h2 style="font-size:22px">Система готова к работе</h2><p class="mu" style="margin:8px 0 0">${isOn('import') ? 'Здесь пока нет ваших данных. Загрузите файлы с расписанием, целями, привычками и пожеланиями к оформлению — WINTER ARC разберёт их, покажет, что нашёл, и подстроится под вас после вашего подтверждения.' : 'Начните с одного дела: напишите его в строке ниже, например «завтра 19:00 тренировка».'}</p></div>
       <div class="row wrap">${isOn('import') ? `<button class="btn p" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}<button class="btn" data-a="restore">${ic('upload')} Восстановить из копии</button>${['schedule', 'tasks', 'habits', 'goals'].filter(t => isOn(t)).slice(0, 1).map(t => `<button class="btn ghost" data-a="go" data-v="${t}">Заполнить вручную</button>`).join('')}</div></div></div>`;
   }
-  h += comebackCard() + quickBar() + nowNextCard();
+  h += finaleCard() + comebackCard() + quickBar() + nowNextCard();
   const side = [];
   if (c.priorities.length && isOn('h-prio')) side.push(`<div class="card"><div class="card-h"><h2>Приоритеты</h2>${rmX('h-prio')}</div><ol style="margin:0;padding-left:20px" class="stack">${c.priorities.map(p => `<li>${esc(p)}</li>`).join('')}</ol></div>`);
   const G = isOn('h-goals') ? c.goals.filter(g => goalProgress(g) < 100).sort((a, b) => a.priority - b.priority).slice(0, 4) : [];
@@ -125,7 +126,7 @@ export function viewHome() {
   const fr = freeSlots(k).filter(([a, b]) => b - a >= 30);
   if (isOn('h-journal')) side.push(journalHomeCard());
   if (isOn('h-free')) side.push(`<div class="card"><div class="card-h"><h2>Свободное время</h2><div class="row"><span class="mu sm">${esc(fmt(parseKey(k), { day: 'numeric', month: 'short' }))}</span>${rmX('h-free')}</div></div>${fr.length ? `<div class="chips">${fr.map(([a, b]) => `<span class="chip">${hhmm(a)}–${hhmm(b)}</span>`).join('')}</div>${isOn('autoplan') ? `<div class="mu xs" style="margin-top:8px">Свободное время не обязано быть занято: планировщик ставит задачи не больше чем на ${c.settings.maxTaskHours} ч в день.</div>` : ''}` : '<div class="mu sm">Свободных окон нет.</div>'}</div>`);
-  h += `<div class="grid dash" style="margin-top:14px"><div>${urgentCard()}${dayPlan(k)}${habitsCard(k, true)}${rest.join('')}${reviewCard()}${checkCard()}${carryCard()}</div><div>${side.join('')}</div></div>`;
+  h += `<div class="grid dash" style="margin-top:14px"><div>${urgentCard()}${dayPlan(k)}${habitsCard(k, true)}${looseCard()}${rest.join('')}${reviewCard()}${checkCard()}${carryCard()}</div><div>${side.join('')}</div></div>`;
   return h;
 }
 

@@ -45,13 +45,14 @@ function openQuick(q, kind, why = '') {
   else schedForm({ ...base, type: q.type, days: q.days.length ? q.days : [parseKey(q.date || T).getDay()], start: q.start, end: q.end }, 'sched', pre);
   // Напоминание назвали явно — если для него не хватает времени, форма скажет об этом, а не промолчит.
   UI.remTouched = !!q.remind;
+  UI.formDirty = true; // строку человек уже набрал: случайное закрытие формы не должно её потерять
 }
 function quickGo() {
   const el = $('#q-in'), text = el ? el.value.trim() : '';
   if (!text) { toast('Напишите, что добавить: например, «завтра 19:00 тренировка, напомни за 10 мин»'); if (el) el.focus(); return; }
   const q = parseQuick(text);
   // Название не распознано (например, «в пятницу») — открываем форму с исходным текстом, а не отказываем.
-  if (!q.title) q.title = text.replace(/^\p{Ll}/u, c => c.toUpperCase()).slice(0, 160);
+  if (!q.title) q.title = text.replace(/^\p{Ll}/u, c => c.toUpperCase()).slice(0, 160), q.unsure = q.unsure || 'Не понял, что сделать.';
   el.value = '';
   try { localStorage.setItem(QUSED, qUsed() + 1); } catch (e) { /* нет хранилища */ }
   const why = doubt(q); if (why) { UI.quickWhy = why; openQuick(q, q.kind, why); return; }
@@ -60,11 +61,14 @@ function quickGo() {
   const what = quickSummary(q).filter(x => x !== 'по дням недели'), rep = q.repeat || (r.kind === 'sched' ? { k: 'week', days: q.days } : null); if (rep) what.unshift(repeatText(rep));
   if (q.due && what.length) what[0] = 'срок ' + what[0];
   UI.render();
-  toastUndo(`Добавлено: «${q.title}»${what.length ? ' · ' + what.join(' · ') : ''}`, () => { S.cfg[list] = S.cfg[list].filter(x => x.id !== r.id); save(); }, 'ok', `<button class="btn sm" data-a="q-edit" data-k="${r.kind}" data-v="${r.id}">${ic('edit')} Изменить</button>`);
+  // Задача без дня в плане не стоит — сказать, где она, и дать поставить на сегодня.
+  const loose = r.kind === 'task' && !r.x.plan;
+  toastUndo(`Добавлено: «${q.title}»${what.length ? ' · ' + what.join(' · ') : ''}${loose ? (r.x.due ? '' : ' · без даты') + '. Лежит в «Ждут своего дня»' : ''}`, () => { S.cfg[list] = S.cfg[list].filter(x => x.id !== r.id); save(); }, 'ok', `${loose ? `<button class="btn sm" data-a="q-today" data-v="${r.id}">На сегодня</button>` : ''}<button class="btn sm" data-a="q-edit" data-k="${r.kind}" data-v="${r.id}">${ic('edit')} Изменить</button>`);
 }
 on({
   'q-go': () => quickGo(),
   'q-edit': el => { document.querySelectorAll('.toast.act').forEach(e => e.remove()); ACTIONS['edit-item'](el); },
+  'q-today': el => { document.querySelectorAll('.toast.act').forEach(e => e.remove()); ACTIONS['plan-today'](el); },
   'q-kind': el => { if (UI.quick) openQuick(UI.quick, el.dataset.v, UI.quickWhy); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'q-in') { e.preventDefault(); quickGo(); } });

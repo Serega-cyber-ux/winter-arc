@@ -288,7 +288,7 @@ export const RCHANGES = {
 export function viewSeason() {
   const si = season(), B = badges(si), got = B.filter(b => b.got);
   let h = head('Сезон «Winter Arc»', `${esc(fmt(parseKey(si.start), { day: 'numeric', month: 'long' }))} — ${esc(fmt(parseKey(si.end), { day: 'numeric', month: 'long', year: 'numeric' }))} Даты сезона — в «Настройках».`, rmBtn('challenge'));
-  if (si.over) h += `<div class="banner">${ic('trophy')}<div class="grow"><b>Сезон завершён.</b> Ниже — итоги. Новый сезон начинается сменой дат в «Настройках» → «День и планировщик».</div></div>`;
+  if (si.over) h += `<div class="banner">${ic('trophy')}<div class="grow"><b>Сезон завершён.</b> Ниже — итоги. Даты можно поменять и в «Настройках» → «День и планировщик».</div><div class="row wrap"><button class="btn sm p" data-a="fin-open">Посмотреть итоги</button><button class="btn sm" data-a="fin-new">Следующий сезон</button></div></div>`;
   h += `<div class="grid g4"><div class="stat"><b>${Math.min(si.passed + 1, si.len)}<small class="mu" style="font-size:14px"> / ${si.len}</small></b><span>день сезона</span></div><div class="stat"><b>${si.p === null ? '—' : si.p + '%'}</b><span>${AVG_NAME}</span></div><div class="stat"><b>${si.best}</b><span>лучшая серия от 60%</span></div><div class="stat"><b>${si.perfect}</b><span>${plural(si.perfect, 'идеальный день', 'идеальных дня', 'идеальных дней')}</span></div></div>`;
   h += `<div class="mu xs" style="margin-top:8px">${AVG_NOTE}</div>`;
   h += friendsCard();

@@ -66,6 +66,11 @@ export function toast(text, kind = '') {
   box.appendChild(el); setTimeout(() => el.remove(), 3200);
 }
 
+/* ---------- имя файла латиницей ---------- */
+// С кириллицей в имени некоторые браузеры сохраняют файл как «download» без расширения.
+const LAT = { а: 'a', б: 'b', в: 'v', г: 'g', ґ: 'g', д: 'd', е: 'e', ё: 'e', є: 'ye', ж: 'zh', з: 'z', и: 'i', і: 'i', ї: 'yi', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+export const latinName = s => String(s || '').toLowerCase().normalize('NFC').replace(/[а-яёіїєґ]/g, c => LAT[c] === undefined ? '' : LAT[c]).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '');
+
 /* ---------- скачивание файла (в просмотрщике Claude — через его разрешение, иначе обычной ссылкой) ---------- */
 export async function downloadFile(name, text, type = 'application/json') {
   try {

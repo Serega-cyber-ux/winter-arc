@@ -14,7 +14,7 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), SHOT = pro
   const load = async () => { await p.goto(URL); await p.waitForSelector('#main .view'); await p.addStyleTag({ content: '#alarms{display:none!important}' }); await wait(); };
   const text = () => p.evaluate(() => document.querySelector('#main').innerText), click = async s => { await p.click(s); await wait(); }, has = s => p.evaluate(s => !!document.querySelector(s), s);
   const shot = async n => { if (SHOT) await p.screenshot({ path: `${SHOT}/new-${n}.png` }); };
-  await load(); await shot(1);
+  await load(); await click('[data-a="start-go"]'); await shot(1);
   ok(await has('#start') && !(await has('#plan')) && !(await has('#q-in')) && !(await has('.pline')), 'во время старта видна только карточка старта');
   ok(await has('#start [data-a="restore"]') && await has('#start [data-v="data"]'), 'восстановление и импорт доступны');
   await p.fill('#st-name', 'Тест'); await click('[data-a="start-next"]'); await click('[data-a="start-next"]');
