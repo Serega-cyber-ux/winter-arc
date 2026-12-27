@@ -87,20 +87,20 @@ export function aiCard() {
 export function configsCard() {
   const c = S.cfg, st = c.settings;
   let h = '';
-  h += card('Конфигурации', `<label class="fl" for="s-cfg" style="margin-top:0">Название текущей конфигурации</label><input class="in" id="s-cfg" data-c="s-cfg" value="${esc(c.meta.name)}" maxlength="60"><div class="items" style="margin-top:12px">${S.root.list.map(x => `<div class="item"><span class="bd" style="background:${x.id === c.meta.id ? 'var(--accent)' : 'var(--border)'}"></span><div class="grow"><div class="tt">${esc(x.name)}</div><div class="meta"><span>изменена ${esc(new Date(x.updated).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span>${x.id === c.meta.id ? '<span class="tag ok">активна</span>' : ''}</div></div>${x.id === c.meta.id ? '' : `<button class="btn sm" data-a="s-switch" data-v="${esc(x.id)}">Открыть</button>`}<button class="ib" data-a="s-del" data-v="${esc(x.id)}" aria-label="Удалить конфигурацию">${ic('trash')}</button></div>`).join('')}</div>
-    <div class="row wrap" style="margin-top:12px"><button class="btn sm" data-a="s-new">${ic('plus')} Новая пустая</button><button class="btn sm" data-a="s-dup">${ic('layers')} Копия текущей</button></div>`, 'Например, отдельные конфигурации для разных людей или разных периодов. Переключение мгновенное, вместе с оформлением.', 'cfgs');
+  h += card('Профили', `<label class="fl" for="s-cfg" style="margin-top:0">Название текущего профиля</label><input class="in" id="s-cfg" data-c="s-cfg" value="${esc(c.meta.name)}" maxlength="60"><div class="items" style="margin-top:12px">${S.root.list.map(x => `<div class="item"><span class="bd" style="background:${x.id === c.meta.id ? 'var(--accent)' : 'var(--border)'}"></span><div class="grow"><div class="tt">${esc(x.name)}</div><div class="meta"><span>изменён ${esc(new Date(x.updated).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span>${x.id === c.meta.id ? '<span class="tag ok">активна</span>' : ''}</div></div>${x.id === c.meta.id ? '' : `<button class="btn sm" data-a="s-switch" data-v="${esc(x.id)}">Открыть</button>`}<button class="ib" data-a="s-del" data-v="${esc(x.id)}" aria-label="Удалить профиль">${ic('trash')}</button></div>`).join('')}</div>
+    <div class="row wrap" style="margin-top:12px"><button class="btn sm" data-a="s-new">${ic('plus')} Новый пустой</button><button class="btn sm" data-a="s-dup">${ic('layers')} Копия текущего</button></div>`, 'Например, отдельные профили для разных людей или разных периодов. Переключение мгновенное, вместе с оформлением.', 'cfgs');
   return h;
 }
 export function backupsCard() {
   const c = S.cfg, st = c.settings;
   let h = '';
-  h += card('Резервные копии', `<div class="row wrap"><button class="btn p" data-a="backup-one">${ic('download')} Скачать текущую</button>${S.root.list.length > 1 ? `<button class="btn" data-a="backup-all">${ic('download')} Скачать все (${S.root.list.length})</button>` : ''}<button class="btn" data-a="restore">${ic('upload')} Восстановить из файла</button></div>
+  h += card('Резервные копии', `<div class="row wrap"><button class="btn p" data-a="backup-one">${ic('download')} Скачать текущий профиль</button>${S.root.list.length > 1 ? `<button class="btn" data-a="backup-all">${ic('download')} Скачать все (${S.root.list.length})</button>` : ''}<button class="btn" data-a="restore">${ic('upload')} Восстановить из файла</button></div>
     <div class="mu xs" style="margin-top:10px">Файл содержит расписание, цели, привычки, задачи, историю отметок, настройки и оформление. Формат версионный: копия проверяется перед загрузкой. ${c.meta.lastBackup ? 'Последняя копия: ' + esc(fmt(new Date(c.meta.lastBackup), { day: 'numeric', month: 'long' })) + '.' : 'Копий ещё не было.'}</div>`);
   return h;
 }
 export function dangerCard() {
-  return card('Очистка', `<div class="row wrap"><button class="btn d" data-a="s-reset">${ic('trash')} Очистить текущую конфигурацию</button></div>
-    <div class="mu xs" style="margin-top:8px">Удалит расписание, цели, привычки, задачи и историю текущей конфигурации. Оформление и настройки останутся. Перед очисткой сохраняется точка отката — её можно вернуть кнопкой «Отменить последнее применение» в разделе «Импорт из файлов».</div>`);
+  return card('Очистка', `<div class="row wrap"><button class="btn d" data-a="s-reset">${ic('trash')} Очистить текущий профиль</button></div>
+    <div class="mu xs" style="margin-top:8px">Удалит расписание, цели, привычки, задачи и историю текущего профиля. Оформление и настройки останутся. Перед очисткой сохраняется точка отката — её можно вернуть кнопкой «Отменить последнее применение» вверху раздела «Данные».</div>`);
 }
 
 /* ---------- восстановление из копии ---------- */
@@ -108,9 +108,9 @@ export function restoreDialog(res) {
   const one = res.list.length === 1, x = res.list[0], clash = restoreClashes(res);
   UI.modal = { restore: res };
   openModal(`<div class="card-h"><h2>Восстановление</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
-    <div class="mu sm">${one ? `Конфигурация «${esc(x.meta.name)}»: занятий ${x.schedule.length}, разовых ${x.events.length}, целей ${x.goals.length}, привычек ${x.habits.length}, задач ${x.tasks.length}, дней с отметками ${Object.keys(x.log).length}. Оформление: ${esc((PRESETS[x.theme.preset] || PRESETS.cinematic).name)}.` : `Архив из ${res.list.length} конфигураций: ${res.list.map(c => '«' + esc(c.meta.name) + '»').join(', ')}.`}</div>
+    <div class="mu sm">${one ? `Профиль «${esc(x.meta.name)}»: занятий ${x.schedule.length}, разовых ${x.events.length}, целей ${x.goals.length}, привычек ${x.habits.length}, задач ${x.tasks.length}, дней с отметками ${Object.keys(x.log).length}. Оформление: ${esc((PRESETS[x.theme.preset] || PRESETS.cinematic).name)}.` : `Архив, профилей: ${res.list.length} — ${res.list.map(c => '«' + esc(c.meta.name) + '»').join(', ')}.`}</div>
     <div class="acts">${one ? `<button class="btn p" data-a="rs-replace">Заменить текущую</button>` : ''}<button class="btn ${one ? '' : 'p'}" data-a="rs-add">${one ? 'Добавить как отдельную' : 'Загрузить все'}</button><button class="btn ghost" data-a="close">Отмена</button></div>
-    <div class="mu xs" style="margin-top:10px">${one ? '«Заменить» перезапишет текущую конфигурацию. «Добавить» оставит текущую и создаст ещё одну.' : 'Все конфигурации из архива добавятся к существующим.'} ${clash ? `Уже есть на устройстве: ${clash} — они не будут перезаписаны, загруженные добавятся копиями с пометкой «(из копии)».` : ''}</div>`);
+    <div class="mu xs" style="margin-top:10px">${one ? '«Заменить» перезапишет текущий профиль. «Добавить» оставит текущий и создаст ещё один.' : 'Все профили из архива добавятся к существующим.'} ${clash ? `Уже есть на устройстве: ${clash} — они не будут перезаписаны, загруженные добавятся копиями с пометкой «(из копии)».` : ''}</div>`);
   UI.modal = { restore: res };
 }
 on({
@@ -129,10 +129,10 @@ on({
   'push-sync': async () => { try { const n = await pushSync(true); toast(`Синхронизировано: ${n}`, 'ok'); } catch (e) { toast(e.message || String(e), 'bad'); } UI.render(); },
   'push-off': async () => { if (!window.confirm('Отключить push-уведомления на этом устройстве?')) return; await pushDisconnect(); toast('Push отключён'); UI.render(); },
   'restore': () => $('#f-backup').click(),
-  'rs-replace': () => { if (!window.confirm('Перезаписать текущую конфигурацию данными из файла?')) return; restore(UI.modal.restore, 'replace'); closeModal(); toast('Восстановлено', 'ok'); UI.tab = 'home'; UI.render(); },
-  'rs-add': () => { const r = restore(UI.modal.restore, 'add'); closeModal(); toast(`Загружено конфигураций: ${r.n}${r.copies ? `, из них копиями (такие уже были): ${r.copies}` : ''}`, 'ok'); UI.tab = 'home'; UI.render(); },
+  'rs-replace': () => { if (!window.confirm('Перезаписать текущий профиль данными из файла?')) return; restore(UI.modal.restore, 'replace'); closeModal(); toast('Восстановлено', 'ok'); UI.tab = 'home'; UI.render(); },
+  'rs-add': () => { const r = restore(UI.modal.restore, 'add'); closeModal(); toast(`Загружено профилей: ${r.n}${r.copies ? `, из них копиями (такие уже были): ${r.copies}` : ''}`, 'ok'); UI.tab = 'home'; UI.render(); },
   'backup-one': async () => { await downloadFile(fileName(), backupOne()); toast('Резервная копия сохранена', 'ok'); UI.render(); },
-  'backup-all': async () => { await downloadFile('winter-arc-all-' + key(today()) + '.json', backupAll()); toast('Все конфигурации сохранены', 'ok'); UI.render(); }
+  'backup-all': async () => { await downloadFile('winter-arc-all-' + key(today()) + '.json', backupAll()); toast('Все профили сохранены', 'ok'); UI.render(); }
 });
 
 /* ---------- категории ---------- */
@@ -155,19 +155,19 @@ on({
 /* ---------- конфигурации ---------- */
 on({
   's-switch': el => { switchTo(el.dataset.v); toast('Открыта «' + S.cfg.meta.name + '»', 'ok'); UI.render(); },
-  's-new': () => { const n = window.prompt('Название новой конфигурации', 'Новая конфигурация'); if (n === null) return; createConfig(n.trim().slice(0, 60) || 'Новая конфигурация'); toast('Создана пустая конфигурация', 'ok'); UI.render(); },
+  's-new': () => { const n = window.prompt('Название нового профиля', 'Новый профиль'); if (n === null) return; createConfig(n.trim().slice(0, 60) || 'Новый профиль'); toast('Создан пустой профиль', 'ok'); UI.render(); },
   's-dup': () => { createConfig((S.cfg.meta.name + ' (копия)').slice(0, 60), clone(S.cfg)); toast('Создана копия', 'ok'); UI.render(); },
   's-del': el => {
     const x = S.root.list.find(c => c.id === el.dataset.v); if (!x) return;
-    if (!window.confirm(`Удалить конфигурацию «${x.name}» с этого устройства? Это нельзя отменить — сначала скачайте резервную копию, если она нужна.`)) return;
+    if (!window.confirm(`Удалить профиль «${x.name}» с этого устройства? Это нельзя отменить — сначала скачайте резервную копию, если она нужна.`)) return;
     deleteConfig(x.id); toast('Удалено'); UI.render();
   },
   's-reset': () => {
-    if (!window.confirm('Очистить текущую конфигурацию: расписание, цели, привычки, задачи, историю? Оформление и настройки останутся. Перед очисткой сохранится точка отката.')) return;
+    if (!window.confirm('Очистить текущий профиль: расписание, цели, привычки, задачи, историю? Оформление и настройки останутся. Перед очисткой сохранится точка отката.')) return;
     const c = S.cfg, e = emptyConfig(c.meta.name);
     snapshot();
     Object.assign(c, { schedule: [], events: [], goals: [], habits: [], tasks: [], priorities: [], rules: [], notes: '', log: {}, hist: { from: '', to: '', start: key(today()) }, profile: e.profile });
-    save(); toast('Конфигурация очищена. Вернуть можно кнопкой «Отменить последнее применение» вверху раздела «Данные».'); UI.render();
+    save(); toast('Профиль очищен. Вернуть можно кнопкой «Отменить последнее применение» вверху раздела «Данные».'); UI.render();
   }
 });
 
@@ -178,9 +178,11 @@ export const SCHANGES = {
   ...FCHANGES,
   ...JCHANGES, ...TCHANGES, ...RCHANGES,
   's-name': el => { S.cfg.profile.name = el.value.trim().slice(0, 60); save(); },
-  's-cfg': el => { S.cfg.meta.name = el.value.trim().slice(0, 60) || 'Конфигурация'; save(); UI.render(); },
+  's-cfg': el => { S.cfg.meta.name = el.value.trim().slice(0, 60) || 'Профиль'; save(); UI.render(); },
   's-set': el => {
     const f = el.dataset.f, st = S.cfg.settings;
+    if (String(el.value) === String(st[f])) return; // отклонённое значение вернулось на место — «Сохранено» было бы неправдой
+    const ok = document.querySelectorAll('#toasts .toast.ok'); if (ok) ok.forEach(e => e.remove());
     if (f === 'dayStart' || f === 'dayEnd') { if (!isTime(el.value)) return; const a = f === 'dayStart' ? el.value : st.dayStart, b = f === 'dayEnd' ? el.value : st.dayEnd; if (a >= b) { toast('Конец дня должен быть позже начала.', 'bad'); el.value = st[f]; return; } st[f] = el.value; }
     else { const v = +el.value; const lim = { maxTaskHours: [0, 16], bufferMin: [0, 120], overloadHours: [1, 24] }[f]; if (!(v >= lim[0] && v <= lim[1])) { toast(`Допустимо от ${lim[0]} до ${lim[1]}.`, 'bad'); el.value = st[f]; return; } st[f] = v; }
     save(); toast('Сохранено', 'ok');

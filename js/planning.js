@@ -20,6 +20,7 @@ const long = k => fmt(parseKey(k), { weekday: 'short', day: 'numeric', month: 'l
    Быстрый ввод
    ========================================================================= */
 const quickKinds = () => [['task', 'задачей', isOn('tasks')], ['event', 'разовым делом', isOn('schedule')], ['sched', 'регулярным делом', isOn('schedule')]].filter(k => k[2]);
+export const canQuick = () => isOn('quick') && quickKinds().length > 0;
 // Подсказка под строкой видна, когда поле активно, и первые три раза, пока человек не освоился.
 const QUSED = 'wa3:q-used';
 const qUsed = () => { try { return +localStorage.getItem(QUSED) || 0; } catch (e) { return 0; } };
@@ -51,13 +52,13 @@ function openQuick(q, kind, why = '') {
   UI.remTouched = !!q.remind;
   UI.formDirty = true; // строку человек уже набрал: случайное закрытие формы не должно её потерять
 }
-function quickGo() {
-  const el = $('#q-in'), text = el ? el.value.trim() : '';
+function quickGo(id = 'q-in') {
+  const el = $('#' + id), text = el ? el.value.trim() : '';
   if (!text) { toast('Напишите, что добавить: например, «завтра 19:00 тренировка, напомни за 10 мин»'); if (el) el.focus(); return; }
   const q = parseQuick(text);
   // Название не распознано (например, «в пятницу») — открываем форму с исходным текстом, а не отказываем.
   if (!q.title) q.title = text.replace(/^\p{Ll}/u, c => c.toUpperCase()).slice(0, 160), q.unsure = q.unsure || 'Не понял, что сделать.';
-  el.value = '';
+  el.value = ''; if (id === 'qs-in') closeModal();
   try { localStorage.setItem(QUSED, qUsed() + 1); } catch (e) { /* нет хранилища */ }
   const why = doubt(q); if (why) { UI.quickWhy = why; openQuick(q, q.kind, why); return; }
   // Всё понятно — сохраняем сразу и показываем, что получилось.
@@ -70,12 +71,21 @@ function quickGo() {
   toastUndo(`Добавлено: «${q.title}»${what.length ? ' · ' + what.join(' · ') : ''}${loose ? (r.x.due ? '' : ' · без даты') + '. Лежит в «Ждут своего дня»' : ''}`, () => { S.cfg[list] = S.cfg[list].filter(x => x.id !== r.id); save(); }, 'ok', `${loose ? `<button class="btn sm" data-a="q-today" data-v="${r.id}">На сегодня</button>` : ''}<button class="btn sm" data-a="q-edit" data-k="${r.kind}" data-v="${r.id}">${ic('edit')} Изменить</button>`);
 }
 on({
-  'q-go': () => quickGo(),
+  'q-go': el => quickGo(el && el.dataset.s ? 'qs-in' : 'q-in'),
+  // Большой плюс внизу: строка ввода появляется прямо над клавиатурой, под большим пальцем.
+  'q-sheet': () => {
+    openModal(`<div class="card-h"><h2>Добавить</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
+      <div class="chips qs">${SAMPLES.slice(0, 3).map(x => `<button type="button" class="chip" data-a="q-try" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <div class="row" style="gap:8px;margin-top:12px"><input class="in grow" id="qs-in" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Что и когда" aria-label="Что добавить" autofocus><button class="btn p" data-a="q-go" data-s="1" aria-label="Добавить">${ic('plus')}</button></div>
+      <button class="btn sm ghost" style="margin-top:10px" data-a="${isOn('tasks') ? 'new-task' : 'new-event'}">Открыть полную форму</button>`);
+    const i = $('#qs-in'); if (i && i.focus) i.focus();
+  },
+  'q-try': el => { const i = $('#qs-in'); if (i) { i.value = el.dataset.v; i.focus(); } },
   'q-edit': el => { document.querySelectorAll('.toast.act').forEach(e => e.remove()); ACTIONS['edit-item'](el); },
   'q-today': el => { document.querySelectorAll('.toast.act').forEach(e => e.remove()); ACTIONS['plan-today'](el); },
   'q-kind': el => { if (UI.quick) openQuick(UI.quick, el.dataset.v, UI.quickWhy); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'q-in') { e.preventDefault(); quickGo(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && (e.target.id === 'q-in' || e.target.id === 'qs-in')) { e.preventDefault(); quickGo(e.target.id); } });
 
 /* =========================================================================
    Перенос невыполненного

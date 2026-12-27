@@ -86,10 +86,10 @@ test('дневник: связи только при достаточных да
   r = P.correlations();
   const s = r.list.find(x => x.id === 'sleepH');
   assert.equal(s.ok, true);
-  assert.deepEqual([s.pa, s.pb, s.rel, s.used], [50, 100, 50, 20]);
+  assert.deepEqual([s.pa, s.pb, s.used], [50, 100, 20]);
   assert.equal(r.list.find(x => x.id === 'mood').ok, false);
   const html = U.viewJournal();
-  assert.match(html, /на 50% меньше/);
+  assert.match(html, /на 50 пунктов меньше/);
   assert.match(html, /Посчитано по 20 дням/);
   assert.match(html, /не доказательство причины/);
 });
@@ -103,8 +103,8 @@ test('трекеры: по умолчанию, значения, отдельн�
   U.TCHANGES['trk-sw']({ dataset: { v: 'weight' }, checked: false });
   assert.equal(c.trackers.find(t => t.id === 'weight').off, true);
   const html = U.viewTrackers();
-  assert.doesNotMatch(html, /<h2>Вес<\/h2>/);
-  assert.match(html, /Убранные трекеры/);
+  assert.match(html, /Выберите, за чем следить/); U.TCHANGES['trk-sw']({ dataset: { v: 'water' }, checked: true }); const h2 = U.viewTrackers();
+  assert.doesNotMatch(h2, /<h2>Вес<\/h2>/); assert.match(h2, /<h2>Вода/); assert.match(h2, /Ещё можно добавить/);
   assert.doesNotMatch(html, /ИМТ|норм[аы] веса|ожирен|похуде/i, 'вес без оценок и советов');
   const back = normalize(JSON.parse(JSON.stringify(c)));
   assert.equal(back.log[T].t.water, 1.5);

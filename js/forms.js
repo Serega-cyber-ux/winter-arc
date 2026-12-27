@@ -100,7 +100,7 @@ export function schedForm(x, kind, pre = '', day = '') {
   openModal(`${formHead(n ? 'Новое дело' : 'Изменить', n ? '' : 'del-item', x.id)}${pre}
   <input type="hidden" id="m-kind" value="${kind}"><input type="hidden" id="m-id" value="${esc(x.id || '')}">
   <label class="fl" for="m-title">Название</label><input class="in" id="m-title" value="${esc(x.title || '')}" maxlength="120" autofocus>
-  ${n ? `<div class="seg2" role="group" aria-label="Как часто">${[['event', 'Один раз'], ['sched', 'Каждую неделю']].map(([v, t]) => `<button type="button" class="${v === kind ? 'on' : ''}" data-a="m-kind" data-v="${v}" aria-pressed="${v === kind}">${t}</button>`).join('')}</div>` : ''}
+  ${n && !pre ? `<div class="seg2" role="group" aria-label="Как часто">${[['event', 'Один раз'], ['sched', 'Каждую неделю']].map(([v, t]) => `<button type="button" class="${v === kind ? 'on' : ''}" data-a="m-kind" data-v="${v}" aria-pressed="${v === kind}">${t}</button>`).join('')}</div>` : ''}
   ${n || isEv ? `<div data-for="event"${hide(!isEv)}><label class="fl" for="m-date">Дата</label><input class="in" type="date" id="m-date" value="${esc(x.date || key(today()))}"></div>` : ''}
   ${n || !isEv ? `<div data-for="sched"${hide(isEv)}><div class="fl">Дни недели</div><div id="m-days">${dayChips(x.days || [], 'm-day')}</div></div>` : ''}
   <div class="grid g2"><div><label class="fl" for="m-start">Начало</label><input class="in" type="time" id="m-start" value="${esc(x.start || '')}"></div><div><label class="fl" for="m-end">Конец</label><input class="in" type="time" id="m-end" value="${esc(x.end || '')}"></div></div><div id="m-span" class="mu sm" aria-live="polite">${esc((longSpan(x.start || '', x.end || '') || {}).text || '')}</div>

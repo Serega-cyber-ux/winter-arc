@@ -12,6 +12,7 @@ import { viewNotify, viewLook, viewData, viewSettings } from './sections.js';
 import { initAlarms } from './alarm.js';
 import { initPush } from './push.js';
 import { initAutoAlarms } from './notifysettings.js';
+import { canQuick } from './planning.js';
 import { nowNextInner } from './daycheck.js';
 import './search.js';
 import { initUpdate, updateBar } from './update.js';
@@ -45,17 +46,20 @@ const SHORT = { notify: 'Уведомл.', look: 'Вид' };
 const findBtn = `<button class="nav-btn" data-a="search" title="Поиск" aria-label="Поиск">${ic('search')}<span data-s="Поиск">Поиск</span></button>`;
 const navBtn = ([id, n, i]) => `<button class="nav-btn ${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}" title="${n}" aria-label="${n}">${ic(i)}<span data-s="${SHORT[id] || n}">${n}</span></button>`;
 const grouped = list => GROUPS.map(([g, name]) => { const L = list.filter(t => t[4] === g); return L.length ? `<div class="nav-grp">${name}</div>${L.map(navBtn).join('')}` : ''; }).join('');
-// Нижняя панель телефона: «Главная» и три первых включённых раздела планирования, остальное — в «Ещё».
+// Нижняя панель телефона: «Главная» и два первых включённых раздела планирования, посередине — большой плюс, остальное — в «Ещё».
+// Без быстрого ввода плюса нет, и разделов снова три.
 const MOBILE_ORDER = ['home', 'schedule', 'tasks', 'habits', 'goals', 'calendar', 'stats'];
-const mobile = () => MOBILE_ORDER.filter(tabOn).slice(0, 4);
+const mobile = () => MOBILE_ORDER.filter(tabOn).slice(0, canQuick() ? 3 : 4);
 const ALL_CHANGES = { ...CHANGES, ...PCHANGES, ...SCHANGES, ...FCHANGES };
 
 function nav() {
   $('#side').innerHTML = `<div class="brand">WINTER ARC</div><div class="brand-sub">система дисциплины и прогресса</div>
     ${findBtn}${grouped(tabs())}
-    <div class="grow"></div><div class="cfg-pill" data-a="go" data-v="data" data-s="cfgs" title="Конфигурации">Конфигурация<b>${esc(S.cfg.meta.name)}</b></div>`;
+    <div class="grow"></div><div class="cfg-pill" data-a="go" data-v="data" data-s="cfgs" title="Профили">Профиль<b>${esc(S.cfg.meta.name)}</b></div>`;
   const M = mobile(), more = !M.includes(UI.tab);
-  $('#tabbar').innerHTML = tabs().filter(t => M.includes(t[0])).map(([id, n, i]) => `<button class="${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}">${ic(i)}<span>${n}</span></button>`).join('') + `<button class="${more ? 'on' : ''}" data-a="more">${ic('more')}<span>Ещё</span></button>`;
+  const B = tabs().filter(t => M.includes(t[0])).map(([id, n, i]) => `<button class="${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}">${ic(i)}<span>${n}</span></button>`);
+  if (canQuick()) B.splice(2, 0, `<button class="plus" data-a="q-sheet" aria-label="Добавить дело или задачу">${ic('plus')}</button>`);
+  $('#tabbar').innerHTML = B.join('') + `<button class="${more ? 'on' : ''}" data-a="more">${ic('more')}<span>Ещё</span></button>`;
 }
 
 function render() {
@@ -146,7 +150,7 @@ $('#f-backup').addEventListener('change', async e => {
     const res = readBackup(await readFileText(f));
     if (!res) {
       if (!isOn('import')) { toast('Это не резервная копия WINTER ARC.', 'bad'); return; }
-      toast('Это не резервная копия WINTER ARC. Такие файлы загружаются через «Данные → Импорт из файлов».', 'bad'); addPersonFiles([f]); UI.tab = 'data'; render(); return;
+      toast('Это не резервная копия WINTER ARC. Такие файлы загружаются через «Данные → Загрузить свои файлы».', 'bad'); addPersonFiles([f]); UI.tab = 'data'; render(); return;
     }
     restoreDialog(res);
   } catch (err) { toast(err.message, 'bad'); }
@@ -160,7 +164,7 @@ window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => {
   e.preventDefault(); dragN = 0;
   const L = e.dataTransfer && [...e.dataTransfer.files]; if (!L || !L.length) return;
-  if (!isOn('import')) { toast('Импорт из файлов убран. Вернуть: «Настройки» → «Функции приложения».'); return; }
+  if (!isOn('import')) { toast('Загрузка своих файлов убрана. Вернуть: «Настройки» → «Функции приложения».'); return; }
   UI.tab = 'data'; addPersonFiles(L);
 });
 

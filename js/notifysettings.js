@@ -242,4 +242,4 @@ export const NCHANGES = {
 };
 
 // Открытый раздел «Для опытных» не закрывается при перерисовке.
-document.addEventListener('toggle', e => { if (e.target && e.target.id === 'n-more') UI.nMore = e.target.open; }, true);
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('toggle', e => { if (e.target && e.target.id === 'n-more') UI.nMore = e.target.open; }, true);

@@ -66,7 +66,7 @@ export function syncCard() {
       <div>Последняя синхронизация: <b>${esc(ago(s.last))}</b>${pend ? ` · ждут отправки: ${pend}` : ''}</div>
       ${s.err ? `<div class="banner" style="margin:0">${ic('shield')}<div class="grow">${esc(s.err)}${s.errCode === 'offline' ? ' Изменения сохранены на устройстве и уйдут, когда появится связь.' : ''}</div></div>` : ''}
       <div>Устройства: ${devs.map(d => `<span class="tag${d.me ? ' ok' : ''}">${esc(d.name || 'устройство')}${d.me ? ' · это' : ''}</span>`).join(' ')}</div>
-      <div class="mu xs">Синхронизируются все конфигурации и общие настройки уведомлений. Свои на каждом устройстве: какая конфигурация открыта, оформление, звук и громкость, включены ли напоминания и push, ключ ИИ.</div>
+      <div class="mu xs">Синхронизируются все профили и общие настройки уведомлений. Свои на каждом устройстве: какой профиль открыт, оформление, звук и громкость, включены ли напоминания и push, ключ ИИ.</div>
       <div id="sy-codebox">${UI.syShow ? codeBox(s.code) : ''}</div>
     </div>
     <div class="acts" style="margin-top:12px"><button class="btn p" data-a="sy-now">${ic('sync')} Синхронизировать</button><button class="btn" data-a="sy-show">${UI.syShow ? 'Скрыть код' : 'Показать код'}</button><button class="btn" data-a="sy-hist">${ic('undo')} История изменений</button><button class="btn ghost" data-a="sy-baks">Копии перед синхронизацией</button></div>
@@ -97,7 +97,7 @@ function baksModal() {
   const L = syncBackups();
   openModal(`<div class="card-h"><h2>Копии перед синхронизацией</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
     <div class="mu sm">Сохраняются на этом устройстве автоматически перед включением, подключением и заменой данных — последние 5.</div>
-    <div class="items" style="margin-top:10px">${L.length ? L.map(b => `<div class="item"><div class="grow"><div class="tt">${esc(b.reason)}</div><div class="meta"><span>${esc(fmt(new Date(b.at), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span><span>конфигураций: ${b.n}</span></div></div><button class="btn sm" data-a="sy-bak-get" data-v="${esc(b.key)}">Скачать</button><button class="btn sm ghost" data-a="sy-bak-add" data-v="${esc(b.key)}">Добавить как конфигурации</button></div>`).join('') : '<div class="mu">Копий пока нет.</div>'}</div>`);
+    <div class="items" style="margin-top:10px">${L.length ? L.map(b => `<div class="item"><div class="grow"><div class="tt">${esc(b.reason)}</div><div class="meta"><span>${esc(fmt(new Date(b.at), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span><span>профилей: ${b.n}</span></div></div><button class="btn sm" data-a="sy-bak-get" data-v="${esc(b.key)}">Скачать</button><button class="btn sm ghost" data-a="sy-bak-add" data-v="${esc(b.key)}">Добавить как профили</button></div>`).join('') : '<div class="mu">Копий пока нет.</div>'}</div>`);
 }
 const srvVal = () => { const v = ($('#sy-srv') || {}).value || ''; return v.trim().replace(/\/+$/, ''); };
 const okSrv = v => /^https:\/\/[^\s/]+/.test(v) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/.test(v);
@@ -134,7 +134,7 @@ on({
   'sy-restore': async el => { const h = (UI.syHist || [])[+el.dataset.v]; if (!h) return; try { await sync.restore(h); closeModal(); toast('Версия возвращена', 'ok'); UI.render(); } catch (e) { toast(e.message, 'bad'); } },
   'sy-baks': () => baksModal(),
   'sy-bak-get': async el => { const d = await readSyncBackup(el.dataset.v); if (!d) { toast('Копия не найдена.'); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([d], { type: 'application/json' })); a.download = 'winter-arc-before-sync-' + el.dataset.v.slice(4) + '.json'; a.click(); },
-  'sy-bak-add': async el => { const d = await readSyncBackup(el.dataset.v); if (!d) { toast('Копия не найдена.'); return; } const r = restore(readBackup(d), 'add'); closeModal(); toast(`Добавлено конфигураций: ${r.n}`, 'ok'); UI.render(); },
+  'sy-bak-add': async el => { const d = await readSyncBackup(el.dataset.v); if (!d) { toast('Копия не найдена.'); return; } const r = restore(readBackup(d), 'add'); closeModal(); toast(`Добавлено профилей: ${r.n}`, 'ok'); UI.render(); },
   'sy-change': async () => {
     if (!window.confirm('Сменить код? Данные переедут в новое хранилище, старое удалится. На других устройствах нужно будет ввести новый код.')) return;
     try { await sync.changeCode(); UI.syShow = true; toast('Код сменён. Введите новый код на других устройствах.', 'ok'); } catch (e) { toast(e.message, 'bad'); }

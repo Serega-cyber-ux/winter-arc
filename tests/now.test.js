@@ -128,7 +128,7 @@ test('планировщик: просроченное — на сегодня, 
 });
 test('задачи: одна строка, кнопки под «⋯», метка только у высокого приоритета', () => {
   const c = fresh(), t = (id, p) => ({ id, title: 'Дело ' + id, cat: 'other', priority: p, duration: 30, due: '', goalId: '', plan: null, done: false, doneAt: 0, sub: [] }); c.tasks.push(t('a', 1), t('b', 2), t('d', 3)); UI.taskOpen = '';
-  let h = viewTasks(); assert.equal((h.match(/приоритет<\/span>/g) || []).length, 1); assert.doesNotMatch(h, /data-a="plan-today"/); ACTIONS['task-more']({ dataset: { v: 'a' } }); h = viewTasks(); assert.match(h, /data-a="plan-today" data-v="a"/); assert.match(h, /data-a="move-tomorrow"/); UI.taskOpen = '';
+  let h = viewTasks(); assert.equal((h.match(/title="Высокий приоритет"/g) || []).length, 1); assert.doesNotMatch(h, /Средний|Низкий/); assert.doesNotMatch(h, /data-a="plan-today"/); ACTIONS['task-more']({ dataset: { v: 'a' } }); h = viewTasks(); assert.match(h, /data-a="plan-today" data-v="a"/); assert.match(h, /data-a="move-tomorrow"/); UI.taskOpen = '';
 });
 
 test('обзор недели честный: сколько из скольких и цели с нулём', () => {

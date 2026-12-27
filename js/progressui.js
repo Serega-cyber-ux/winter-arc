@@ -7,6 +7,7 @@ import { rmBtn, rmX } from './featureui.js';
 import { UI, on, head, openModal, closeModal, emptyBox } from './ui.js';
 import { ic } from './icons.js';
 import { advice } from './praise.js';
+import './share.js';
 import { previewTone, notifyState } from './alarm.js';
 import { parseQuick } from './quick.js';
 import { addQuick } from './quicksave.js';

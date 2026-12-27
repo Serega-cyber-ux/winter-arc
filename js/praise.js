@@ -78,7 +78,7 @@ export function praiseCard(now = new Date()) {
   const p = praise(now), nb = nextBadge(), to = isOn('challenge');
   const chip = x => `<span class="win">${ic(x.i)}${esc(x.t)}</span>`;
   return `<div class="card pr-${p.level}" id="praise"><div class="row pr-h">${ic(ICON[p.level], 'pr-i')}<div class="grow"><b>${esc(p.title)}</b><div class="mu sm">${esc(p.text)}</div></div>${rmX('h-praise')}</div>
-    ${W.length ? `<${to ? 'button type="button" data-a="go" data-v="season" aria-label="Все достижения — в разделе «Сезон»"' : 'div'} class="wins">${W.slice(0, 4).map(chip).join('')}</${to ? 'button' : 'div'}>` : ''}
+    ${W.length ? `<div class="wins"${to ? ' data-a="go" data-v="season" role="button" tabindex="0" title="Все достижения — в разделе «Сезон»"' : ''}>${W.map(chip).join('')}</div>` : ''}
     ${p.tip ? `<div class="pr-tip"><div class="sm">${ic('magic')}<span>${esc(p.tip.text)}</span></div>${p.tip.act ? `<button class="btn sm" data-a="${p.tip.act}" data-v="${esc(p.tip.v)}">${esc(p.tip.btn)}</button>` : ''}</div>` : ''}
     ${nb && p.level !== 'low' ? `<div class="pr-n"><span class="mu xs">До значка «${esc(nb.name)}»: ${nb.have} из ${nb.need}</span><div class="bar"><i data-g="nb" style="width:${pct(nb.have, nb.need)}%"></i></div></div>` : ''}
     ${p.level === 'great' ? `<button class="btn sm ghost" data-a="share-pic">${ic('share')} Поделиться картинкой</button>` : ''}</div>`;

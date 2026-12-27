@@ -75,7 +75,7 @@ test('чужие данные проверяются: разметка и мус
 });
 test('открыта другая конфигурация: смена показа не отправляет друзьям её данные', async () => {
   await pair(); S.root = { list: [{ id: Fr.group().cfg }] }; const n = sent.length; fresh(); assert.notEqual(S.cfg.meta.id, Fr.group().cfg); S.root = { list: [{ id: Fr.group().cfg }, S.cfg] };
-  await assert.rejects(Fr.setLevel('plan'), /конфигурац/); assert.equal(sent.length, n);
+  await assert.rejects(Fr.setLevel('plan'), /Откройте профиль/); assert.equal(sent.length, n);
 });
 test('две группы сразу: свои участники, имя и показ; группы друг о друге не знают', async () => {
   const p = await pair(); await Fr.refresh(); await Fr.decide(Fr.group().list.find(m => !m.me).id, true); const first = Fr.group().mid;

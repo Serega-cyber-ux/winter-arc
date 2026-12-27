@@ -43,6 +43,7 @@ export const PRIORITY = { 1: 'Высокий', 2: 'Средний', 3: 'Низк
 export const NOTIFY = {
   defaultRemind: [],          // напоминания, которые сами ставятся в новые дела и задачи
   morning: '', evening: '',   // утренняя сводка и вечерний итог
+  rescue: '',                 // «осталась одна отметка, и день засчитан» — время или пусто
   dueTime: '', dueBefore: true, // напоминания о сроках задач: время; ещё и за день до срока
   quietFrom: '', quietTo: '', // тихие часы: напоминания не приходят, кроме важных дел
   alarmSum: true,             // утренняя сводка, итог дня и обзор недели — ещё и будильником iPhone
@@ -96,7 +97,7 @@ function normNotify(n) {
   n = n && typeof n === 'object' ? n : {};
   return {
     defaultRemind: normRemind(n.defaultRemind) || [],
-    morning: tm(n.morning), evening: tm(n.evening), dueTime: tm(n.dueTime), dueBefore: n.dueBefore !== false,
+    morning: tm(n.morning), evening: tm(n.evening), rescue: tm(n.rescue), dueTime: tm(n.dueTime), dueBefore: n.dueBefore !== false,
     quietFrom: tm(n.quietFrom), quietTo: tm(n.quietTo), alarmSum: n.alarmSum !== false,
     repeatTimes: num(n.repeatTimes, 0, 0, 5) | 0, repeatEvery: [2, 5, 10, 15].includes(+n.repeatEvery) ? +n.repeatEvery : 5,
     tone: TONES[n.tone] ? n.tone : 'classic', volume: num(n.volume, .8, .05, 1)

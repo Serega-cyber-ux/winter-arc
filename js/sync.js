@@ -239,7 +239,7 @@ export function createSync({ adapter, fetchFn = (...a) => fetch(...a), now = () 
       setCur(cur, item.key, item.v);
       if (item.key.startsWith('c/')) {
         const id = cidOf(item.key), mk = 'c/' + E(id);
-        if (!cur.has(mk)) { const m = (await api.history()).find(h => h.key === mk && h.v); cur.set(mk, m ? m.v : { name: 'Восстановленная конфигурация', created: now() }); }
+        if (!cur.has(mk)) { const m = (await api.history()).find(h => h.key === mk && h.v); cur.set(mk, m ? m.v : { name: 'Восстановленный профиль', created: now() }); }
       }
       writeBack(s, cur); put(s);
       await post(s, '/s/history/del', { id: item.id });
