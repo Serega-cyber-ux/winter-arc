@@ -193,7 +193,7 @@ export function conflict(k, start, duration, taskId) {
 
 // Планировщик: раскладывает незапланированные задачи по свободным окнам.
 // Правила: не трогает занятое время, пропускает перегруженные дни, держит запас между делами,
-// не ставит больше заданного лимита часов задач в день, не планирует после срока.
+// не ставит больше заданного лимита часов задач в день, не планирует после срока. Срок уже прошёл — ставит в ближайшее окно (late), а не молчит.
 // opts.only — разложить только эти задачи (их текущий план не учитывается), opts.from — с какого дня (0 — сегодня).
 export function autoPlan(horizon = 14, opts = {}) {
   const c = S.cfg, st = c.settings, t0 = addDays(today(), opts.from || 0), res = [], skipped = [];
@@ -202,11 +202,10 @@ export function autoPlan(horizon = 14, opts = {}) {
   const extra = {}; // уже распределённые в этом прогоне
   const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
   todo.forEach(t => {
-    let placed = null, why = 'нет свободного окна нужной длины';
+    let placed = null, why = 'нет свободного окна нужной длины'; const late = !!t.due && t.due < key(t0);
     for (let i = 0; i < horizon && !placed; i++) {
       const k = key(addDays(t0, i));
-      // Перенос просроченной задачи: срок уже прошёл — ставим в ближайшее свободное окно.
-      if (t.due && k > t.due && !(only && t.due < key(t0))) { why = 'не помещается до срока'; break; }
+      if (t.due && k > t.due && !late) { why = 'не помещается до срока'; break; }
       if (dayLoad(k).over) { why = 'дни до срока перегружены'; continue; }
       const used = taskHours(k) + (extra[k] || []).reduce((s, x) => s + x.duration, 0) / 60;
       if (used + t.duration / 60 > st.maxTaskHours) { why = 'достигнут дневной лимит задач'; continue; }
@@ -218,7 +217,7 @@ export function autoPlan(horizon = 14, opts = {}) {
       }
       if (placed) (extra[k] = extra[k] || []).push({ start: placed.start, duration: t.duration });
     }
-    if (placed) res.push({ task: t, plan: placed }); else skipped.push({ task: t, why });
+    if (placed) res.push({ task: t, plan: placed, late }); else skipped.push({ task: t, why });
   });
   return { res, skipped };
 }
@@ -240,14 +239,28 @@ export function seasonInfo() {
 
 // Хороший день — выполнено от 60% того, что было отмечать. Один расчёт для главной, «Статистики» и «Сезона».
 export const goodDay = k => { const q = dayProgress(k); return q.total > 0 && q.p >= .6; };
-// Серия хороших дней до сегодня. Сегодня входит в серию, если уже хороший; если ещё нет — серия не обрывается.
-export function streak(end = today()) {
-  let s = 0, d = end;
-  if (!goodDay(key(d))) d = addDays(d, -1);
-  // День отдыха или болезни серию не обрывает и не увеличивает.
-  for (let i = 0; i < 400; i++) { const k = key(d); if (dayOff(k)) { d = addDays(d, -1); continue; } if (goodDay(k)) { s++; d = addDays(d, -1); } else break; }
-  return s;
+// Заморозки: два слабых дня в календарном месяце серию не обрывают (и не прибавляют). Ставятся сами, по порядку дней.
+// Обрывает серию третий слабый день месяца, третий подряд и «не вёл записи». Отдых и болезнь заморозок не тратят.
+export const ICE = 2;
+// Пройти дни по порядку: n — серия к концу, best — лучшая, ice — замороженные дни текущей серии, used — потрачено по месяцам.
+// Последний день t ещё идёт: если он пока слабый, это не пропуск.
+export function runOf(from, to, t = key(today())) {
+  const r = { n: 0, best: 0, ice: [], used: {} }; let row = 0;
+  for (let d = parseKey(from), k = key(d); k <= to; d = addDays(d, 1), k = key(d)) {
+    if (dayOff(k)) continue;
+    if (goodDay(k)) { r.n++; row = 0; r.best = Math.max(r.best, r.n); continue; }
+    if (k >= t || !r.n) continue;
+    const m = k.slice(0, 7);
+    if (!noData(k) && !beforeStart(k) && row < ICE && (r.used[m] || 0) < ICE) { r.used[m] = (r.used[m] || 0) + 1; row++; r.ice.push(k); } else { r.n = 0; row = 0; r.ice = []; }
+  }
+  return r;
 }
+// Серия хороших дней до сегодня. Сегодня входит в серию, если уже хороший; если ещё нет — серия не обрывается.
+export function streakInfo(end = today()) {
+  const h = S.cfg.hist && S.cfg.hist.start, far = key(addDays(end, -400)), T = key(end), r = runOf(h && h > far ? h : far, T, T);
+  return { n: r.n, ice: r.ice, left: Math.max(0, ICE - (r.used[T.slice(0, 7)] || 0)) };
+}
+export const streak = (end = today()) => streakInfo(end).n;
 // Ближайшее дело дня после nowMin, которое ещё не выполнено и не отмечено «пропущено».
 export function nextItem(k, nowMin) {
   return dayItems(k).find(it => it.start && mins(it.start) > nowMin && itemState(k, it) === 0) || null;

@@ -23,11 +23,15 @@ const quickKinds = () => [['task', 'задачей', isOn('tasks')], ['event', '
 // Подсказка под строкой видна, когда поле активно, и первые три раза, пока человек не освоился.
 const QUSED = 'wa3:q-used';
 const qUsed = () => { try { return +localStorage.getItem(QUSED) || 0; } catch (e) { return 0; } };
+// Пояснение — первые три дня, пока человек не освоился. Дальше в поле каждый раз новый пример.
+const early = () => !S.cfg.hist.start || S.cfg.hist.start > key(addDays(today(), -3));
 const qHint = () => qUsed() < 3 && S.cfg.tasks.length + S.cfg.events.length < 5;
+const SAMPLES = ['завтра 19:00 тренировка', 'позвонить маме через 2 часа', 'пн ср пт 7:00 бег', 'отчёт до пятницы', 'в субботу убраться', 'каждый день в 22:00 чтение', 'в 7 вечера ужин с друзьями', 'йога 19-20'];
+const sample = () => SAMPLES[(today().getDate() + qUsed()) % SAMPLES.length];
 export function quickBar() {
   if (!isOn('quick') || !quickKinds().length) return '';
-  return `<div class="card quick${qHint() ? ' hint' : ''}"><div class="row" style="gap:8px"><input class="in grow" id="q-in" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Быстро: завтра 19:00 тренировка, напомни за 10 мин" aria-label="Быстрый ввод одной строкой"><button class="btn p" data-a="q-go" aria-label="Разобрать и добавить">${ic('plus')}<span class="hide-sm"> Добавить</span></button>${rmX('quick')}</div>
-    <div class="mu xs qhint">Дата, время, повтор и напоминание распознаются на устройстве, без интернета. Понятную запись сохраню сразу, а если что-то неясно — открою форму.</div></div>`;
+  return `<div class="card quick${qHint() ? ' hint' : ''}"><div class="row" style="gap:8px"><input class="in grow" id="q-in" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Например: ${sample()}" aria-label="Быстрый ввод одной строкой"><button class="btn p" data-a="q-go" aria-label="Разобрать и добавить">${ic('plus')}<span class="hide-sm"> Добавить</span></button>${rmX('quick')}</div>
+    ${early() ? '<div class="mu xs qhint">Дата, время, повтор и напоминание распознаются на устройстве, без интернета. Понятную запись сохраню сразу, а если что-то неясно — открою форму.</div>' : ''}</div>`;
 }
 function openQuick(q, kind, why = '') {
   const kinds = quickKinds(); if (!kinds.length) return;
@@ -40,7 +44,7 @@ function openQuick(q, kind, why = '') {
   const base = { title: q.title, cat: q.cat, remind: q.remind, important: q.important };
   if (kind === 'task') {
     const date = q.date || (q.start ? T : '');
-    taskForm({ ...base, priority: q.priority, duration: q.duration || 30, due: q.due, plan: q.start && date ? { date, start: q.start } : null, repeat: q.repeat }, pre);
+    taskForm({ ...base, priority: q.priority, duration: q.duration || 30, due: q.due, plan: date && (q.start || !q.due) ? { date, start: q.start } : null, repeat: q.repeat }, pre);
   } else if (kind === 'event') schedForm({ ...base, type: q.type, date: q.date || T, start: q.start, end: q.end }, 'event', pre);
   else schedForm({ ...base, type: q.type, days: q.days.length ? q.days : [parseKey(q.date || T).getDay()], start: q.start, end: q.end }, 'sched', pre);
   // Напоминание назвали явно — если для него не хватает времени, форма скажет об этом, а не промолчит.

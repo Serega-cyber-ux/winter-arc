@@ -123,9 +123,9 @@ async function sysClose(id) {
 }
 
 /* ---------- окно будильника ---------- */
-const KIND = { task: 'Задача', event: 'Разовое дело', sched: 'Расписание', habit: 'Привычка', due: 'Срок задачи', morning: 'Утренняя сводка', evening: 'Вечерний итог', review: 'Обзор недели', test: 'Проверка' };
+const KIND = { task: 'Задача', event: 'Разовое дело', sched: 'Расписание', habit: 'Привычка', due: 'Срок задачи', morning: 'Утренняя сводка', evening: 'Вечерний итог', review: 'Обзор недели', rescue: 'Осталась одна отметка', test: 'Проверка' };
 export const whenText = (r, now) => reminderBody(r, now);
-const summary = r => r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review';
+const summary = r => r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review' || r.kind === 'rescue';
 export function renderAlarms() {
   const box = $('#alarms'); if (!box) return;
   if (!A.length) { box.innerHTML = ''; return; }

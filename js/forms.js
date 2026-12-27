@@ -1,6 +1,6 @@
 // Формы и окна: регулярные и разовые дела, задачи (с проверкой пересечений), цели, привычки,
 // окно дня, предпросмотр автопланирования. Все изменения проходят через save().
-import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKey, mins, hhmm, fmt, toast, normRemind, normRepeat } from './util.js';
+import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKey, mins, hhmm, fmt, toast, normRemind, normRepeat, plural } from './util.js';
 import { REMIND_OPTS, pastReminders } from './remind.js';
 import { notifyState } from './alarm.js';
 import { S, save, dayLog, TYPES, HORIZONS, PRIORITY } from './store.js';
@@ -86,38 +86,61 @@ const doneToast = n => { if (n) toast('Готово. Следующий раз: 
 const rerender = () => UI.render();
 
 /* ---------- регулярное и разовое дело ---------- */
-// pre — заметка над формой (например, что распознано из быстрого ввода).
-export function schedForm(x, kind, pre = '') {
-  const isEv = kind === 'event', n = !x.id;
-  openModal(`${formHead(n ? (isEv ? 'Новое разовое дело' : 'Новое регулярное занятие') : 'Изменить', n ? '' : 'del-item', x.id)}${pre}
+// Длина дела по началу и концу. Конец раньше начала — через полночь. Больше 12 часов — скорее всего, опечатка: переспросим.
+export function longSpan(start, end) {
+  if (!isTime(start) || !isTime(end)) return null;
+  const d = mins(end) - mins(start), m = d < 0 ? d + 1440 : d, night = d < 0, long = m > 720;
+  return { m, night, long, text: [night ? 'через полночь' : '', night || long ? Math.floor(m / 60) + ' ч' + (m % 60 ? ` ${m % 60} мин` : '') : ''].filter(Boolean).join(', ') };
+}
+const spanLine = () => { const e = $('#m-span'), x = longSpan(val('m-start'), val('m-end')); if (e) { e.textContent = x ? x.text : ''; e.className = 'sm ' + (x && x.long ? 'warn-t' : 'mu'); } };
+document.addEventListener('input', e => { if (e.target && (e.target.id === 'm-start' || e.target.id === 'm-end')) spanLine(); });
+// pre — заметка над формой (например, что распознано из быстрого ввода). day — день строки плана, из которой открыли дело.
+export function schedForm(x, kind, pre = '', day = '') {
+  const isEv = kind === 'event', n = !x.id, hide = v => (v ? ' hidden' : ''), more = !!(x.note || x.from || x.until || (x.type && x.type !== 'activity')), st = day && !n ? dayLog(day).s[x.id] || 0 : 0;
+  openModal(`${formHead(n ? 'Новое дело' : 'Изменить', n ? '' : 'del-item', x.id)}${pre}
   <input type="hidden" id="m-kind" value="${kind}"><input type="hidden" id="m-id" value="${esc(x.id || '')}">
   <label class="fl" for="m-title">Название</label><input class="in" id="m-title" value="${esc(x.title || '')}" maxlength="120" autofocus>
-  ${isEv ? `<label class="fl" for="m-date">Дата</label><input class="in" type="date" id="m-date" value="${esc(x.date || key(today()))}">`
-    : `<div class="fl">Дни недели</div><div id="m-days">${dayChips(x.days || [], 'm-day')}</div>`}
-  <div class="grid g3"><div><label class="fl" for="m-start">Начало</label><input class="in" type="time" id="m-start" value="${esc(x.start || '')}"></div><div><label class="fl" for="m-end">Конец</label><input class="in" type="time" id="m-end" value="${esc(x.end || '')}"></div></div>${remSel(x, n)}${remHint()}
-  <div class="grid g2"><div><label class="fl" for="m-type">Тип</label><select class="in" id="m-type">${opts(TYPES, x.type || 'activity')}</select></div><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(x.cat || 'other')}</select></div></div>
-  <div class="mu xs" style="margin-top:6px">«Занятость» — работа, учёба и другое время, которое нельзя занимать задачами. «Занятие» отмечается и учитывается в прогрессе. «Отдых» не отмечается.</div>
-  ${isEv ? '' : `<div class="grid g2"><div><label class="fl" for="m-from">Действует с</label><input class="in" type="date" id="m-from" value="${esc(x.from || '')}"></div><div><label class="fl" for="m-until">Действует до</label><input class="in" type="date" id="m-until" value="${esc(x.until || '')}"></div></div>`}
-  <label class="fl" for="m-note">Заметка</label><textarea class="in" id="m-note" maxlength="500">${esc(x.note || '')}</textarea>
+  ${n ? `<div class="seg2" role="group" aria-label="Как часто">${[['event', 'Один раз'], ['sched', 'Каждую неделю']].map(([v, t]) => `<button type="button" class="${v === kind ? 'on' : ''}" data-a="m-kind" data-v="${v}" aria-pressed="${v === kind}">${t}</button>`).join('')}</div>` : ''}
+  ${n || isEv ? `<div data-for="event"${hide(!isEv)}><label class="fl" for="m-date">Дата</label><input class="in" type="date" id="m-date" value="${esc(x.date || key(today()))}"></div>` : ''}
+  ${n || !isEv ? `<div data-for="sched"${hide(isEv)}><div class="fl">Дни недели</div><div id="m-days">${dayChips(x.days || [], 'm-day')}</div></div>` : ''}
+  <div class="grid g2"><div><label class="fl" for="m-start">Начало</label><input class="in" type="time" id="m-start" value="${esc(x.start || '')}"></div><div><label class="fl" for="m-end">Конец</label><input class="in" type="time" id="m-end" value="${esc(x.end || '')}"></div></div><div id="m-span" class="mu sm" aria-live="polite">${esc((longSpan(x.start || '', x.end || '') || {}).text || '')}</div>
+  <label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(x.cat || 'other')}</select>
+  ${remSel(x, n)}${remHint()}
+  <details class="more" id="m-more"${more ? ' open' : ''}><summary>Ещё: отмечать или просто занято, заметка<span data-for="sched"${hide(isEv)}>, даты</span></summary>
+  <label class="fl" for="m-type">Что с этим временем</label><select class="in" id="m-type">${opts(TYPES, x.type || 'activity')}</select>
+  <div class="mu xs" style="margin-top:6px">«Отмечать» — дело с галочкой, входит в процент дня. «Просто занято» — работа, учёба: задачи на это время не ставятся, отмечать не нужно. «Отдых» — тоже без галочки.</div>
+  ${n || !isEv ? `<div class="grid g2" data-for="sched"${hide(isEv)}><div><label class="fl" for="m-from">Действует с</label><input class="in" type="date" id="m-from" value="${esc(x.from || '')}"></div><div><label class="fl" for="m-until">Действует до</label><input class="in" type="date" id="m-until" value="${esc(x.until || '')}"></div></div>` : ''}
+  <label class="fl" for="m-note">Заметка</label><textarea class="in" id="m-note" maxlength="500">${esc(x.note || '')}</textarea></details>
+  ${day && !n && day <= key(today()) && (x.type || 'activity') === 'activity' ? `<button type="button" class="btn sm ghost" style="margin-top:12px" data-a="skip-item" data-close="1" data-d="${day}" data-v="${esc(x.id)}">${st === 2 ? 'Вернуть: снять «пропущено»' : day === key(today()) ? '✕ Сегодня не буду' : '✕ В этот день пропущено'}</button>` : ''}
   ${errBox}<div class="acts"><button class="btn p" data-a="save-item">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Отмена</button></div>`);
-  remPast();
+  remPast(); spanLine();
 }
 on({
   'new-sched': () => schedForm({}, 'sched'),
   'new-event': el => schedForm({ date: el.dataset.d || key(today()) }, 'event'),
   'm-day': el => el.classList.toggle('on'),
+  // «Один раз» или «Каждую неделю»: поля меняются на месте, набранное остаётся.
+  'm-kind': el => {
+    const v = el.dataset.v, k = $('#m-kind'); if (!k) return; k.value = v;
+    $$('#modal .seg2 button').forEach(b => { const o = b.dataset.v === v; b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); });
+    $$('#modal [data-for]').forEach(b => { b.hidden = b.dataset.for !== v; });
+    if (v === 'sched' && !chosenDays().length) { const d = parseKey(isKey(val('m-date')) ? val('m-date') : key(today())).getDay(), b = $(`#m-days button[data-v="${d}"]`); if (b) b.classList.add('on'); }
+    remPast();
+  },
   'edit-item': el => {
     const k = el.dataset.k, id = el.dataset.v;
     if (k === 'task') return taskForm(findIn('tasks', id));
-    const x = findIn(k === 'event' ? 'events' : 'schedule', id); if (x) schedForm(x, k);
+    const x = findIn(k === 'event' ? 'events' : 'schedule', id); if (x) schedForm(x, k, '', el.dataset.d || '');
   },
-  'save-item': () => {
-    const kind = val('m-kind'), id = val('m-id'), title = val('m-title'), start = val('m-start'), end = val('m-end');
+  'save-item': el => {
+    const force = !!(el && el.dataset && el.dataset.force), kind = val('m-kind'), id = val('m-id'), title = val('m-title'), start = val('m-start'), end = val('m-end');
     if (!title) return err('Введите название.', 'm-title');
     if (start && !isTime(start) || end && !isTime(end)) return err('Время указано неверно.', 'm-start');
     if (end && !start) return err('Укажите время начала.', 'm-start');
     if (start && end && mins(end) === mins(start)) return err('Конец совпадает с началом. Если дело идёт через полночь (например, сон 23:00–07:00), просто укажите конец раньше начала.', 'm-end');
     if (remPast()) return err(PAST_ERR, 'm-rems');
+    const was = id && (findIn('events', id) || findIn('schedule', id)), sp = longSpan(start, end);
+    if (sp && sp.long && !force && !(was && was.start === start && was.end === end)) return warnForce(`Дело длится ${sp.text.replace('через полночь, ', '')}: ${start}–${end}${sp.night ? ', через полночь' : ''}. Так и нужно? Если нет — поправьте время.`, 'save-item');
     const rf = remFields(id && (findIn('events', id) || findIn('schedule', id)), start, 'Для напоминания укажите время начала.'); if (!rf) return;
     const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note'), ...rf };
     if (kind === 'event') {
@@ -139,9 +162,11 @@ on({
   'tog-item': el => {
     const k = el.dataset.d, id = el.dataset.v;
     if (el.dataset.k === 'task') { const t = findIn('tasks', id); if (t) doneToast(setTaskDone(t, !t.done)); }
-    else { const lg = dayLog(k, true), s = lg.s[id] || 0; if (s === 2) delete lg.s[id]; else lg.s[id] = s + 1; showTip('marks', MARKS_TIP); }
+    else { const lg = dayLog(k, true); if (lg.s[id] === 1) delete lg.s[id]; else lg.s[id] = 1; showTip('marks', MARKS_TIP); }
     save(); refreshModalDay(); rerender();
   },
+  // Решили не делать: ✕. Повторно — снять.
+  'skip-item': el => { const lg = dayLog(el.dataset.d, true), id = el.dataset.v; if (lg.s[id] === 2) delete lg.s[id]; else lg.s[id] = 2; save(); if (el.dataset.close) closeModal(); else refreshModalDay(); rerender(); },
   'tog-habit': el => { const lg = dayLog(el.dataset.d, true), id = el.dataset.v; if (lg.h[id]) delete lg.h[id]; else lg.h[id] = 1; save(); refreshModalDay(); rerender(); }
 });
 
@@ -250,7 +275,8 @@ on({
   'tog-sub': el => { const t = findIn('tasks', el.dataset.t), x = t && (t.sub || []).find(y => y.id === el.dataset.v); if (!x) return; x.d = !x.d; if (t.sub.every(y => y.d) && !t.done) toast('Все пункты отмечены — можно отметить задачу выполненной', 'ok'); save(); rerender(); },
   'plan-today': el => { const t = findIn('tasks', el.dataset.v); if (t) { t.plan = { date: key(today()), start: '' }; save(); toast('Задача в плане на сегодня', 'ok'); rerender(); } },
   'unplan': el => { const t = findIn('tasks', el.dataset.v); if (t) { t.plan = null; save(); rerender(); } },
-  'clear-done': () => { const n = S.cfg.tasks.filter(t => t.done).length; if (!ask(`Убрать ${n} выполненных задач из списка?`)) return; keepBadges(); S.cfg.tasks = S.cfg.tasks.filter(t => !t.done); save(); rerender(); },
+  'clear-done': () => { const n = S.cfg.tasks.filter(t => t.done).length; if (!ask(`Убрать ${n} ${plural(n, 'выполненную задачу', 'выполненные задачи', 'выполненных задач')} из списка?`)) return; keepBadges(); S.cfg.tasks = S.cfg.tasks.filter(t => !t.done); save(); rerender(); },
+  'task-more': el => { UI.taskOpen = UI.taskOpen === el.dataset.v ? '' : el.dataset.v; rerender(); },
   'show-done': () => { UI.showDone = true; rerender(); }
 });
 
@@ -263,7 +289,7 @@ on({
     const st = S.cfg.settings;
     openModal(`${formHead('Предложение планировщика')}
     <div class="mu sm">Задачи ставятся только в свободные окна вашего дня (${st.dayStart}–${st.dayEnd}), с запасом ${st.bufferMin} мин между делами, не больше ${st.maxTaskHours} ч задач в день. Перегруженные дни пропускаются. Отметьте, что принять.</div>
-    ${r.res.length ? `<div class="items" style="margin-top:12px">${r.res.map((x, i) => `<label class="item"><input type="checkbox" class="ap" data-i="${i}" checked style="width:18px;height:18px"><div class="tm"><b>${esc(fmt(parseKey(x.plan.date), { day: 'numeric', month: 'short' }))}</b>${esc(x.plan.start)}–${hhmm(mins(x.plan.start) + x.task.duration)}</div><div class="grow"><div class="tt">${esc(x.task.title)}</div><div class="meta"><span>${PRIORITY[x.task.priority]} приоритет</span>${x.task.due ? `<span>срок ${esc(fmt(parseKey(x.task.due), { day: 'numeric', month: 'short' }))}</span>` : ''}</div></div></label>`).join('')}</div>` : '<div class="banner" style="margin-top:12px">Ни одну задачу не удалось разместить.</div>'}
+    ${r.res.length ? `<div class="items" style="margin-top:12px">${r.res.map((x, i) => `<label class="item"><input type="checkbox" class="ap" data-i="${i}" checked style="width:18px;height:18px"><div class="tm"><b>${esc(fmt(parseKey(x.plan.date), { day: 'numeric', month: 'short' }))}</b>${esc(x.plan.start)}–${hhmm(mins(x.plan.start) + x.task.duration)}</div><div class="grow"><div class="tt">${esc(x.task.title)}</div><div class="meta">${x.task.priority === 1 ? '<span class="tag bad">Высокий приоритет</span>' : ''}${x.late ? '<span class="tag warn">срок прошёл</span>' : x.task.due ? `<span>срок ${esc(fmt(parseKey(x.task.due), { day: 'numeric', month: 'short' }))}</span>` : ''}</div></div></label>`).join('')}</div>` : '<div class="banner" style="margin-top:12px">Ни одну задачу не удалось разместить.</div>'}
     ${r.skipped.length ? `<div class="prev-sec"><b>Не размещены</b>${r.skipped.map(x => `<div class="row between sm" style="padding:6px 0"><span>${esc(x.task.title)}</span><span class="tag warn">${esc(x.why)}</span></div>`).join('')}</div>` : ''}
     <div class="acts">${r.res.length ? `<button class="btn p" data-a="autoplan-ok">${ic('check')} Принять выбранное</button>` : ''}<button class="btn ghost" data-a="close">Отмена</button></div>`, true);
     UI.modal = { plan: r };

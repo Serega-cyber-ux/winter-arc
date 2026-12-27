@@ -24,6 +24,8 @@ import { initSync } from './syncapp.js';
 import { withParty } from './party.js';
 import { askBar, introInstall } from './asks.js';
 import { autoFinale } from './finale.js';
+import './share.js';
+import { animate, noteMark } from './motion.js';
 
 // Разделы по группам: «Планирование» — ежедневное, «Прогресс» — статистика, дневник, трекеры, сезон,
 // «Приложение» — уведомления, внешний вид, данные, настройки.
@@ -67,6 +69,7 @@ function render() {
   // Переход сразу к нужной карточке раздела (например, плашка «Конфигурация» → «Данные → Конфигурации»).
   if (UI.scrollTo) { const el = document.getElementById(UI.scrollTo); UI.scrollTo = ''; if (el) el.scrollIntoView({ block: 'start' }); }
   m.dataset.tab = t[0];
+  animate(m, t[0]);
   if (t[0] === 'schedule') afterSchedule(same);
   renderFocusBar();
   document.title = t[1] + ' · WINTER ARC';
@@ -89,7 +92,7 @@ const keepHistory = (first = false) => { try { const f = freezePast(); if ((f ||
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   const fn = ACTIONS[el.dataset.a]; if (!fn) return;
-  keepHistory();
+  keepHistory(); noteMark(el);
   if (el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
   try { const r = withParty(el.dataset.a, () => fn(el, e)); if (r && r.catch) r.catch(err => toast(err.message || String(err), 'bad')); }
   catch (err) { console.error(err); toast(err.message || String(err), 'bad'); }
