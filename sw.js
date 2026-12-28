@@ -3,9 +3,9 @@
 // а свежую докачиваем в фоне. После такой задержки минуту (SLOW) берём файлы сразу из копии — иначе каждый
 // следующий файл приложения ждал бы свои секунды. См. tests/e2e/offline.cjs.
 // Данные пользователя здесь не хранятся — только файлы приложения.
-const C = 'wa-pro-v43';
+const C = 'wa-pro-v44';
 const F = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icon-192.png', './icon-180.png', './icon-512.png',
-  './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/trip.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js', './js/daycheck.js', './js/weekzoom.js','./js/tomorrow.js', './js/quicksave.js', './js/search.js', './js/friends.js', './js/update.js', './js/party.js', './js/praise.js', './js/dirs.js', './js/streakui.js', './js/actprep.js', './js/audit.js', './js/month.js', './js/totals.js', './js/year.js', './js/share.js', './js/motion.js', './js/asks.js', './js/finale.js', './js/comeback.js', './js/progress.js', './js/progressui.js', './js/start.js', './js/screeninfo.js', './js/sync.js', './js/syncmodel.js', './js/synccrypto.js', './js/syncapp.js',
+  './js/app.js', './js/util.js', './js/store.js', './js/themes.js', './js/schedule.js', './js/parse.js', './js/ai.js', './js/icons.js', './js/ui.js', './js/views.js', './js/forms.js', './js/personalize.js', './js/settings.js', './js/remind.js', './js/alarm.js', './js/push.js', './js/calendar.js', './js/trip.js', './js/badge.js', './js/appearance.js', './js/notifysettings.js', './js/sections.js', './js/features.js', './js/featureui.js', './js/recur.js', './js/quick.js', './js/planning.js', './js/daycheck.js', './js/weekzoom.js','./js/tomorrow.js', './js/quicksave.js', './js/search.js', './js/friends.js', './js/update.js', './js/party.js', './js/praise.js', './js/dirs.js', './js/streakui.js', './js/actprep.js', './js/audit.js', './js/month.js', './js/totals.js', './js/year.js', './js/share.js', './js/motion.js', './js/asks.js', './js/finale.js', './js/comeback.js', './js/progress.js', './js/progressui.js', './js/start.js', './js/screeninfo.js', './js/sync.js', './js/syncmodel.js', './js/synccrypto.js', './js/syncapp.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs'];
 // cache: 'reload' — мимо кэша браузера: GitHub Pages разрешает ему 10 минут отдавать прежние файлы.
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(F.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
@@ -98,12 +98,25 @@ async function closeSame(id) {
   try { const own = itemOf(id); (await self.registration.getNotifications()).forEach(n => { const nid = (n.data && n.data.id) || n.tag; if (nid && itemOf(nid) === own) n.close(); }); } catch (x) {}
 }
 
+// Число на иконке, пока приложение закрыто. Счёт по дням оставляет js/badge.js; дня в нём нет — число убираем.
+// did — напоминание, по которому нажали «Выполнено»: одно дело сегодня вычитается один раз.
+async function badge(did) {
+  try {
+    const nav = self.navigator; if (!nav || !nav.setAppBadge) return;
+    const box = await caches.open('wa-badge'), r = await box.match('./badge.json'); if (!r) return;
+    const t = await r.json(), d = new Date(), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const m = /^(?:sched|event|task|habit):.+@(\d{4}-\d{2}-\d{2})T/.exec(did || ''), own = m && m[0] + m[1];
+    if (m && t.n[m[1]] > 0 && !t.done.includes(own)) { t.n[m[1]]--; t.done.push(own); await box.put('./badge.json', new Response(JSON.stringify(t))); }
+    await (t.n[k] > 0 ? nav.setAppBadge(t.n[k]) : nav.clearAppBadge());
+  } catch (x) { /* нет разрешения или хранилища */ }
+}
+
 // Push с сервера напоминаний (server/): показать уведомление, даже если приложение закрыто.
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'Напоминание', body: e.data ? e.data.text() : '' }; }
   const f = freshen(d.id, d.title, d.body || '');
   const data = { id: d.id || 'push:' + Date.now(), server: d.server || '', device: d.device || '', title: f.title || 'Напоминание', body: f.body || '' };
-  e.waitUntil(closeSame(data.id).then(() => Promise.all([self.registration.showNotification(data.title, NOTE(data.body, data)), logEv(data.id, data.title, 'push')])));
+  e.waitUntil(closeSame(data.id).then(() => Promise.all([self.registration.showNotification(data.title, NOTE(data.body, data)), logEv(data.id, data.title, 'push'), badge()])));
 });
 
 // Нажатие на уведомление или его кнопки: «Выполнено», «Отложить», «Понятно».
@@ -116,7 +129,7 @@ self.addEventListener('notificationclick', e => {
     const L = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }), c = L[0];
     if (c) { c.postMessage({ type: 'alarm', action, id, title: d.title }); if (action === 'open' && c.focus) return c.focus(); return; }
     await logEv(id, d.title, action === 'open' ? 'open' : action);
-    if (action === 'done') { await idbPut('actions', 'done', id); await markHandled(id); return; }
+    if (action === 'done') { await idbPut('actions', 'done', id); await markHandled(id); await badge(id); return; }
     if (action === 'off') return markHandled(id);
     if (action === 'snooze') {
       await markHandled(id);
