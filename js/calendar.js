@@ -72,7 +72,9 @@ export function buildICS(cfg, opts = {}) {
   // Привычки с временем напоминания — короткое повторяющееся событие со звонком в начале.
   if (!off('habits')) (cfg.habits || []).forEach(h => {
     if (!h.remindAt || !h.days.length) return;
-    let d = parseKey(t0), first = '';
+    // На паузе: событие начнётся после неё, а без даты возврата — не попадёт вовсе.
+    const ps = (h.ps || []).find(p => t0 >= p.from && (!p.to || t0 <= p.to)); if (ps && !ps.to) return;
+    let d = ps ? addDays(parseKey(ps.to), 1) : parseKey(t0), first = '';
     for (let i = 0; i < 7; i++, d = addDays(d, 1)) if (h.days.includes(d.getDay())) { first = key(d); break; }
     push('habit-' + h.id, 'Пора: ' + h.title, timed(first, h.remindAt, '', 15), ['RRULE:FREQ=WEEKLY;BYDAY=' + [...h.days].sort().map(w => BYDAY[w]).join(','), 'DESCRIPTION:' + text('Привычка WINTER ARC')], [0]); n++;
   });

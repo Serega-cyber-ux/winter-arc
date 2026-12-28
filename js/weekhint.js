@@ -2,7 +2,7 @@
 // Не показывается в отпуск и день отдыха, если сегодня уже отмечено или успеть за неделю нельзя: упрекать незачем.
 import { esc, key, today, plural } from './util.js';
 import { S, dayLog } from './store.js';
-import { flexOn, weekState, dayOff } from './schedule.js';
+import { flexOn, weekState, dayOff, pausedOn } from './schedule.js';
 import { isOn } from './features.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
@@ -11,7 +11,7 @@ const LS = 'wa3:week-hint', FROM = 3; // 0 — понедельник, 3 — ч�
 // more — сколько раз осталось, left — сколько дней, считая сегодня.
 export function weekHints(now = today()) {
   const k = key(now); if (!isOn('habits') || dayOff(k) || (now.getDay() + 6) % 7 < FROM) return [];
-  return S.cfg.habits.filter(h => flexOn(h, k) && !dayLog(k).h[h.id]).map(h => { const s = weekState(h, k); return { h, more: s.need - s.done, left: s.left }; })
+  return S.cfg.habits.filter(h => flexOn(h, k) && !pausedOn(h, k) && !dayLog(k).h[h.id]).map(h => { const s = weekState(h, k); return { h, more: s.need - s.done, left: s.left }; })
     .filter(x => x.more > 0 && x.more <= x.left && x.left - x.more <= 1).sort((a, b) => (a.left - a.more) - (b.left - b.more)).slice(0, 3);
 }
 const times = n => `${n} ${plural(n, 'раз', 'раза', 'раз')}`;

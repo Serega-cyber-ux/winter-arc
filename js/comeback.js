@@ -94,11 +94,11 @@ export function undoChoice() {
   range(b.from, b.to).forEach(k => { const d = S.cfg.log[k]; if (d && d.off && d.off === b.choice) delete d.off; });
   S.cfg.profile.back = blank({ to: b.prev, skip: b.skip }); save();
 }
-// Разнести по дням с сегодняшнего: не больше PER на день, важное и срочное — раньше. Дни отдыха и перегруженные пропускаются.
+// Разнести по дням с сегодняшнего (или с from): не больше PER на день, важное — раньше. Дни отдыха и перегруженные пропускаются.
 // Возвращает { id: день }.
 const PER = 2;
-export function spreadDays(L) {
-  const pr = x => (x.kind === 'event' ? 2 : (S.cfg.tasks.find(t => t.id === x.id) || {}).priority || 2), out = {}; let d = today(), n = 0, tries = 0;
+export function spreadDays(L, from = today()) {
+  const pr = x => (x.kind === 'event' ? 2 : (S.cfg.tasks.find(t => t.id === x.id) || {}).priority || 2), out = {}; let d = from, n = 0, tries = 0;
   [...L].sort((a, b) => pr(a) - pr(b) || a.d.localeCompare(b.d)).forEach(x => {
     if (n >= PER) { d = addDays(d, 1); n = 0; }
     while (tries < 60 && (dayOff(key(d)) || dayLoad(key(d)).over)) { d = addDays(d, 1); n = 0; tries++; }

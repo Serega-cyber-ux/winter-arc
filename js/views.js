@@ -10,6 +10,7 @@ import { finaleCard, seasonOver } from './finale.js';
 import { isOn } from './features.js';
 import { rmBtn, rmX } from './featureui.js';
 import { weekHintCard } from './weekhint.js';
+import { pauseNow, pauseText } from './habitpause.js';
 import { weeksRow } from './habitweeks.js';
 import { tripBar, tripCard } from './trip.js';
 import { quickBar, carryCard, tplButton, tplUndoBar, templatesCard } from './planning.js';
@@ -274,9 +275,9 @@ export function viewHabits() {
   const c = S.cfg, T = key(today()), w = today().getDay();
   let h = head('Привычки', 'Отмечайте каждый день — серия и процент выполнения считаются автоматически.', `<button class="btn p" data-a="new-habit">${ic('plus')} Привычка</button>${rmBtn('habits')}`);
   if (!c.habits.length) return h + `<div class="card">${emptyBox('habit', 'Привычек пока нет.', `<button class="btn p" data-a="new-habit">${ic('plus')} Добавить привычку</button>`)}</div>`;
-  h += `<div class="card">${c.habits.map(hb => { const s = habitStats(hb), on = dayLog(T).h[hb.id], due = hb.week || hb.days.includes(w); const dots = Array.from({ length: 14 }, (_, i) => { const d = addDays(today(), i - 13); return `<i class="${dayLog(key(d)).h[hb.id] ? 'on' : habitDue(hb, key(d)) ? '' : 'off'}" title="${esc(fmt(d, { day: 'numeric', month: 'short' }))}"></i>`; }).join('');
-    return `<div class="habit" style="padding:12px 0">${catDot(hb.cat)}<div class="grow"><div style="font-weight:600">${esc(hb.title)}</div>${dirTag(hb) || minOf(hb) || hb.week ? `<div class="meta">${weekTag(hb, T)}${dirTag(hb)}${minOf(hb) ? `<span class="tag">минимум: ${esc(hb.min)}</span>` : ''}</div>` : ''}<div class="mu xs">${hb.remindAt && isOn('notify') ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(hb.remindAt)}</span> ` : ''}${hb.week ? timesText(hb.week) : esc(daysText(hb.days))} · за 30 дней ${s.rate}% · серия ${s.cur} · лучшая ${s.best}</div><div class="hdots" style="margin-top:6px">${dots}</div>${weeksRow(hb)}</div>
-      <button class="ib" data-a="edit-habit" data-v="${esc(hb.id)}" aria-label="Изменить">${ic('edit')}</button>${due ? `<button class="ck ${on ? 's1' : ''}" data-a="tog-habit" data-v="${esc(hb.id)}" data-d="${T}" aria-label="Отметить за сегодня">${on ? TICK : ''}</button>` : '<span class="tag">не сегодня</span>'}</div>`; }).join('')}</div>`;
+  h += `<div class="card">${c.habits.map(hb => { const s = habitStats(hb), on = dayLog(T).h[hb.id], due = hb.week || hb.days.includes(w), ps = pauseNow(hb); const dots = Array.from({ length: 14 }, (_, i) => { const d = addDays(today(), i - 13); return `<i class="${dayLog(key(d)).h[hb.id] ? 'on' : habitDue(hb, key(d)) ? '' : 'off'}" title="${esc(fmt(d, { day: 'numeric', month: 'short' }))}"></i>`; }).join('');
+    return `<div class="habit" style="padding:12px 0">${catDot(hb.cat)}<div class="grow"><div style="font-weight:600">${esc(hb.title)}</div>${dirTag(hb) || minOf(hb) || hb.week || ps ? `<div class="meta">${ps ? `<span class="tag">${esc(pauseText(ps))}</span>` : weekTag(hb, T)}${dirTag(hb)}${minOf(hb) ? `<span class="tag">минимум: ${esc(hb.min)}</span>` : ''}</div>` : ''}<div class="mu xs">${hb.remindAt && isOn('notify') ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(hb.remindAt)}</span> ` : ''}${hb.week ? timesText(hb.week) : esc(daysText(hb.days))} · за 30 дней ${s.rate}% · серия ${s.cur} · лучшая ${s.best}</div><div class="hdots" style="margin-top:6px">${dots}</div>${weeksRow(hb)}</div>
+      <button class="ib" data-a="edit-habit" data-v="${esc(hb.id)}" aria-label="Изменить">${ic('edit')}</button>${ps ? `<button class="btn sm" data-a="hp-end" data-v="${esc(hb.id)}">Вернуть</button>` : due ? `<button class="ck ${on ? 's1' : ''}" data-a="tog-habit" data-v="${esc(hb.id)}" data-d="${T}" aria-label="Отметить за сегодня">${on ? TICK : ''}</button>` : '<span class="tag">не сегодня</span>'}</div>`; }).join('')}</div>`;
   return h;
 }
 

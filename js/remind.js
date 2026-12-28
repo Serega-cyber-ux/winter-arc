@@ -7,7 +7,7 @@
 //   morning — утренняя сводка дня, evening — вечерний итог;
 //   rescue  — вечером, если до засчитанного дня не хватает одной отметки (settings.notify.rescue).
 // Тихие часы (settings.notify.quietFrom–quietTo) глушат всё, кроме важных дел и сводок.
-import { dayItems, itemState, counts, dayHabits, dayOff, dayProgress, judge, riskDay, tripOn, flexOn, weekState } from './schedule.js';
+import { dayItems, itemState, counts, dayHabits, dayOff, dayProgress, judge, riskDay, tripOn, flexOn, weekState, pausedOn } from './schedule.js';
 import { isOn } from './features.js';
 import { S, cat, dayLog, PRIORITY } from './store.js';
 import { key, parseKey, addDays, mins, normRemind } from './util.js';
@@ -72,7 +72,7 @@ export function remindersBetween(from, to) {
     });
     const w = d.getDay();
     if (isOn('habits')) S.cfg.habits.forEach(h => {
-      if (!h.remindAt || !h.days.includes(w) || dayLog(k).h[h.id]) return;
+      if (!h.remindAt || !h.days.includes(w) || dayLog(k).h[h.id] || pausedOn(h, k)) return;
       if (flexOn(h, k)) { const s = weekState(h, k); if (s.done >= s.need) return; } // норма недели уже набрана
       const st = startAt(k, h.remindAt);
       add({ id: `habit:${h.id}@${k}T${h.remindAt}`, kind: 'habit', itemId: h.id, k, title: h.title, start: h.remindAt, end: '', remind: 0, startTs: st, at: st, important: !!h.important, cat: cat(h.cat).name });
