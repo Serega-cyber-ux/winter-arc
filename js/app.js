@@ -24,6 +24,7 @@ import { keepBadges } from './progress.js';
 import { initSync } from './syncapp.js';
 import { withParty } from './party.js';
 import { viewDirs } from './dirs.js';
+import { auditLink, AUCHANGES } from './audit.js';
 import { leftToday } from './streakui.js';
 import { askBar, introInstall } from './asks.js';
 import { autoFinale } from './finale.js';
@@ -34,7 +35,7 @@ import { animate, noteMark } from './motion.js';
 // «Приложение» — уведомления, внешний вид, данные, настройки.
 const TABS = [
   ['home', 'Главная', 'home', viewHome, 'plan'], ['schedule', 'Расписание', 'week', viewSchedule, 'plan'], ['tasks', 'Задачи', 'task', viewTasks, 'plan'],
-  ['habits', 'Привычки', 'habit', viewHabits, 'plan'], ['goals', 'Цели', 'goal', viewGoals, 'plan'], ['dirs', 'Направления', 'flag', viewDirs, 'plan'], ['calendar', 'Календарь', 'cal', viewCalendar, 'plan'],
+  ['habits', 'Привычки', 'habit', viewHabits, 'plan'], ['goals', 'Цели', 'goal', viewGoals, 'plan'], ['dirs', 'Направления', 'flag', () => viewDirs() + auditLink(), 'plan'], ['calendar', 'Календарь', 'cal', viewCalendar, 'plan'],
   ['stats', 'Статистика', 'stats', viewStats, 'progress'], ['journal', 'Дневник', 'book', viewJournal, 'progress'],
   ['trackers', 'Трекеры', 'chart', viewTrackers, 'progress'], ['season', 'Сезон', 'trophy', viewSeason, 'progress'],
   ['notify', 'Уведомления', 'bell', viewNotify, 'app'], ['look', 'Персонализация', 'palette', viewLook, 'app'],
@@ -52,7 +53,7 @@ const grouped = list => GROUPS.map(([g, name]) => { const L = list.filter(t => t
 // Без быстрого ввода плюса нет, и разделов снова три.
 const MOBILE_ORDER = ['home', 'schedule', 'tasks', 'habits', 'goals', 'calendar', 'stats'];
 const mobile = () => MOBILE_ORDER.filter(tabOn).slice(0, canQuick() ? 3 : 4);
-const ALL_CHANGES = { ...CHANGES, ...PCHANGES, ...SCHANGES, ...FCHANGES };
+const ALL_CHANGES = { ...CHANGES, ...PCHANGES, ...SCHANGES, ...FCHANGES, ...AUCHANGES };
 
 function nav() {
   $('#side').innerHTML = `<div class="brand">WINTER ARC</div><div class="brand-sub">система дисциплины и прогресса</div>

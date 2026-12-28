@@ -33,7 +33,8 @@ export function toastUndo(text, undo, kind = '', extra = '') {
 // Случайно закрытое окно с набранным текстом не теряется: оно снимается с экрана целиком, и «Вернуть» ставит его обратно.
 let sig0 = '', kept = null;
 const signature = () => { const m = $('#modal .modal'); return m && m.querySelectorAll ? [...m.querySelectorAll('input,textarea,select')].map(e => e.type === 'checkbox' ? +e.checked : e.value).join('\u0001') + '|' + [...m.querySelectorAll('.dchips .on,#m-rems .on')].map(e => e.dataset.v).join() : ''; };
-const formOpen = () => !!($('#modal .modal .acts') && $('#modal .modal .in'));
+// Окно с data-auto сохраняет текст само — предупреждать не о чем.
+const formOpen = () => !$('#modal [data-auto]') && !!($('#modal .modal .acts') && $('#modal .modal .in'));
 export function dismissModal() {
   const ov = $('#modal .ov');
   if (!ov || !formOpen() || !(UI.formDirty || signature() !== sig0)) { closeModal(); return; }

@@ -19,6 +19,9 @@ import { comebackCard } from './comeback.js';
 import { dueDate, dueText, canMove, moveBtn, urgentCard, looseCard } from './tomorrow.js';
 import { streakCard, streakAlert, moodCard } from './streakui.js';
 import { dirTag, dirsHint } from './dirs.js';
+import { actTag, actBtn, splitCard } from './actprep.js';
+import { auditCard } from './audit.js';
+import { monthCard, monthStats, changeCard } from './month.js';
 import { easyDay, byMin, minOf } from './schedule.js';
 import { UI, on, catDot, head, emptyBox, TICK } from './ui.js';
 import { ic } from './icons.js';
@@ -134,7 +137,7 @@ export function viewHome() {
       <div class="row wrap">${isOn('import') ? `<button class="btn p" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}<button class="btn" data-a="restore">${ic('upload')} Восстановить из копии</button>${['schedule', 'tasks', 'habits', 'goals'].filter(t => isOn(t)).slice(0, 1).map(t => `<button class="btn ghost" data-a="go" data-v="${t}">Заполнить вручную</button>`).join('')}</div></div></div>`;
   }
   h += finaleCard() + comebackCard() + streakCard() + firstWinCard() + (streakAlert() ? '' : praiseCard()) + moodCard() + quickBar() + nowNextCard();
-  const side = [];
+  const side = [changeCard()];
   if (c.priorities.length && isOn('h-prio')) side.push(`<div class="card"><div class="card-h"><h2>Приоритеты</h2>${rmX('h-prio')}</div><ol style="margin:0;padding-left:20px" class="stack">${c.priorities.map(p => `<li>${esc(p)}</li>`).join('')}</ol></div>`);
   const G = isOn('h-goals') ? c.goals.filter(g => goalProgress(g) < 100).sort((a, b) => a.priority - b.priority).slice(0, 4) : [];
   if (G.length) side.push(`<div class="card"><div class="card-h"><h2>Цели</h2><div class="row"><button class="btn sm ghost" data-a="go" data-v="goals">Все</button>${rmX('h-goals')}</div></div>${G.map(g => `<div style="margin:10px 0"><div class="row between sm"><span>${esc(g.title)}</span><b>${goalProgress(g)}%</b></div><div class="bar" style="margin-top:6px"><i style="width:${goalProgress(g)}%"></i></div></div>`).join('')}</div>`);
@@ -142,7 +145,7 @@ export function viewHome() {
   const fr = freeSlots(k).filter(([a, b]) => b - a >= 30);
   if (isOn('h-journal')) side.push(journalHomeCard());
   if (isOn('h-free')) side.push(`<div class="card"><div class="card-h"><h2>Свободное время</h2><div class="row"><span class="mu sm">${esc(fmt(parseKey(k), { day: 'numeric', month: 'short' }))}</span>${rmX('h-free')}</div></div>${fr.length ? `<div class="chips">${fr.map(([a, b]) => `<span class="chip">${hhmm(a)}–${hhmm(b)}</span>`).join('')}</div>${isOn('autoplan') ? `<div class="mu xs" style="margin-top:8px">Свободное время не обязано быть занято: планировщик ставит задачи не больше чем на ${c.settings.maxTaskHours} ч в день.</div>` : ''}` : '<div class="mu sm">Свободных окон нет.</div>'}</div>`);
-  h += `<div class="grid dash" style="margin-top:14px"><div>${urgentCard()}${dayPlan(k)}${habitsCard(k, true)}${looseCard()}${rest.join('')}${reviewCard()}${checkCard()}${carryCard()}</div><div>${side.join('')}</div></div>`;
+  h += `<div class="grid dash" style="margin-top:14px"><div>${urgentCard()}${dayPlan(k)}${habitsCard(k, true)}${looseCard()}${rest.join('')}${monthCard()}${reviewCard()}${checkCard()}${carryCard()}</div><div>${side.join('')}</div></div>`;
   return h;
 }
 
@@ -281,8 +284,8 @@ function byUrgency(a, b) {
 // Одна строка: название, срок, день. Кнопки — под «⋯»; жесты: вправо — сделано, влево — на завтра.
 function taskRow(t) {
   const g = t.goalId && isOn('goals') && S.cfg.goals.find(x => x.id === t.goalId), over = t.due && !t.done && t.due < key(today()), T = key(today()), open = UI.taskOpen === t.id && !t.done, mv = canMove('task', t, t.done), D = { k: 'task', v: t.id };
-  return `<div class="item trow s${t.done ? 1 : 0} swipe" data-r="${t.done ? 'Вернуть' : 'Сделано'}" data-l="Завтра">${hid('swr', 'tog-task', D)}${mv ? hid('swl', 'move-tomorrow', D) : ''}<span class="bd" style="background:${esc(cat(t.cat).color)}"></span><div class="grow"><div class="tl" data-a="edit-task" data-v="${esc(t.id)}"><div class="tt">${esc(t.title)}</div><div class="meta">${t.priority === 1 ? '<span class="tag bad" title="Высокий приоритет">Высокий</span>' : ''}${t.due ? `<span class="${over ? 'tag bad' : !t.done && t.due <= key(addDays(today(), 1)) ? 'tag warn' : ''}">${esc(t.done ? 'срок ' + dueDate(t.due) : dueText(t.due))}</span>` : ''}${t.plan && (t.plan.date !== T || t.plan.start) ? `<span>${t.plan.date === T ? '' : esc(fmt(parseKey(t.plan.date), { day: 'numeric', month: 'short' }))}${t.plan.start ? (t.plan.date === T ? '' : ', ') + esc(t.plan.start) : ''}</span>` : ''}${repTag(t)}${subTag(t)}${open ? `${spentTag(t)}<span>${dur(t.duration)}</span>${g ? `<span>цель: ${esc(g.title)}</span>` : ''}` : ''}</div></div>
-    ${open ? `<div class="row wrap tacts">${focusBtn(t)}${!t.plan || t.plan.date !== T ? `<button class="btn sm ghost" data-a="plan-today" data-v="${esc(t.id)}">${ic('cal')} На сегодня</button>` : ''}${mv ? moveBtn('task', t.id) : ''}${t.plan ? `<button class="btn sm ghost" data-a="unplan" data-v="${esc(t.id)}">Снять с плана</button>` : ''}<button class="btn sm ghost" data-a="edit-task" data-v="${esc(t.id)}">${ic('edit')} Изменить</button></div>` : ''}${subOn(t) && open ? `<div class="subs">${t.sub.map(x => `<label class="sub"><button type="button" class="ck ${x.d ? 's1' : ''}" data-a="tog-sub" data-t="${esc(t.id)}" data-v="${esc(x.id)}" aria-label="Пункт выполнен">${x.d ? TICK : ''}</button><span style="${x.d ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(x.t)}</span></label>`).join('')}<div class="bar" style="margin-top:4px"><i style="width:${pct(t.sub.filter(x => x.d).length, t.sub.length)}%"></i></div></div>` : ''}</div>
+  return `<div class="item trow s${t.done ? 1 : 0} swipe" data-r="${t.done ? 'Вернуть' : 'Сделано'}" data-l="Завтра">${hid('swr', 'tog-task', D)}${mv ? hid('swl', 'move-tomorrow', D) : ''}<span class="bd" style="background:${esc(cat(t.cat).color)}"></span><div class="grow"><div class="tl" data-a="edit-task" data-v="${esc(t.id)}"><div class="tt">${esc(t.title)}</div><div class="meta">${t.priority === 1 ? '<span class="tag bad" title="Высокий приоритет">Высокий</span>' : ''}${t.due ? `<span class="${over ? 'tag bad' : !t.done && t.due <= key(addDays(today(), 1)) ? 'tag warn' : ''}">${esc(t.done ? 'срок ' + dueDate(t.due) : dueText(t.due))}</span>` : ''}${t.plan && (t.plan.date !== T || t.plan.start) ? `<span>${t.plan.date === T ? '' : esc(fmt(parseKey(t.plan.date), { day: 'numeric', month: 'short' }))}${t.plan.start ? (t.plan.date === T ? '' : ', ') + esc(t.plan.start) : ''}</span>` : ''}${actTag(t, open)}${repTag(t)}${subTag(t)}${open ? `${spentTag(t)}<span>${dur(t.duration)}</span>${g ? `<span>цель: ${esc(g.title)}</span>` : ''}` : ''}</div></div>
+    ${open ? `<div class="row wrap tacts">${focusBtn(t)}${!t.plan || t.plan.date !== T ? `<button class="btn sm ghost" data-a="plan-today" data-v="${esc(t.id)}">${ic('cal')} На сегодня</button>` : ''}${mv ? moveBtn('task', t.id) : ''}${t.plan ? `<button class="btn sm ghost" data-a="unplan" data-v="${esc(t.id)}">Снять с плана</button>` : ''}${actBtn(t)}<button class="btn sm ghost" data-a="edit-task" data-v="${esc(t.id)}">${ic('edit')} Изменить</button></div>` : ''}${subOn(t) && open ? `<div class="subs">${t.sub.map(x => `<label class="sub"><button type="button" class="ck ${x.d ? 's1' : ''}" data-a="tog-sub" data-t="${esc(t.id)}" data-v="${esc(x.id)}" aria-label="Пункт выполнен">${x.d ? TICK : ''}</button><span style="${x.d ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(x.t)}</span></label>`).join('')}<div class="bar" style="margin-top:4px"><i style="width:${pct(t.sub.filter(x => x.d).length, t.sub.length)}%"></i></div></div>` : ''}</div>
   ${t.done ? '' : `<button class="ib tm-b" data-a="task-more" data-v="${esc(t.id)}" aria-expanded="${open}" aria-label="Ещё: ${esc(t.title)}">${ic('more')}</button>`}<button class="ck ${t.done ? 's1' : ''}" data-a="tog-task" data-v="${esc(t.id)}" aria-label="Выполнено">${t.done ? TICK : ''}</button></div>`;
 }
 export function viewTasks() {
@@ -290,6 +293,7 @@ export function viewTasks() {
   let h = head('Задачи', isOn('autoplan') ? 'Планировщик ставит задачи только в свободные окна и не перегружает день.' : 'Задачи со сроками и приоритетами.', `${isOn('autoplan') ? `<button class="btn" data-a="autoplan">${ic('bolt')} Распланировать</button>` : ''}<button class="btn p" data-a="new-task">${ic('plus')} Задача</button>${rmBtn('tasks')}`);
   h += quickBar();
   if (!c.tasks.length) return h + `<div class="card">${emptyBox('task', 'Задач пока нет.', `<button class="btn p" data-a="new-task">${ic('plus')} Добавить задачу</button>`)}</div>`;
+  h += splitCard(true);
   const open = c.tasks.filter(t => !t.done), groups = [
     ['Сегодня', open.filter(t => t.plan && t.plan.date === T)],
     ['Запланированы', open.filter(t => t.plan && t.plan.date > T).sort((a, b) => (a.plan.date + a.plan.start).localeCompare(b.plan.date + b.plan.start))],
@@ -298,6 +302,7 @@ export function viewTasks() {
   ];
   const miss = n => n === 'Пропущенный план' && isOn('carry') ? `<button class="btn sm" data-a="carry" data-v="tomorrow" data-o="old">${ic('right')} На завтра</button>${isOn('autoplan') ? `<button class="btn sm ghost" data-a="carry" data-v="slots" data-o="old">${ic('bolt')} В свободные окна</button>` : ''}` : '';
   groups.forEach(([n, L]) => { if (L.length) h += `<div class="card"><div class="card-h"><h2>${n}</h2><div class="row wrap"><span class="mu sm">${L.length}</span>${miss(n)}</div></div><div class="items">${L.map(taskRow).join('')}</div></div>`; });
+  h += splitCard(false);
   const done = c.tasks.filter(t => t.done).sort((a, b) => b.doneAt - a.doneAt);
   if (done.length) h += `<div class="card"><div class="card-h"><h2>Выполнены</h2><div class="row"><span class="mu sm">${done.length}</span><button class="btn sm ghost" data-a="clear-done">Убрать выполненные</button></div></div><div class="items">${done.slice(0, UI.showDone ? 500 : 5).map(taskRow).join('')}</div>${done.length > 5 && !UI.showDone ? '<button class="btn sm ghost" style="margin-top:10px" data-a="show-done">Показать все</button>' : ''}</div>`;
   return h;
@@ -322,6 +327,7 @@ export function viewStats() {
   h += `<div class="grid g4"><div class="stat"><b>${avg === null ? '—' : avg + '%'}</b><span>${AVG_NAME}${diff === null ? '' : ` · было ${wasP}%${diff ? ` <em class="dlt ${diff > 0 ? 'up' : ''}">${diff > 0 ? '+' : '−'}${Math.abs(diff)}</em>` : ''}`}</span></div><div class="stat"><b>${streak()}</b><span>Текущая серия · дней от 60%: ${good}</span></div>${isOn('tasks') ? `<div class="stat"><b>${tdone}</b><span>Задач выполнено</span></div>` : ''}${isOn('goals') ? `<div class="stat"><b>${gavg}%</b><span>Средний прогресс целей</span></div>` : ''}</div>`;
   h += `<div class="mu xs" style="margin-top:8px">${AVG_NOTE}</div>`;
   h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>По дням</h2><span class="mu sm">лучший день ${best}%</span></div><div class="bars" style="gap:${n > 30 ? 1 : n > 7 ? 3 : 4}px">${list.map(x => x.q.total ? `<i style="height:${Math.max(2, Math.round(x.q.p * 100))}%" title="${esc(fmt(x.d, { day: 'numeric', month: 'short' }))}: ${Math.round(x.q.p * 100)}%"></i>` : `<i class="nd" title="${esc(fmt(x.d, { day: 'numeric', month: 'short' }))}: ${x.q.nodata ? (noData(x.k) ? 'нет данных — записи не велись' : 'нет данных — до начала пользования') : x.q.off ? OFF_NAME[x.q.off].toLowerCase() : 'нечего отмечать'}"></i>`).join('')}</div>${list.some(x => x.q.nodata) ? '<div class="mu xs" style="margin-top:6px">Пунктир — нет данных: дни до начала пользования и дни, когда записи не велись, в проценты не входят.</div>' : ''}</div>`;
+  h += monthStats() + auditCard();
   const wd = {}; act.forEach(x => { const w = x.d.getDay(); (wd[w] = wd[w] || []).push(x.q); });
   h += `<div class="grid g2" style="margin-top:14px"><div class="card" style="margin:0"><div class="card-h"><h2>По дням недели</h2></div>${WD_ORDER.map(w => { const v = wd[w] ? avgOf(wd[w]).p : 0; return `<div class="hbar"><span>${WD_LONG[w]}</span><div class="bar"><i style="width:${v}%"></i></div><b>${wd[w] ? v + '%' : '—'}</b></div>`; }).join('')}</div>`;
   // по категориям: выполнение занятий и плановые часы в неделю
