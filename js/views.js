@@ -21,6 +21,7 @@ import { streakCard, streakAlert, moodCard } from './streakui.js';
 import { dirTag, dirsHint } from './dirs.js';
 import { actTag, actBtn, splitCard } from './actprep.js';
 import { auditCard } from './audit.js';
+import { letterCard } from './year.js';
 import { monthCard, monthStats, changeCard } from './month.js';
 import { easyDay, byMin, minOf } from './schedule.js';
 import { UI, on, catDot, head, emptyBox, TICK } from './ui.js';
@@ -145,7 +146,7 @@ export function viewHome() {
   const fr = freeSlots(k).filter(([a, b]) => b - a >= 30);
   if (isOn('h-journal')) side.push(journalHomeCard());
   if (isOn('h-free')) side.push(`<div class="card"><div class="card-h"><h2>Свободное время</h2><div class="row"><span class="mu sm">${esc(fmt(parseKey(k), { day: 'numeric', month: 'short' }))}</span>${rmX('h-free')}</div></div>${fr.length ? `<div class="chips">${fr.map(([a, b]) => `<span class="chip">${hhmm(a)}–${hhmm(b)}</span>`).join('')}</div>${isOn('autoplan') ? `<div class="mu xs" style="margin-top:8px">Свободное время не обязано быть занято: планировщик ставит задачи не больше чем на ${c.settings.maxTaskHours} ч в день.</div>` : ''}` : '<div class="mu sm">Свободных окон нет.</div>'}</div>`);
-  h += `<div class="grid dash" style="margin-top:14px"><div>${urgentCard()}${dayPlan(k)}${habitsCard(k, true)}${looseCard()}${rest.join('')}${monthCard()}${reviewCard()}${checkCard()}${carryCard()}</div><div>${side.join('')}</div></div>`;
+  h += `<div class="grid dash" style="margin-top:14px"><div>${urgentCard()}${dayPlan(k)}${habitsCard(k, true)}${looseCard()}${rest.join('')}${letterCard()}${monthCard()}${reviewCard()}${checkCard()}${carryCard()}</div><div>${side.join('')}</div></div>`;
   return h;
 }
 

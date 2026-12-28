@@ -42,6 +42,7 @@ const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/
     await p.fill('#mo-ch', 'Ложиться до 23:30'); await tap('[data-a="mo-done"]'); ok(!(await has('#month-due')), 'карточка итога ушла'); ok(/январь[\s\S]*Ложиться до 23:30/.test(await text('#month-change')), 'изменение видно на главной');
     await tap('.tabbar [data-a="more"]'); await tap('#modal [data-v="stats"]'); ok(/Декабрь 2026[\s\S]*Ложиться до 23:30/.test(await text('#month-card')), 'итог есть в «Статистике»'); await p.locator('#month-card').scrollIntoViewIfNeeded(); await shot('stats');
     await cfg((c, s, u) => { c.hist.start = '2026-11-10'; s.save(); }); await tap('#month-card [data-a="mo-open"]'); await tap('[data-a="mo-go"] >> nth=0'); ok(/Ноябрь 2026/.test(await text('#modal')), 'переход по месяцам');
+    await tap('#modal .card-h > [data-a="close"]'); await tap('.tabbar [data-a="more"]'); await tap('#modal [data-v="calendar"]'); const cal = await text(); ok(/декабрь 2026/i.test(cal) && !/Не удалось показать/.test(cal), 'после итога месяца «Календарь» открывается');
   }, { at: '2026-12-31T11:20:00+02:00' });
   await part('начало месяца', async ({ has, text, tap, skip, load, cfg }) => {
     await skip(); await prep(cfg); await load(); ok(/Итог: декабрь/.test(await text('#month-due')), 'в первую неделю — итог прошлого месяца'); await tap('[data-a="mo-skip"]'); ok(!(await has('#month-due')), '«Пропустить» убирает карточку'); await load(); ok(!(await has('#month-due')), 'и после перезапуска');

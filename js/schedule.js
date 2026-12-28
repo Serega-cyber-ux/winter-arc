@@ -3,6 +3,7 @@
 import { S, dayLog } from './store.js';
 import { key, parseKey, addDays, today, mins, hhmm } from './util.js';
 import { isOn } from './features.js';
+import { keepGone } from './totals.js';
 
 /* ---------- история: прошлые дни не меняются задним числом ----------
    Прошедший день считается по тем регулярным делам и привычкам, которые стояли в нём тогда.
@@ -113,7 +114,7 @@ export function trackMoves(now = today()) {
     const back = x.d && c.log[x.d] && c.log[x.d].mv;
     if (back && back[id]) { delete back[id]; if (!Object.keys(back).length) delete c.log[x.d].mv; }
   });
-  prevMoves = cur; prevCfg = c; noteDone();
+  prevMoves = cur; prevCfg = c; noteDone(); keepGone();
 }
 // Перенесённые с дня k дела (их нет в плане дня, но они входят в его итог невыполненными).
 export function movedFrom(k) {

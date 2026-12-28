@@ -85,7 +85,7 @@ export function monthStats() {
 /* ---------- окно ---------- */
 function open_(id) {
   const m = monthOf(T()), low = monthOf(S.cfg.hist.start || T()), r = rec(id) || {}, a = r.a || {}, f = monthFacts(id), w = monthFacts(shift(id, -1)), was = rec(shift(id, -1)), I = changeIdeas(f), can = n => shift(id, n) <= m && shift(id, n) >= low;
-  UI.month = id;
+  UI.moId = id;
   openModal(`<div data-auto></div><div class="card-h"><div><h2>Итог месяца</h2><div class="row mo-n"><button class="ib" data-a="mo-go" data-v="${shift(id, -1)}" aria-label="Прошлый месяц"${can(-1) ? '' : ' disabled'}>${ic('left')}</button><b class="sm">${esc(cap(name(id)))}</b><button class="ib" data-a="mo-go" data-v="${shift(id, 1)}" aria-label="Следующий месяц"${can(1) ? '' : ' disabled'}>${ic('right')}</button></div></div><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
     <div class="mu sm">${id === m && T() !== lastDay(id) ? 'Месяц ещё идёт: факты на сегодня. ' : ''}Пишите коротко и как есть. Можно ответить не на всё. Текст сохраняется сам, видите его только вы.</div>
     ${was && was.done && was.change ? `<div class="prev-sec sm"><span class="mu">Вы хотели изменить:</span> <b>${esc(was.change)}</b></div>` : ''}
@@ -96,8 +96,8 @@ function open_(id) {
 }
 // Записать набранное. Пустой незаконченный итог не хранится.
 function keep() {
-  const F = $$('#modal [data-mq]'); if (!F.length || !UI.month) return null;
-  const id = UI.month, a = {}; let change = ''; F.forEach(e => { const v = e.value.trim(); if (e.dataset.mq === 'change') change = v.slice(0, 200); else if (v) a[e.dataset.mq] = v.slice(0, 1000); });
+  const F = $$('#modal [data-mq]'); if (!F.length || !UI.moId) return null;
+  const id = UI.moId, a = {}; let change = ''; F.forEach(e => { const v = e.value.trim(); if (e.dataset.mq === 'change') change = v.slice(0, 200); else if (v) a[e.dataset.mq] = v.slice(0, 1000); });
   let r = rec(id); const any = change || Object.keys(a).length;
   if (!r) { if (!any) return null; r = { id, a: {}, change: '', done: '' }; list().push(r); }
   if (!any && !r.done && !r.skip) { S.cfg.months = list().filter(x => x !== r); save(); return null; }

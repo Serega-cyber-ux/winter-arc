@@ -4,6 +4,7 @@
 // но её данные остаются и возвращаются при включении. Удалить данные можно отдельной кнопкой.
 // «Главная», «Настройки» и «Данные» остаются всегда.
 import { S } from './store.js';
+import { forgetPrev } from './totals.js';
 
 export const GROUPS = [
   ['plan', 'Планирование'], ['progress', 'Фокус и прогресс'], ['home', 'Карточки на главной'],
@@ -18,7 +19,7 @@ export const FEATURES = [
   { id: 'schedule', g: 'plan', name: 'Расписание', tab: 'schedule', desc: 'Регулярные и разовые дела, неделя по часам. Без него в плане дня остаются только задачи.',
     data: c => c.schedule.length + c.events.length, wipe: c => { c.schedule = []; c.events = []; logWipe(c, 's'); }, wipeNote: 'Отметки выполнения дел за прошлые дни тоже удалятся, и проценты прошлых дней пересчитаются.' },
   { id: 'tasks', g: 'plan', name: 'Задачи', tab: 'tasks', desc: 'Задачи со сроками, приоритетами и временем выполнения.',
-    data: c => c.tasks.length, wipe: c => { c.tasks = []; } },
+    data: c => c.tasks.length, wipe: c => { c.tasks = []; c.gone = c.gone.filter(x => !x.day); } },
   { id: 'actprep', g: 'plan', name: 'Действие или подготовка', deps: ['tasks'], desc: 'Отличает дело от видео, книг и планирования, показывает соотношение за неделю. Если подготовки больше — предлагает один первый шаг.',
     data: c => c.tasks.filter(t => t.act).length, wipe: c => { c.tasks.forEach(t => { delete t.act; }); }, wipeNote: 'Задачи останутся, удалятся только ваши поправки «действие» и «подготовка».' },
   { id: 'autoplan', g: 'plan', name: 'Автопланировщик', deps: ['tasks'], desc: 'Кнопка «Распланировать»: раскладывает задачи по свободным окнам.' },
@@ -46,6 +47,11 @@ export const FEATURES = [
     data: c => c.months.length, wipe: c => { c.months = []; } },
   { id: 'audit', g: 'progress', name: 'Аудит времени', desc: 'Один обычный день: что было с пользой, что в удовольствие, а что по привычке. Часть привычного времени можно отдать направлению.',
     data: c => c.audits.length, wipe: c => { c.audits = []; } },
+  { id: 'year', g: 'progress', name: 'Мой год', tab: 'year', desc: 'Карта года с каждым активным днём и сколько всего сделано по каждому направлению.' },
+  { id: 'future', g: 'progress', name: 'Я через год', deps: ['year'], desc: 'Описание себя через 12 месяцев и от одной до трёх привычек из него. Видите только вы.',
+    data: c => (c.future && Object.keys(c.future.a).length ? 1 : 0), wipe: c => { c.future = { a: {}, made: '', hab: [] }; }, wipeNote: 'Привычки, созданные из ответов, останутся.' },
+  { id: 'letter', g: 'progress', name: 'Письмо себе', deps: ['year'], desc: 'Письмо, которое откроется через год, и сравнение «Год назад / сейчас». Если убрать, письма сохранятся, но об открытии приложение не напомнит.',
+    data: c => c.letters.length, wipe: c => { c.letters = []; } },
   { id: 'journal', g: 'progress', name: 'Дневник дня', tab: 'journal', desc: 'Настроение, энергия, качество сна (1–5) и часы сна. Связи с выполнением — когда данных достаточно.',
     data: c => Object.values(c.log).filter(d => d.j).length, wipe: c => { Object.values(c.log).forEach(d => { delete d.j; }); } },
   { id: 'trackers', g: 'progress', name: 'Трекеры чисел', tab: 'trackers', desc: 'Вес, рост, вода, шаги, отжимания и свои: единица, график, необязательная цель. Каждый трекер убирается отдельно.',
@@ -80,7 +86,7 @@ export const FEATURES = [
 export const FMAP = Object.fromEntries(FEATURES.map(f => [f.id, f]));
 // Режимы нового пользователя. «Просто» — основное для ежедневной работы, остальное выключено (видно в «Настройках»).
 // «Всё сразу» — всё, кроме «Свободного времени» на главной. Существующим пользователям режим не применяется.
-const SIMPLE = ['month', 'audit', 'actprep', 'dirs', 'minimum', 'h-streak', 'schedule', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-praise', 'h-next', 'h-check', 'h-habits', 'notify', 'push'];
+const SIMPLE = ['year', 'future', 'letter', 'month', 'audit', 'actprep', 'dirs', 'minimum', 'h-streak', 'schedule', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-praise', 'h-next', 'h-check', 'h-habits', 'notify', 'push'];
 export function applyMode(mode) {
   const c = S.cfg; c.profile.mode = mode === 'all' ? 'all' : 'simple'; c.features = {};
   // Пришёл по приглашению друга и вошёл в группу ещё во время старта — челлендж с друзьями остаётся включённым.
@@ -114,4 +120,4 @@ export function setFeature(id, on) {
   if (on) delete S.cfg.features[id]; else S.cfg.features[id] = false;
 }
 export const dataCount = id => (FMAP[id] && FMAP[id].data ? FMAP[id].data(S.cfg) : 0);
-export function wipeData(id) { const f = FMAP[id]; if (f && f.wipe) f.wipe(S.cfg); }
+export function wipeData(id) { const f = FMAP[id]; if (f && f.wipe) { f.wipe(S.cfg); forgetPrev(); } }

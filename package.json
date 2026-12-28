@@ -14,7 +14,8 @@
     "e2e:top": "node tests/e2e/top10.cjs",
     "e2e:now": "node tests/e2e/now.cjs",
     "e2e:grow": "node tests/e2e/grow.cjs",
-    "e2e:month": "node tests/e2e/month.cjs"
+    "e2e:month": "node tests/e2e/month.cjs",
+    "e2e:year": "node tests/e2e/year.cjs"
   },
   "engines": {
     "node": ">=20"
