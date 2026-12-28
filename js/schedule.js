@@ -23,13 +23,14 @@ function liveSched(k) {
    Поэтому за неделю пропусков ровно столько, сколько раз не хватило. Неполная первая неделя — норма меньше. */
 export const flexOn = (h, k) => !!h.week && !(h.since && k < h.since);
 export function weekState(h, k) {
-  const m = weekStart(parseKey(k)), r = { need: h.week, done: 0, before: 0, left: 0 };
+  const m = weekStart(parseKey(k)), r = { need: h.week, done: 0, before: 0, left: 0 }; let avail = 0;
   for (let i = 0; i < 7; i++) {
     const d = key(addDays(m, i)); if (h.since && d < h.since) continue;
-    if (h.since === d && i) r.need = Math.max(1, Math.ceil(h.week * (7 - i) / 7));
+    if (!tripOn(d)) avail++;
     if (dayLog(d).h[h.id]) { r.done++; if (d < k) r.before++; }
     if (d >= k && !dayOff(d)) r.left++;
   }
+  r.need = Math.ceil(h.week * avail / 7); // неполная неделя: первая или с отпуском
   return r;
 }
 const weekDue = (h, k) => { if (dayLog(k).h[h.id]) return true; const s = weekState(h, k), more = s.need - s.before; return more > 0 && more >= s.left; };
@@ -98,6 +99,8 @@ export function dayHabits(k) {
 // Стояла ли привычка в этот день.
 // День отдыха или болезни: 'rest' | 'sick' | ''.
 export const dayOff = k => { const o = (S.cfg.log[k] && S.cfg.log[k].off) || ''; return o === 'none' ? '' : o; };
+// Отпуск — день отдыха с пометкой tr (js/trip.js): без отметок он серию не прерывает, а просто пропускается.
+export const tripOn = k => { const d = S.cfg.log[k]; return !!(d && d.tr && d.off === 'rest'); };
 // Есть ли в дне хоть одна запись: отметка, заметка, дневник, трекер, фокус, выполненная задача, отдых или болезнь.
 export const doneDays = () => new Set(S.cfg.tasks.filter(t => t.done && +t.doneAt > 0).map(t => key(new Date(+t.doneAt))));
 export function hasMark(k, done = null) {
@@ -108,7 +111,7 @@ export function hasMark(k, done = null) {
 // «Не вёл записи» (off: 'none'): день без данных — не входит в проценты, серию прерывает. Любая отметка в этом дне
 // (хоть с другого устройства) возвращает его в расчёт.
 export const noData = k => !!(S.cfg.log[k] && S.cfg.log[k].off === 'none') && !hasMark(k);
-export function setDayOff(k, v) { if (v === 'rest' || v === 'sick' || v === 'none') dayLog(k, true).off = v; else if (S.cfg.log[k]) delete S.cfg.log[k].off; }
+export function setDayOff(k, v) { if (S.cfg.log[k]) delete S.cfg.log[k].tr; if (v === 'rest' || v === 'sick' || v === 'none') dayLog(k, true).off = v; else if (S.cfg.log[k]) delete S.cfg.log[k].off; }
 export const habitDue = (hb, k) => { if (beforeStart(k) || dayOff(k) || noData(k)) return false; if (flexOn(hb, k)) return weekDue(hb, k); const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
 
 /* ---------- перенос не поднимает процент дня ----------
@@ -224,6 +227,7 @@ export function autoPlan(horizon = 14, opts = {}) {
     for (let i = 0; i < horizon && !placed; i++) {
       const k = key(addDays(t0, i));
       if (t.due && k > t.due && !late) { why = 'не помещается до срока'; break; }
+      if (tripOn(k)) { why = 'в эти дни отпуск'; continue; }
       if (dayLoad(k).over) { why = 'дни до срока перегружены'; continue; }
       const used = taskHours(k) + (extra[k] || []).reduce((s, x) => s + x.duration, 0) / 60;
       if (used + t.duration / 60 > st.maxTaskHours) { why = 'достигнут дневной лимит задач'; continue; }
@@ -342,6 +346,7 @@ function walk(from, to, n) {
   const T = key(today()), r = { n, best: n, miss: 0, missed: '', lost: 0, lostAt: '', back: false };
   for (let d = parseKey(from), k = from; k <= to; d = addDays(d, 1), k = key(d)) {
     if (dayMet(k)) { r.back = r.miss === 1 && r.n > 0; r.n++; r.miss = 0; r.lost = 0; r.lostAt = ''; r.best = Math.max(r.best, r.n); continue; }
+    if (tripOn(k)) continue;
     r.back = false; if (k >= T) continue;
     r.miss++;
     if (r.miss === 1) r.missed = k;
@@ -353,8 +358,8 @@ function walk(from, to, n) {
 // Если часы ушли назад (другой часовой пояс), уже засчитанный «завтрашний» день не пропадает.
 export function streakInfo() {
   const T = key(today()), a = anchor(), nx = key(addDays(today(), 1)), r = walk(a.from, okDay(nx) ? nx : T, a.n);
-  const status = r.lost ? 'lost' : r.miss === 1 && r.n ? 'risk' : 'ok';
-  return { n: r.n, status, missed: status === 'risk' ? r.missed : '', lost: r.lost, lostAt: r.lostAt, met: dayMet(T), back: r.back };
+  const status = r.lost ? 'lost' : r.miss === 1 && r.n && !tripOn(T) ? 'risk' : 'ok';
+  return { n: r.n, status, missed: status === 'risk' ? r.missed : '', lost: r.lost, lostAt: r.lostAt, met: dayMet(T), back: r.back, miss: r.miss };
 }
 export const streak = () => streakInfo().n;
 // Лучшая серия за период (сезон): дни до новых правил — по прежним.
@@ -367,7 +372,10 @@ export function bestRun(from, to) {
 // Какой день будет «под угрозой», если ничего больше не отметить: для уведомлений, пока приложение закрыто.
 export function riskDay() {
   const s = streakInfo(); if (!s.n) return '';
-  return key(addDays(today(), s.status === 'risk' ? 0 : s.met ? 2 : 1));
+  // Сколько ещё обычных дней без отметок выдержит серия; дни отпуска не в счёт.
+  let need = !s.met && s.miss === 1 ? 1 : 2;
+  for (let i = s.met ? 1 : 0; i < 200; i++) { const k = key(addDays(today(), i)); if (!tripOn(k) && !--need) return k; }
+  return '';
 }
 export const streakRule = () => activeDirs().size ? 'День засчитан, если сделано хотя бы одно действие по направлению — полное или минимальное. Если на день по направлениям ничего не стоит — от 60% дел или один минимум.' : 'День засчитан, если сделано от 60% дел или хотя бы одна минимальная версия.';
 // Ближайшее дело дня после nowMin, которое ещё не выполнено и не отмечено «пропущено».

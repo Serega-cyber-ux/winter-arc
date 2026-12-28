@@ -1,6 +1,6 @@
 // Карточки серии на главной: «под угрозой», срыв и «Нет настроения» (день на минимальные версии).
 // Сами правила серии — в schedule.js.
-import { $, $$, esc, key, today, plural, toast } from './util.js';
+import { $, $$, esc, key, today, plural, toast, addDays } from './util.js';
 import { S, save, dayLog } from './store.js';
 import { streakInfo, judge, dayActs, dayMet, dayOff, easyDay, setEasy } from './schedule.js';
 import { setTaskDone } from './recur.js';
@@ -36,9 +36,10 @@ export function streakAlert() {
 export function streakCard() {
   const v = streakAlert(); if (!v) return '';
   const s = streakInfo();
-  if (v === 'risk') return `<div class="card st-risk" id="streak-risk"><div class="row pr-h">${ic('flame', 'pr-i')}<div class="grow"><b>Серия под угрозой: ${days(s.n)}</b><div class="mu sm">Вчера пропуск. Сделайте минимум сегодня, иначе серия сгорит.</div></div>${rmX('h-streak')}</div>
+  const late = s.missed && s.missed < key(addDays(today(), -1)); // между пропуском и сегодня был отпуск
+  if (v === 'risk') return `<div class="card st-risk" id="streak-risk"><div class="row pr-h">${ic('flame', 'pr-i')}<div class="grow"><b>Серия под угрозой: ${days(s.n)}</b><div class="mu sm">${late ? 'Перед отпуском был' : 'Вчера'} пропуск. Сделайте минимум сегодня, иначе серия сгорит.</div></div>${rmX('h-streak')}</div>
     <div class="st-t">До конца дня <b data-left>${leftToday()}</b></div>${actBtn()}
-    <div class="mu xs">Отметка за вчера попадёт в статистику, но серию не вернёт.</div></div>`;
+    <div class="mu xs">Отметка за ${late ? 'тот день' : 'вчера'} попадёт в статистику, но серию не вернёт.</div></div>`;
   return `<div class="card" id="streak-lost"><div class="row pr-h">${ic('flame', 'pr-i')}<div class="grow"><b>Срыв. Серия: 0</b><div class="mu sm">Начните первый день сегодня. Было ${days(s.lost)} — отметки, рекорд и значки остались.</div></div>${rmX('h-streak')}</div>
     <button class="btn p big" data-a="streak-start">Начать первый день</button></div>`;
 }

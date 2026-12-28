@@ -3,7 +3,7 @@
 // Ответы личные: остаются на устройстве, уходят только в вашу зашифрованную синхронизацию и резервную копию.
 import { $, $$, esc, key, parseKey, today, addDays, fmt, plural, toast } from './util.js';
 import { S, save, dayLog } from './store.js';
-import { dayProgress, dayActs, dayMet, avgOf, bestRun, habitDue } from './schedule.js';
+import { dayProgress, dayActs, dayMet, avgOf, bestRun, habitDue, tripOn } from './schedule.js';
 import { goalProgress, goalTouched, focusSeconds } from './progress.js';
 import { splitOf, kindOf } from './actprep.js';
 import { lastAudit, sums, giveMin, durM } from './audit.js';
@@ -37,7 +37,7 @@ export function monthFacts(id) {
   const dirs = isOn('dirs') ? active().map(d => ({ t: d.title, id: d.id, n: 0 })) : [];
   if (dirs.length) D.forEach(k => { const s = new Set(dayActs(k).filter(x => x.st === 1).map(x => x.dir)); dirs.forEach(d => { if (s.has(d.id)) d.n++; }); });
   const goals = isOn('goals') ? c.goals.map(g => ({ t: g.title, p: goalProgress(g), n: tasks.filter(x => x.goalId === g.id).length, on: goalTouched(g) >= a && goalTouched(g) < b })).filter(g => g.n || (g.on && g.p)) : [];
-  return { id, days: D.length - (D[D.length - 1] === t && !dayMet(t) ? 1 : 0), data: avg.days, met, p: avg.p, best: D.length ? bestRun(from, to) : 0, tasks, late: tasks.filter(x => moved.has(x.id) || (x.due && key(new Date(x.doneAt)) > x.due)), habits, dirs, goals, focus: isOn('focus') && D.length ? focusSeconds(from, to) : 0, split: splitOf(tasks) };
+  return { id, days: D.filter(k => !((k === t || tripOn(k)) && !dayMet(k))).length, data: avg.days, met, p: avg.p, best: D.length ? bestRun(from, to) : 0, tasks, late: tasks.filter(x => moved.has(x.id) || (x.due && key(new Date(x.doneAt)) > x.due)), habits, dirs, goals, focus: isOn('focus') && D.length ? focusSeconds(from, to) : 0, split: splitOf(tasks) };
 }
 const names = (L, n = 5) => L.slice(0, n).map(x => esc(x.title)).join(' · ') + (L.length > n ? ` · и ещё ${L.length - n}` : '');
 // Вопросы и факты к каждому: факты только из отметок, без оценок.
