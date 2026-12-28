@@ -1,6 +1,7 @@
 // Просьбы, без которых напоминания и данные не надёжны: разрешить уведомления и поставить приложение на экран «Домой».
 // Показываются, когда это стало нужно, по одной; «Не сейчас» убирает на две недели.
-import { key, today } from './util.js';
+import { key, today, toast } from './util.js';
+import { pushConnect, pushLost, knownServer } from './push.js';
 import { S, hasPersonalData } from './store.js';
 import { isOn } from './features.js';
 import { hasMark } from './schedule.js';
@@ -24,6 +25,10 @@ export function hasReminders() {
   const c = S.cfg, T = key(today()), r = x => !!(x.remind && x.remind.length);
   return (isOn('tasks') && c.tasks.some(t => !t.done && r(t) && t.plan && t.plan.date >= T)) || (isOn('schedule') && (c.events.some(e => r(e) && e.date >= T) || c.schedule.some(r))) || (isOn('habits') && c.habits.some(h => h.remindAt));
 }
+// Push отключили сами — на этом устройстве больше не предлагать, пока не подключат снова.
+const OFF = 'wa3:push-no';
+export const offForever = () => { try { localStorage.setItem(OFF, '1'); } catch (e) { /* нет хранилища */ } };
+const refused = () => { try { return localStorage.getItem(OFF) === '1'; } catch (e) { return false; } };
 const mobile = () => ios() || /Android/i.test(navigator.userAgent || '');
 const needInstall = () => mobile() && !standalone() && (hasReminders() || Object.keys(S.cfg.log).some(k => hasMark(k)));
 
@@ -35,6 +40,9 @@ export function askBar() {
     ? '<b>Включить уведомления, чтобы напоминание сработало?</b><div class="mu xs" style="margin-top:3px">Пока приложение открыто, оно прозвенит само. Чтобы напоминало и закрытое, один раз настройте это в «Уведомлениях».</div>'
     : '<b>Уведомления запрещены.</b><div class="mu xs" style="margin-top:3px">Напоминание прозвенит, только пока приложение открыто. Разрешить: Настройки телефона → Уведомления → WINTER ARC, в браузере — значок слева от адреса.</div>'}</div>
     <div class="row wrap">${ns === 'default' ? '<button class="btn sm p" data-a="ask-yes">Включить</button>' : ''}<button class="btn sm" data-a="go" data-v="notify">Настроить</button><button class="btn sm ghost" data-a="ask-no">${ns === 'default' ? 'Не сейчас' : 'Понятно'}</button></div></div>`;
+  const lost = notifyState() === 'denied' || (ios() && !standalone()) || refused() || quiet('p') || !hasReminders() ? '' : pushLost();
+  if (lost) return `<div class="banner wide" id="ask-push">${ic('bell')}<div class="grow"><b>${lost === 'lost' ? 'Уведомления при закрытом приложении отключились.' : 'Это устройство не подключено к вашему серверу.'}</b><div class="mu xs" style="margin-top:3px">Пока приложение закрыто, напоминания сюда не придут. Адрес сервера сохранён, вводить его не нужно.</div></div>
+    <div class="row wrap"><button class="btn sm p" data-a="ask-push-on">Подключить</button><button class="btn sm ghost" data-a="ask-push-no">Не здесь</button></div></div>`;
   if (needInstall() && !quiet('i')) return `<div class="banner wide" id="ask-install">${ic('addbox')}<div class="grow"><b>Поставьте WINTER ARC на экран «Домой»</b><div class="mu xs" style="margin-top:3px">${ios() ? 'Без этого на iPhone нет уведомлений, а Safari может стереть данные сайта, который долго не открывали.' : 'Откроется как обычное приложение и не потеряется среди вкладок.'}</div></div>
     <div class="row wrap"><button class="btn sm p" data-a="ins-how">${promptEv ? 'Установить' : 'Показать как'}</button><button class="btn sm ghost" data-a="ins-no">Не сейчас</button></div></div>`;
   return '';
@@ -53,6 +61,8 @@ export function installHtml() {
 on({
   'ask-yes': () => ACTIONS['al-perm'](),
   'ask-no': () => { later('n'); UI.render(); },
+  'ask-push-on': async el => { el.disabled = true; el.textContent = 'Подключаю…'; try { await pushConnect(knownServer()); toast('Подключено. Напоминания придут и при закрытом приложении.', 'ok'); } catch (e) { toast(e.message || String(e), 'bad'); } UI.render(); },
+  'ask-push-no': () => { offForever(); UI.render(); toast('Хорошо. Подключить можно в «Уведомлениях».'); },
   'ins-no': () => { later('i'); UI.render(); },
   'ins-how': async () => { if (!promptEv) { openModal(installHtml()); return; } const e = promptEv; promptEv = null; e.prompt(); const r = await e.userChoice; if (r && r.outcome !== 'accepted') later('i'); UI.render(); }
 });

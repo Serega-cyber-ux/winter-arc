@@ -12,7 +12,7 @@ import { featuresCard, FCHANGES } from './featureui.js';
 import { JCHANGES, TCHANGES, RCHANGES } from './progressui.js';
 import { buildICS } from './calendar.js';
 import { isOn } from './features.js';
-import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect, pushTest, pushStatus, explainStatus } from './push.js';
+import { pushCfg, pushSupport, pushConnect, pushSync, pushDisconnect, pushTest, pushStatus, explainStatus, knownServer } from './push.js';
 
 export const card = (t, body, sub = '', id = '') => `<div class="card"${id ? ` id="${id}"` : ''}><div class="card-h"><div><h2>${t}</h2>${sub ? `<div class="mu xs" style="margin-top:3px">${sub}</div>` : ''}</div></div>${body}</div>`;
 const fileName = () => 'winter-arc-' + (latinName(S.cfg.meta.name) || 'config') + '-' + key(today()) + '.json';
@@ -67,7 +67,7 @@ export function pushCard() {
         <div class="banner" id="push-st" style="margin-top:8px">Проверяю состояние на сервере…</div>
         <div class="row wrap" style="margin-top:12px"><button class="btn sm p" data-a="push-test">${ic('bell')} Проверить push</button><button class="btn sm" data-a="push-sync">Синхронизировать сейчас</button><button class="btn sm ghost" data-a="push-off">Отключить</button></div>
         <div class="mu xs" style="margin-top:8px">«Проверить push»: через минуту сервер пришлёт тестовое уведомление. Сразу закройте приложение и заблокируйте телефон — если уведомление пришло, всё работает.</div>`
-      : `<div class="row wrap" style="margin-top:12px"><input class="in grow" id="push-url" type="url" placeholder="https://winter-arc-push.ваше-имя.workers.dev" style="min-width:240px"><button class="btn p" data-a="push-on">${ic('bell')} Подключить</button></div>`}`);
+      : `<div class="row wrap" style="margin-top:12px"><input class="in grow" id="push-url" type="url" value="${esc(knownServer())}" placeholder="https://winter-arc-push.ваше-имя.workers.dev" style="min-width:240px"><button class="btn p" data-a="push-on">${ic('bell')} Подключить</button></div>`}`);
 
   // Состояние push подгружается с сервера после показа раздела.
   if (pc && ps === 'ok') setTimeout(async () => { const el = $('#push-st'); if (!el) return; try { el.textContent = explainStatus(await pushStatus()); } catch (e) { el.textContent = 'Не удалось получить состояние с сервера: ' + (e.message || e); el.classList.add('bad'); } }, 0);
@@ -127,7 +127,7 @@ on({
   },
   'push-test': async () => { try { await pushTest(); toast('Тестовое push придёт примерно через минуту. Закройте приложение и заблокируйте телефон.', 'ok'); } catch (e) { toast(e.message || String(e), 'bad'); } UI.render(); },
   'push-sync': async () => { try { const n = await pushSync(true); toast(`Синхронизировано: ${n}`, 'ok'); } catch (e) { toast(e.message || String(e), 'bad'); } UI.render(); },
-  'push-off': async () => { if (!window.confirm('Отключить push-уведомления на этом устройстве?')) return; await pushDisconnect(); toast('Push отключён'); UI.render(); },
+  'push-off': async () => { if (!window.confirm('Отключить push-уведомления на этом устройстве?')) return; await pushDisconnect(); offForever(); toast('Push отключён'); UI.render(); },
   'restore': () => $('#f-backup').click(),
   'rs-replace': () => { if (!window.confirm('Перезаписать текущий профиль данными из файла?')) return; restore(UI.modal.restore, 'replace'); closeModal(); toast('Восстановлено', 'ok'); UI.tab = 'home'; UI.render(); },
   'rs-add': () => { const r = restore(UI.modal.restore, 'add'); closeModal(); toast(`Загружено профилей: ${r.n}${r.copies ? `, из них копиями (такие уже были): ${r.copies}` : ''}`, 'ok'); UI.tab = 'home'; UI.render(); },

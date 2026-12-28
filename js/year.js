@@ -1,7 +1,7 @@
 // «Мой год»: я через год, письмо себе, экран «Год назад / сейчас» и карта года.
 // cfg.future: { a: { вопрос: ответ }, made, hab: [id привычек] }. cfg.letters: { id, made (день запечатывания, '' — черновик), open, text, say, read, s: как было }.
 // Личное: в «Друзья» и на картинку не попадает, уходит только в вашу зашифрованную синхронизацию и резервную копию.
-import { $, $$, esc, uid, key, parseKey, today, fmt, plural, toast } from './util.js';
+import { $, $$, esc, uid, key, parseKey, today, fmt, plural, timesText, toast } from './util.js';
 import { S, save } from './store.js';
 import { dayMet, dayOff, dayProgress, avgOf, bestRun } from './schedule.js';
 import { doneByDay, totals, nextYear, daysTo, before } from './totals.js';
@@ -26,8 +26,9 @@ const fut = () => S.cfg.future || { a: {}, made: '', hab: [] };
 const hasFut = f => Object.keys(f.a).length > 0;
 const futHabits = () => fut().hab.map(id => S.cfg.habits.find(h => h.id === id)).filter(Boolean);
 const MAXH = 3;
-const DAYS = [['all', 'Каждый день', [0, 1, 2, 3, 4, 5, 6]], ['work', 'По будням', [1, 2, 3, 4, 5]], ['three', 'Пн, ср, пт', [1, 3, 5]], ['week', 'Раз в неделю', [6]]];
-const guessDays = t => (/(3|три) раза|через день/i.test(t) ? 'three' : /будн/i.test(t) ? 'work' : /раз в неделю|еженедельн/i.test(t) && !/[2-9] раз/.test(t) ? 'week' : 'all');
+const DAYS = [['all', 'Каждый день', [0, 1, 2, 3, 4, 5, 6]], ['work', 'По будням', [1, 2, 3, 4, 5]], ...[1, 2, 3, 4, 5].map(n => ['w' + n, timesText(n), [0, 1, 2, 3, 4, 5, 6]])];
+const NUM = ['один', 'два', 'три', 'четыре', 'пять'];
+const guessDays = t => { const m = /(?:([1-5])|(один|два|три|четыре|пять))?\s*раза?\s+в\s+неделю/i.exec(t); return m ? 'w' + (m[1] || (m[2] ? NUM.indexOf(m[2].toLowerCase()) + 1 : 1)) : /через день/i.test(t) ? 'w3' : /будн/i.test(t) ? 'work' : /еженедельн/i.test(t) ? 'w1' : 'all'; };
 const stems = t => String(t || '').toLowerCase().replace(/ё/g, 'е').split(/[^a-zа-я0-9]+/).filter(w => w.length > 3).map(w => w.slice(0, 4));
 // Ответы → до трёх привычек: сначала «что делает регулярно», потом «как распоряжается временем». Направление — по общим словам.
 export function habitIdeas(a, n = MAXH) {
@@ -180,7 +181,7 @@ on({
       // Такая привычка уже есть — вторую не заводим, только связываем с направлением.
       const old = S.cfg.habits.find(h => h.title.trim().toLowerCase() === x.t.toLowerCase());
       if (old) { if (!old.dir) { old.dir = x.dir; linked.push(old); } ids.push(old.id); return; }
-      const h = { id: uid('h'), title: x.t.slice(0, 120), cat: 'other', days: [...DAYS.find(d => d[0] === x.days)[2]], remindAt: '', important: false, dir: x.dir, ...(x.min ? { min: x.min.slice(0, 120) } : {}) };
+      const h = { id: uid('h'), title: x.t.slice(0, 120), cat: 'other', days: [...DAYS.find(d => d[0] === x.days)[2]], ...(/^w\d$/.test(x.days) ? { week: +x.days[1], since: T() } : {}), remindAt: '', important: false, dir: x.dir, ...(x.min ? { min: x.min.slice(0, 120) } : {}) };
       S.cfg.habits.push(h); made.push(h.id); ids.push(h.id);
     });
     S.cfg.future = { ...f, hab: [...new Set([...futHabits().map(h => h.id), ...ids])].slice(0, MAXH) }; save(); closeModal(); UI.render();

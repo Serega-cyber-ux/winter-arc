@@ -80,14 +80,29 @@ const vv = typeof window !== 'undefined' ? window.visualViewport : null;
 export const scroller = () => { const m = typeof document !== 'undefined' && document.getElementById && document.getElementById('main'); return m && typeof getComputedStyle === 'function' && /auto|scroll/.test(getComputedStyle(m).overflowY) ? m : (document.scrollingElement || document.documentElement); };
 // iPhone после клавиатуры может оставить страницу сдвинутой — тогда под навигацией пустая полоса. Возвращаем на место.
 const resetPage = () => { try { const f = document.activeElement; if (scroller() !== document.scrollingElement && (window.scrollY || window.scrollX) && !(f && /INPUT|TEXTAREA|SELECT/.test(f.tagName))) window.scrollTo(0, 0); } catch (e) {} };
-const setVV = () => { try { const r = document.documentElement.style; r.setProperty('--vvh', Math.round(vv ? vv.height : innerHeight) + 'px'); r.setProperty('--vvt', Math.round(vv ? vv.offsetTop : 0) + 'px'); } catch (e) {} resetPage(); };
+// iPhone, экран «Домой»: после клавиатуры или системного окна iOS иногда оставляет окно короче экрана (873 из 932)
+// и ниже него ничего не рисует. Страница занимает столько, сколько видно, а iOS просим пересчитать размер:
+// на мгновение меняем viewport-fit. Не больше двух попыток подряд — если не помогло, панель всё равно видна целиком.
+let tries = 0, busy = false;
+function fitPage() {
+  try {
+    const f = document.activeElement, R = document.documentElement; if (busy || !R.classList.contains('pwa') || (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName))) return;
+    const h = Math.round(window.innerHeight), miss = window.screen.height - h; R.style.setProperty('--pageh', h + 'px');
+    if (!navigator.standalone || h < window.innerWidth || miss <= 0 || miss > 150) { tries = 0; return; }
+    if (tries >= 2) return; tries++; busy = true;
+    const m = document.querySelector('meta[name=viewport]'), was = m.content; m.content = was.replace('viewport-fit=cover', 'viewport-fit=auto');
+    setTimeout(() => { m.content = was; setTimeout(() => { busy = false; setVV(); }, 150); }, 60);
+  } catch (e) { busy = false; }
+}
+const setVV = () => { try { const r = document.documentElement.style; r.setProperty('--vvh', Math.round(vv ? vv.height : innerHeight) + 'px'); r.setProperty('--vvt', Math.round(vv ? vv.offsetTop : 0) + 'px'); } catch (e) {} fitPage(); resetPage(); };
 try { ['focusout', 'visibilitychange'].forEach(ev => document.addEventListener(ev, () => setTimeout(setVV, 60))); window.addEventListener('pageshow', setVV); window.addEventListener('orientationchange', () => setTimeout(setVV, 300)); } catch (e) {}
 setVV();
 // Приложение с экрана «Домой»: страница во весь экран (css: html.pwa), см. tests/navlayout.test.js.
 try { document.documentElement.classList.toggle('pwa', !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches))); } catch (e) {}
+setVV(); try { window.addEventListener('resize', setVV); } catch (e) {}
 // После системного окна («Название темы», подтверждения) окно снова в фокусе — вернуть размеры и положение.
 try { window.addEventListener('focus', () => setTimeout(setVV, 60)); } catch (e) {}
-try { if (vv) { vv.addEventListener('resize', setVV); vv.addEventListener('scroll', setVV); } else window.addEventListener('resize', setVV); } catch (e) {}
+try { if (vv) { vv.addEventListener('resize', setVV); vv.addEventListener('scroll', setVV); } } catch (e) {}
 // Поле в окне, получившее фокус, прокручивается в середину окна — его не закроют клавиатура и кнопки.
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('focusin', e => {
   const f = e.target; if (!f || !/INPUT|TEXTAREA|SELECT/.test(f.tagName) || !f.closest('#modal .modal')) return;

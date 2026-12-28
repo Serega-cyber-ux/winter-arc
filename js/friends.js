@@ -153,7 +153,7 @@ async function refreshOne(st) {
 export const titleOf = st => st.title || cut((st.list || []).filter(m => m.ok && !m.me).map(m => m.n).join(', '), 24) || (st.wait ? 'Заявка' : 'Новая группа');
 
 /* ---------- карточка в «Сезоне» ---------- */
-const srvDefault = () => { for (const [k, f] of [['wa3:push', 'url'], ['wa3:sync', 'server']]) try { const v = JSON.parse(localStorage.getItem(k)); if (v && v[f]) return v[f]; } catch (e) { /* нет */ } return (group() || {}).server || ''; };
+const srvDefault = () => { for (const [k, f] of [['wa3:push', 'url'], ['wa3:sync', 'server']]) try { const v = JSON.parse(localStorage.getItem(k)); if (v && v[f]) return v[f]; } catch (e) { /* нет */ } return (group() || {}).server || S.cfg.srv || ''; };
 const short = k => fmt(parseKey(k), { day: 'numeric', month: 'short' });
 const PRIV = 'Сколько показывать друзьям, каждый выбирает сам. Дневник, заметки, цели и трекеры не отправляются никогда.';
 // В карточке и в окне — разные id: окно открывается поверх карточки.

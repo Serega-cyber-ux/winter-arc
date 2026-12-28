@@ -1,6 +1,6 @@
 // Формы и окна: регулярные и разовые дела, задачи (с проверкой пересечений), цели, привычки,
 // окно дня, предпросмотр автопланирования. Все изменения проходят через save().
-import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKey, mins, hhmm, fmt, toast, normRemind, normRepeat, plural } from './util.js';
+import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKey, mins, hhmm, fmt, toast, normRemind, normRepeat, plural, timesText } from './util.js';
 import { REMIND_OPTS, pastReminders } from './remind.js';
 import { notifyState } from './alarm.js';
 import { dirField, readDir, minField, readMin } from './dirs.js';
@@ -338,7 +338,9 @@ function habitForm(h = {}) {
   const n = !h.id;
   openModal(`${formHead(n ? 'Новая привычка' : 'Привычка', n ? '' : 'del-habit', h.id)}<input type="hidden" id="m-id" value="${esc(h.id || '')}">
   <label class="fl" for="m-title">Привычка</label><input class="in" id="m-title" value="${esc(h.title || '')}" maxlength="120" autofocus>
-  <div class="fl">Дни</div><div id="m-days">${dayChips(h.days || [0, 1, 2, 3, 4, 5, 6], 'm-day')}</div>
+  <label class="fl" for="m-week">Как часто</label><select class="in" id="m-week" data-c="h-week"><option value="">По дням недели</option>${[1, 2, 3, 4, 5, 6].map(i => `<option value="${i}"${h.week === i ? ' selected' : ''}>${timesText(i)}, в любые дни</option>`).join('')}</select>
+  <div id="h-days"${h.week ? ' hidden' : ''}><div class="fl">Дни</div><div id="m-days">${dayChips(h.days || [0, 1, 2, 3, 4, 5, 6], 'm-day')}</div></div>
+  <div class="mu xs" id="h-weekn" style="margin-top:6px"${h.week ? '' : ' hidden'}>Дни выбираете по ходу недели. Процент дня снизится, только если успеть уже нельзя. Напоминание, если поставите, приходит каждый день, пока не наберёте нужное число раз.</div>
   ${minField(h)}${dirField(h)}
   <div class="grid g2"><div><label class="fl" for="m-cat">Категория</label><select class="in" id="m-cat">${catOptions(h.cat || 'other')}</select></div>${isOn('notify') ? `<div><label class="fl" for="m-hra">Напомнить в</label><input class="in" type="time" id="m-hra" value="${esc(h.remindAt || '')}"></div>` : ''}</div>
   ${isOn('notify') ? `<div class="mu xs" style="margin-top:6px">В дни привычки в это время придёт «Пора: ${esc(h.title || 'привычка')}». Если привычка уже отмечена — не придёт. Пусто — без напоминания.</div>
@@ -349,11 +351,14 @@ on({
   'new-habit': () => habitForm(),
   'edit-habit': el => { const h = findIn('habits', el.dataset.v); if (h) habitForm(h); },
   'save-habit': () => {
-    const id = val('m-id'), title = val('m-title'), days = chosenDays();
+    const id = val('m-id'), title = val('m-title'), week = +val('m-week') || 0, days = week ? [0, 1, 2, 3, 4, 5, 6] : chosenDays();
     if (!title) return err('Введите привычку.', 'm-title'); if (!days.length) return err('Выберите хотя бы один день.', 'm-days');
     const h = id && findIn('habits', id), keep = !isOn('notify');
     const remindAt = keep ? (h ? h.remindAt : '') : val('m-hra'); if (remindAt && !isTime(remindAt)) return err('Время напоминания указано неверно.', 'm-hra');
-    const data = { title, days, cat: val('m-cat'), remindAt, important: keep ? !!(h && h.important) : !!($('#m-imp') && $('#m-imp').checked) }; const x = h ? Object.assign(h, data) : { id: uid('h'), ...data }; readDir(x); readMin(x); if (!h) S.cfg.habits.push(x);
+    const data = { title, days, cat: val('m-cat'), remindAt, important: keep ? !!(h && h.important) : !!($('#m-imp') && $('#m-imp').checked) }; const was = h && h.week, x = h ? Object.assign(h, data) : { id: uid('h'), ...data };
+    // Счёт раз — с сегодняшнего дня; сменили только число — с начала этой недели. Прошлые недели не пересчитываются.
+    if (!week) { delete x.week; delete x.since; } else if (week !== was) { const m = key(weekStart(today())); x.since = was ? (x.since > m ? x.since : m) : key(today()); x.week = week; }
+    readDir(x); readMin(x); if (!h) S.cfg.habits.push(x);
     save(); closeModal(); toast('Сохранено', 'ok'); rerender();
   },
   'del-habit': el => { if (!ask('Удалить привычку? Отметки по ней останутся в истории.')) return; S.cfg.habits = S.cfg.habits.filter(h => h.id !== el.dataset.v); save(); closeModal(); rerender(); }
@@ -361,6 +366,7 @@ on({
 
 /* ---------- изменения через поля (data-c) ---------- */
 export const CHANGES = {
+  'h-week': el => { const d = $('#h-days'), n = $('#h-weekn'); d.hidden = !!el.value; n.hidden = !el.value; },
   'show-free': el => { UI.showFree = el.checked; rerender(); },
   'goal-progress': el => { const g = findIn('goals', el.dataset.v); if (g) { g.progress = +el.value; g.touched = Date.now(); save(); rerender(); } },
   'day-note': el => { const lg = dayLog(el.dataset.d, true); lg.note = el.value.slice(0, 1000); save(); toast('Заметка сохранена', 'ok'); },

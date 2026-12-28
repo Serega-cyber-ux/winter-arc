@@ -1,8 +1,8 @@
 // Основные разделы: главная, расписание, календарь, цели, привычки, задачи, статистика.
-import { esc, key, parseKey, today, addDays, weekStart, fmt, mins, hhmm, pct, daysText, plural, WD_SHORT, WD_LONG, WD_ORDER, normRemind } from './util.js';
+import { esc, key, parseKey, today, addDays, weekStart, fmt, mins, hhmm, pct, daysText, timesText, plural, WD_SHORT, WD_LONG, WD_ORDER, normRemind } from './util.js';
 import { remindLabel } from './remind.js';
 import { S, save, cat, dayLog, hasPersonalData, legacyData, TYPES, HORIZONS, PRIORITY } from './store.js';
-import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, streakInfo, taskHours, itemRange, dayHabits, habitDue, movedFrom, dayOff, setDayOff, noData, avgOf, AVG_NAME, AVG_NOTE } from './schedule.js';
+import { dayItems, itemState, counts, dayProgress, dayLoad, freeSlots, seasonInfo, streak, streakInfo, taskHours, itemRange, dayHabits, optHabits, flexOn, weekState, habitDue, movedFrom, dayOff, setDayOff, noData, avgOf, AVG_NAME, AVG_NOTE } from './schedule.js';
 import { needsStart, startCard, hintCard, firstWinCard } from './start.js';
 import { praiseCard } from './praise.js';
 import { later, quiet } from './asks.js';
@@ -89,12 +89,14 @@ function dayPlan(k) {
   ${planActs(k)}${dayOff(k) || noData(k) ? '' : offBar(k)}</div>`;
 }
 
+// «1 из 3 на этой неделе» — у привычки без точных дней.
+const weekTag = (h, k) => { if (!flexOn(h, k)) return ''; const s = weekState(h, k), ok = s.done >= s.need; return `<span class="tag ${ok ? 'ok' : ''}">${s.done} из ${s.need} за неделю</span>`; };
 function habitsCard(k, home = false) {
   if (!isOn('habits') || (home && !isOn('h-habits'))) return '';
-  const H = dayHabits(k), lg = dayLog(k);
+  const D = dayHabits(k), O = optHabits(k), lg = dayLog(k), at = h => S.cfg.habits.indexOf(h), H = O.length || D.some(h => flexOn(h, k)) ? [...D, ...O].sort((a, b) => at(a) - at(b)) : D;
   if (!H.length && !S.cfg.habits.length) return '';
-  return `<div class="card"${home ? ' id="home-habits"' : ''}><div class="card-h"><h2>Привычки</h2><div class="row"><span class="mu sm">${H.filter(h => lg.h[h.id]).length} из ${H.length}</span>${home ? rmX('h-habits') : ''}</div></div>
-  ${H.length ? H.map(h => `<div class="habit tap" data-a="tog-habit" data-v="${esc(h.id)}" data-d="${k}">${catDot(h.cat)}<div class="grow">${esc(h.title)}${minTag(k, h) || dirTag(h) ? `<div class="meta">${minTag(k, h)}${dirTag(h)}</div>` : ''}</div><button class="ck ${lg.h[h.id] ? 's1' : ''}" data-a="tog-habit" data-v="${esc(h.id)}" data-d="${k}" aria-label="${lg.h[h.id] ? 'Сделано' : 'Отметить'}: ${esc(h.title)}">${lg.h[h.id] ? TICK : ''}</button></div>`).join('') : '<div class="mu sm">На этот день привычек нет.</div>'}</div>`;
+  return `<div class="card"${home ? ' id="home-habits"' : ''}><div class="card-h"><h2>Привычки</h2><div class="row"><span class="mu sm">${D.length ? `${D.filter(h => lg.h[h.id]).length} из ${D.length}` : ''}</span>${home ? rmX('h-habits') : ''}</div></div>
+  ${H.length ? H.map(h => `<div class="habit tap" data-a="tog-habit" data-v="${esc(h.id)}" data-d="${k}">${catDot(h.cat)}<div class="grow">${esc(h.title)}${minTag(k, h) || dirTag(h) || flexOn(h, k) ? `<div class="meta">${weekTag(h, k)}${minTag(k, h)}${dirTag(h)}</div>` : ''}</div><button class="ck ${lg.h[h.id] ? 's1' : ''}" data-a="tog-habit" data-v="${esc(h.id)}" data-d="${k}" aria-label="${lg.h[h.id] ? 'Сделано' : 'Отметить'}: ${esc(h.title)}">${lg.h[h.id] ? TICK : ''}</button></div>`).join('') : '<div class="mu sm">На этот день привычек нет.</div>'}</div>`;
 }
 
 /* ---------- главная ---------- */
@@ -268,8 +270,8 @@ export function viewHabits() {
   const c = S.cfg, T = key(today()), w = today().getDay();
   let h = head('Привычки', 'Отмечайте каждый день — серия и процент выполнения считаются автоматически.', `<button class="btn p" data-a="new-habit">${ic('plus')} Привычка</button>${rmBtn('habits')}`);
   if (!c.habits.length) return h + `<div class="card">${emptyBox('habit', 'Привычек пока нет.', `<button class="btn p" data-a="new-habit">${ic('plus')} Добавить привычку</button>`)}</div>`;
-  h += `<div class="card">${c.habits.map(hb => { const s = habitStats(hb), on = dayLog(T).h[hb.id], due = hb.days.includes(w); const dots = Array.from({ length: 14 }, (_, i) => { const d = addDays(today(), i - 13); return `<i class="${dayLog(key(d)).h[hb.id] ? 'on' : habitDue(hb, key(d)) ? '' : 'off'}" title="${esc(fmt(d, { day: 'numeric', month: 'short' }))}"></i>`; }).join('');
-    return `<div class="habit" style="padding:12px 0">${catDot(hb.cat)}<div class="grow"><div style="font-weight:600">${esc(hb.title)}</div>${dirTag(hb) || minOf(hb) ? `<div class="meta">${dirTag(hb)}${minOf(hb) ? `<span class="tag">минимум: ${esc(hb.min)}</span>` : ''}</div>` : ''}<div class="mu xs">${hb.remindAt && isOn('notify') ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(hb.remindAt)}</span> ` : ''}${esc(daysText(hb.days))} · за 30 дней ${s.rate}% · серия ${s.cur} · лучшая ${s.best}</div><div class="hdots" style="margin-top:6px">${dots}</div></div>
+  h += `<div class="card">${c.habits.map(hb => { const s = habitStats(hb), on = dayLog(T).h[hb.id], due = hb.week || hb.days.includes(w); const dots = Array.from({ length: 14 }, (_, i) => { const d = addDays(today(), i - 13); return `<i class="${dayLog(key(d)).h[hb.id] ? 'on' : habitDue(hb, key(d)) ? '' : 'off'}" title="${esc(fmt(d, { day: 'numeric', month: 'short' }))}"></i>`; }).join('');
+    return `<div class="habit" style="padding:12px 0">${catDot(hb.cat)}<div class="grow"><div style="font-weight:600">${esc(hb.title)}</div>${dirTag(hb) || minOf(hb) || hb.week ? `<div class="meta">${weekTag(hb, T)}${dirTag(hb)}${minOf(hb) ? `<span class="tag">минимум: ${esc(hb.min)}</span>` : ''}</div>` : ''}<div class="mu xs">${hb.remindAt && isOn('notify') ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(hb.remindAt)}</span> ` : ''}${hb.week ? timesText(hb.week) : esc(daysText(hb.days))} · за 30 дней ${s.rate}% · серия ${s.cur} · лучшая ${s.best}</div><div class="hdots" style="margin-top:6px">${dots}</div></div>
       <button class="ib" data-a="edit-habit" data-v="${esc(hb.id)}" aria-label="Изменить">${ic('edit')}</button>${due ? `<button class="ck ${on ? 's1' : ''}" data-a="tog-habit" data-v="${esc(hb.id)}" data-d="${T}" aria-label="Отметить за сегодня">${on ? TICK : ''}</button>` : '<span class="tag">не сегодня</span>'}</div>`; }).join('')}</div>`;
   return h;
 }

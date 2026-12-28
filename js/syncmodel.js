@@ -7,7 +7,7 @@
 // c/<id>/l/<день>/<поле>[/<id>]. Плюс d/<устройство> (название устройства и его push) и x/join (подключение).
 export const LOCAL_FEATURES = ['notify', 'push', 'iphone'];
 export const COLLS = ['schedule', 'events', 'goals', 'habits', 'tasks', 'dirs', 'months', 'audits', 'letters', 'gone'];
-const SINGLE = ['profile', 'categories', 'priorities', 'rules', 'notes', 'templates', 'trackers', 'review', 'hist', 'run', 'future'];
+const SINGLE = ['profile', 'categories', 'priorities', 'rules', 'notes', 'templates', 'trackers', 'review', 'hist', 'run', 'future', 'srv'];
 const LOG_MAP = ['s', 'h', 't', 'fz', 'mv', 'bg', 'm']; // поля дня с отдельной записью на каждый пункт
 const LOG_ONE = ['note', 'j', 'f', 'off', 'ok', 'low'];
 const E = encodeURIComponent, D = decodeURIComponent;
@@ -119,7 +119,7 @@ export const hasData = sm => sm.some(x => x.counts.length || x.days);
 
 // Описание записи для истории: что это и в какой конфигурации.
 const KIND = { schedule: 'Регулярное дело', events: 'Разовое дело', tasks: 'Задача', habits: 'Привычка', goals: 'Цель', dirs: 'Направление', months: 'Итог месяца', audits: 'Аудит времени', letters: 'Письмо себе', gone: 'Сделанное раньше' };
-const FIELD = { profile: 'Профиль', categories: 'Категории', priorities: 'Приоритеты', rules: 'Правила дня', notes: 'Заметки', templates: 'Шаблоны дня', trackers: 'Трекеры', run: 'Серия', future: 'Я через год', review: 'Обзор недели', hist: 'История дней', settings: 'Настройки', focus: 'Таймер фокуса', features: 'Функции' };
+const FIELD = { profile: 'Профиль', categories: 'Категории', priorities: 'Приоритеты', rules: 'Правила дня', notes: 'Заметки', templates: 'Шаблоны дня', trackers: 'Трекеры', run: 'Серия', future: 'Я через год', srv: 'Адрес сервера', review: 'Обзор недели', hist: 'История дней', settings: 'Настройки', focus: 'Таймер фокуса', features: 'Функции' };
 const DAYF = { s: 'отметка дела', h: 'отметка привычки', t: 'трекер', fz: 'время фокуса', mv: 'перенос', bg: 'значок', m: 'минимум', ok: 'день засчитан', low: 'минимальный день', note: 'заметка дня', j: 'дневник', f: 'снимок дня', off: 'отдых, болезнь или нет данных' };
 export function describe(key, v) {
   if (key.startsWith('d/')) return 'Устройство';

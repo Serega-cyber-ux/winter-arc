@@ -15,7 +15,8 @@
     "e2e:now": "node tests/e2e/now.cjs",
     "e2e:grow": "node tests/e2e/grow.cjs",
     "e2e:month": "node tests/e2e/month.cjs",
-    "e2e:year": "node tests/e2e/year.cjs"
+    "e2e:year": "node tests/e2e/year.cjs",
+    "e2e:week": "node tests/e2e/week.cjs"
   },
   "engines": {
     "node": ">=20"

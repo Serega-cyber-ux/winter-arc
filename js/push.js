@@ -2,7 +2,7 @@
 // Приложение подписывается на push в браузере и отправляет на сервер список ближайших напоминаний
 // (на 14 дней вперёд) — после каждого изменения данных, при открытии и раз в несколько часов.
 // На сервер уходят только названия и время напоминаний, без остальных данных конфигурации.
-import { S, onChange } from './store.js';
+import { S, onChange, save } from './store.js';
 import { remindersBetween, reminderHead, reminderBody, pushTitle, pushText } from './remind.js';
 import { streak, dayProgress } from './schedule.js';
 import { key } from './util.js';
@@ -69,7 +69,7 @@ export async function pushConnect(url) {
   let sub = await reg.pushManager.getSubscription();
   if (sub && !sameKey(sub.options && sub.options.applicationServerKey, appKey)) { await sub.unsubscribe(); sub = null; }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
-  const old = pushCfg();
+  const old = pushCfg(); keepServer(url); try { localStorage.removeItem('wa3:push-no'); } catch (e) { /* нет хранилища */ }
   setCfg({ url, device: (old && old.device) || randomHex(16), akey: (old && old.akey) || randomHex(16), last: 0, error: '' });
   return pushSync(true);
 }
@@ -146,7 +146,16 @@ export async function pushTest() { try { localStorage.setItem(TEST, String(Date.
 let timer = null;
 export function scheduleSync() { if (!pushCfg()) return; dirty = true; clearTimeout(timer); timer = setTimeout(() => pushSync(), 400); }
 function flush() { if (dirty && pushCfg()) { clearTimeout(timer); pushSync(false, true); } }
+// Адрес сервера лежит и в данных профиля: есть в резервной копии и синхронизации, поэтому не теряется вместе с подключением.
+function keepServer(url) { if (S.cfg && url && S.cfg.srv !== url) { S.cfg.srv = url; save(); } }
+export function knownServer() { const c = pushCfg(); if (c && c.url) return c.url; if (S.cfg && S.cfg.srv) return S.cfg.srv; try { return (JSON.parse(localStorage.getItem('wa3:sync')) || {}).server || ''; } catch (e) { return ''; } }
+// Сервер известен, а это устройство к нему не подключено: 'off' — подключения нет, 'lost' — браузер забыл подписку.
+export function pushLost() {
+  if (!isOn('push') || pushSupport() !== 'ok' || !knownServer()) return '';
+  const c = pushCfg(); return !c ? 'off' : /Подписка браузера/.test(c.error || '') ? 'lost' : '';
+}
 export function initPush() {
+  { const c = pushCfg(); if (c) keepServer(c.url); }
   onChange(() => scheduleSync());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') return flush();

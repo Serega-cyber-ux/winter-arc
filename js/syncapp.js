@@ -51,7 +51,7 @@ export function initSync() {
 /* ---------- раздел «Синхронизация» ---------- */
 const ago = t => { if (!t) return 'ещё не было'; const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'только что' : m < 60 ? m + ' мин назад' : fmt(new Date(t), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
 export function syncCard() {
-  const s = sync.state(), p = pushCfg(), srv = (s && s.server) || (p && p.url) || '';
+  const s = sync.state(), p = pushCfg(), srv = (s && s.server) || (p && p.url) || S.cfg.srv || '';
   const head = `<div class="card" id="sync"><div class="card-h"><div><h2>Синхронизация</h2><div class="mu xs" style="margin-top:3px">Телефон и компьютер с одними и теми же данными через ваш сервер. Всё шифруется на устройстве кодом синхронизации: сервер не может прочитать ни названий, ни дат, ни отметок.</div></div>${s && s.on ? '<span class="tag ok">включена</span>' : '<span class="tag">выключена</span>'}</div>`;
   if (!s || !s.on) return head + `
     <label class="fl" for="sy-srv">Адрес сервера</label><input class="in" id="sy-srv" value="${esc(srv)}" placeholder="https://…workers.dev" inputmode="url" autocomplete="off">

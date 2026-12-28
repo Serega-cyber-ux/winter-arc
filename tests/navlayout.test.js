@@ -51,7 +51,7 @@ test('после закрытия окна и клавиатуры страни�
 // укорачивается, и под нижней панелью остаётся пустая полоса. Высота страницы — весь экран (lvh), а не 100%.
 test('приложение с экрана «Домой»: высота страницы — весь экран, полоса под панелью не появляется', async () => {
   const pwa = rule(MOBILE, 'html.pwa body');
-  assert.match(pwa, /height:100lvh/, 'в приложении с экрана «Домой» страница — во весь экран');
+  assert.match(pwa, /height:var\(--pageh,100lvh\)/, 'страница — сколько видно на самом деле, а до замера — весь экран');
   assert.match(pwa, /bottom:auto/, 'нижний край не привязан к видимой области');
   const ui = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
   assert.match(ui, /navigator\.standalone/, 'iPhone: приложение с экрана «Домой» распознаётся');
