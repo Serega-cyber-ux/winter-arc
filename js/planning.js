@@ -6,9 +6,10 @@ import { findTime, guessCat, guessType, tidy } from './parse.js';
 import { parseQuick, quickSummary } from './quick.js';
 import { addQuick, doubt } from './quicksave.js';
 import { repeatText } from './recur.js';
+import { clash } from './tomorrow.js';
 import { isOn } from './features.js';
 import { rmX } from './featureui.js';
-import { shownIds } from './comeback.js';
+import { shownIds, spreadDays } from './comeback.js';
 import { UI, on, ACTIONS, toastUndo, openModal, closeModal, catDot } from './ui.js';
 import { taskForm, schedForm } from './forms.js';
 import { ic } from './icons.js';
@@ -113,17 +114,24 @@ export function carryCard() {
   const hasTasks = r.old.length + r.tasks.length > 0;
   return `<div class="card carry"><div class="card-h"><div><h2>Не сделано</h2><div class="mu xs" style="margin-top:3px">${[r.tasks.length + r.events.length ? `сегодня осталось: ${r.tasks.length + r.events.length}` : '', r.old.length ? `из пропущенного плана: ${r.old.length}` : ''].filter(Boolean).join(' · ')}</div></div>${rmX('carry')}</div>
     <div>${list.slice(0, 8).join('')}${list.length > 8 ? `<div class="mu xs">и ещё ${list.length - 8}</div>` : ''}</div>
-    <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn p sm" data-a="carry" data-v="tomorrow">${ic('right')} Всё на завтра</button>${hasTasks && isOn('autoplan') ? `<button class="btn sm" data-a="carry" data-v="slots">${ic('bolt')} Задачи — в свободные окна</button>` : ''}</div>
-    <div class="mu xs" style="margin-top:6px">Задачи переносятся с тем же временем, разовые дела — на завтра в то же время. Регулярные дела не переносятся.${hasTasks && isOn('autoplan') ? ' «В свободные окна» — планировщик сам найдёт время начиная с завтра.' : ''}</div></div>`;
+    <div class="row wrap" style="margin-top:10px;gap:8px"><button class="btn p sm" data-a="carry" data-v="tomorrow">${ic('right')} Всё на завтра</button>${n > 1 ? `<button class="btn sm" data-a="carry" data-v="spread">${ic('cal')} Разнести по дням</button>` : ''}${hasTasks && isOn('autoplan') ? `<button class="btn sm" data-a="carry" data-v="slots">${ic('bolt')} Задачи — в свободные окна</button>` : ''}</div>
+    <div class="mu xs" style="margin-top:6px">Задачи переносятся с тем же временем, разовые дела — на завтра в то же время. Регулярные дела не переносятся.${n > 1 ? ` «Разнести по дням» — не больше двух в день начиная ${r.evening ? 'с завтра' : 'с сегодня'}, важное раньше.` : ''}${hasTasks && isOn('autoplan') ? ' «В свободные окна» — планировщик сам найдёт время начиная с завтра.' : ''}</div></div>`;
 }
+const T_ = () => key(today());
 function carry(mode, onlyOld) {
   const r = carryItems(), c = S.cfg, tm = key(addDays(today(), 1));
   const tasks = onlyOld ? r.old : [...r.tasks, ...r.old], events = onlyOld ? [] : r.events;
   if (!tasks.length && !events.length) { toast('Переносить нечего'); return; }
-  const undo = { tasks: tasks.map(t => ({ id: t.id, plan: t.plan ? { ...t.plan } : null })), events: events.map(e => ({ id: e.id, date: e.date })) };
+  const undo = { tasks: tasks.map(t => ({ id: t.id, plan: t.plan ? { ...t.plan } : null })), events: events.map(e => ({ id: e.id, date: e.date, start: e.start, end: e.end })) };
   let moved = 0, free = 0;
-  events.forEach(e => { e.date = tm; moved++; });
-  if (mode === 'slots') {
+  if (mode === 'spread') {
+    // Вечером — с завтрашнего дня, днём — с сегодняшнего. Время занято или уже прошло — ставим без времени.
+    const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes(), D = spreadDays([...tasks.map(t => ({ kind: 'task', id: t.id, d: t.plan ? t.plan.date : T_() })), ...events.map(e => ({ kind: 'event', id: e.id, d: e.date }))], addDays(today(), r.evening ? 1 : 0));
+    const bad = (k, x, kind, s) => !!s && ((k === T_() && mins(s) <= nowM) || !!clash(k, x, kind));
+    tasks.forEach(t => { const k = D[t.id], s = t.plan ? t.plan.start : ''; t.plan = { date: k, start: s }; if (bad(k, t, 'task', s)) t.plan.start = ''; moved++; });
+    events.forEach(e => { e.date = D[e.id]; if (bad(e.date, e, 'event', e.start)) e.start = e.end = ''; moved++; });
+  } else events.forEach(e => { e.date = tm; moved++; });
+  if (mode === 'spread') { /* уже разнесли */ } else if (mode === 'slots') {
     const pr = autoPlan(14, { only: tasks.map(t => t.id), from: 1 });
     pr.res.forEach(x => { x.task.plan = x.plan; moved++; });
     pr.skipped.forEach(x => { x.task.plan = null; free++; });
@@ -137,7 +145,7 @@ on({
   'carry-undo': () => {
     const u = UI.carryUndo; if (!u) return; const c = S.cfg;
     u.tasks.forEach(x => { const t = c.tasks.find(y => y.id === x.id); if (t) t.plan = x.plan; });
-    u.events.forEach(x => { const e = c.events.find(y => y.id === x.id); if (e) e.date = x.date; });
+    u.events.forEach(x => { const e = c.events.find(y => y.id === x.id); if (e) Object.assign(e, { date: x.date, start: x.start, end: x.end }); });
     UI.carryUndo = null; save(); toast('Перенос отменён'); UI.render();
   }
 });

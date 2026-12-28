@@ -1,6 +1,7 @@
 // Честный итог месяца: пять вопросов, рядом — факты за месяц, в конце одно изменение на следующий.
 // Хранится в cfg.months: { id: 'ГГГГ-ММ', a: { вопрос: ответ }, change, done: день, skip, f: числа на день завершения }.
 // chk: [{ d: день, v: 'yes' | 'part' | 'no', t: прежний текст, если упростили }] — раз в неделю: держится ли изменение.
+// hab — привычка, которой стало изменение.
 // Ответы личные: остаются на устройстве, уходят только в вашу зашифрованную синхронизацию и резервную копию.
 import { $, $$, esc, key, parseKey, today, addDays, fmt, plural, toast } from './util.js';
 import { S, save, dayLog } from './store.js';
@@ -89,9 +90,11 @@ export function heldText(r) {
   const L = (r && r.chk) || [], n = v => L.filter(x => x.v === v).length; if (!L.length) return '';
   return `Держалось: ${n('yes')} из ${L.length} ${plural(L.length, 'проверки', 'проверок', 'проверок')}${n('part') ? `, частично: ${n('part')}` : ''}`;
 }
+// Привычка, которой стало изменение; удалили её — снова можно добавить.
+const habOf = r => (r.hab && S.cfg.habits.find(h => h.id === r.hab)) || null;
 export function changeCard() {
-  if (!isOn('month')) return ''; const c = currentChange(); if (!c || changeAsk()) return ''; const last = (rec(c.id).chk || []).slice(-1)[0];
-  return `<div class="card" id="month-change"><div class="card-h"><h2>Одно изменение: ${esc(name(c.on, false))}</h2>${rmX('month')}</div><div>${esc(c.text)}</div>${last ? `<div class="mu xs" style="margin-top:4px">${esc(dm(last.d))}: ${last.t ? 'упростили' : HELD[last.v]}</div>` : ''}</div>`;
+  if (!isOn('month')) return ''; const c = currentChange(); if (!c || changeAsk()) return ''; const last = (rec(c.id).chk || []).slice(-1)[0], hab = habOf(rec(c.id));
+  return `<div class="card" id="month-change"><div class="card-h"><h2>Одно изменение: ${esc(name(c.on, false))}</h2>${rmX('month')}</div><div>${esc(c.text)}</div>${last ? `<div class="mu xs" style="margin-top:4px">${esc(dm(last.d))}: ${last.t ? 'упростили' : HELD[last.v]}</div>` : ''}${!isOn('habits') ? '' : hab ? `<div class="mu xs" style="margin-top:4px">Отмечается в «Привычках»</div>` : `<button class="btn sm" style="margin-top:10px" data-a="ch-habit" data-v="${esc(c.id)}">${ic('habit')} Сделать привычкой</button>`}</div>`;
 }
 export function monthStats() {
   if (!isOn('month')) return ''; const L = list().filter(x => x.done).sort((a, b) => b.id.localeCompare(a.id)), m = monthOf(T()), cur = rec(m);
@@ -138,7 +141,7 @@ on({
   'ch-ok': () => {
     const r = rec($('#ch-id').value), t = $('#ch-new').value.trim().slice(0, 200), x = r && (r.chk || []).slice(-1)[0]; if (!r || !x) return closeModal();
     if (!t) { $('#ch-new').focus(); return; } if (t === r.change) return closeModal();
-    const was = r.change; x.t = was; r.change = t; save(); closeModal(); UI.render(); toastUndo('Стало проще.', () => { const q = rec(r.id), y = q && (q.chk || []).slice(-1)[0]; if (!q) return; if (y) delete y.t; q.change = was; save(); UI.render(); });
+    const was = r.change, h = habOf(r), ren = h && h.title === was.slice(0, 120); x.t = was; r.change = t; if (ren) h.title = t.slice(0, 120); save(); closeModal(); UI.render(); toastUndo(ren ? 'Стало проще. Привычку тоже переименовали.' : 'Стало проще.', () => { const q = rec(r.id), y = q && (q.chk || []).slice(-1)[0]; if (!q) return; if (y) delete y.t; q.change = was; const g = ren && habOf(q); if (g) g.title = was.slice(0, 120); save(); UI.render(); });
   },
   'mo-open': el => open_(el.dataset.v),
   'mo-go': el => { keep(); open_(el.dataset.v); },
