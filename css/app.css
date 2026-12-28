@@ -517,3 +517,6 @@ details.feat-g>summary .mu{text-transform:none;letter-spacing:0;font-weight:400}
 .ymap i,.ykey i{display:block;border-radius:2px;background:var(--border)}i.y1{background:color-mix(in srgb,var(--accent) 45%,var(--surface))!important}i.y2{background:var(--accent)!important}i.yo{background:none!important;box-shadow:inset 0 0 0 1px var(--muted)}.ymap i.yx{opacity:.35}
 .ykey{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px}.ykey span{display:flex;align-items:center;gap:6px}.ykey i{width:10px;height:10px}
 .yr-t,.yr-l{overflow-wrap:anywhere;white-space:pre-line}.yr-l{margin-top:10px;line-height:1.55}.yr-d{padding:8px 0}.yr-d .bar{margin-top:6px}.yr-d .row,.yr-h .row{gap:10px}.yr-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+/* Последние недели привычки «N раз в неделю» */
+.hweeks{display:flex;gap:4px;margin-top:8px}.hweeks i{flex:0 1 26px;height:24px;display:grid;place-items:center;border-radius:7px;font-style:normal;background:var(--surface2);color:var(--muted);border:1px solid transparent}
+.hweeks i.ok{background:color-mix(in srgb,var(--ok) 32%,var(--surface2));color:var(--text)}.hweeks i.now{border:1px dashed var(--muted)}.hweeks i.off{opacity:.6}
