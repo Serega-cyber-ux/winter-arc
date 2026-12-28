@@ -506,3 +506,9 @@ details.feat-g>summary .mu{text-transform:none;letter-spacing:0;font-weight:400}
 .mood{display:flex;align-items:center;gap:12px;padding-block:10px}.habit .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .tag.dir{color:var(--accent2);background:color-mix(in srgb,var(--accent2) 14%,transparent)}.dirc h2,.dirc .sm{overflow-wrap:anywhere}.dirc .acts2{margin-top:12px}#dir-arch .card{margin-top:12px}
 .empty .btn .icon{color:inherit;width:18px;height:18px;margin:0}
+/* Итог месяца, аудит времени, действие или подготовка */
+.apbar{display:flex;gap:3px;height:10px;margin:10px 0 8px}.apbar i,.apbar u{display:block;border-radius:99px;min-width:0;background:var(--accent)}.apbar u{background:var(--muted);opacity:.5}
+.mo-n{gap:6px;margin-top:6px}.mo-n .ib:disabled{opacity:.3}.mo-q{display:block;font-weight:700}.mo-f{display:grid;gap:3px;margin:8px 0 10px;padding-left:10px;border-left:2px solid var(--border);font-size:13px;color:var(--muted);overflow-wrap:anywhere}.mo-c{margin-top:2px;overflow-wrap:anywhere}
+.acts2:empty{display:none}
+.au-r{padding:10px 0;border-top:1px solid var(--border)}.au-r .row{gap:8px;margin-bottom:8px}.au-r b{overflow-wrap:anywhere;min-width:0}.au-r select.in.t{width:auto;flex:none}#au-ideas .icon{width:14px;height:14px}
+.au-b{grid-template-columns:110px 1fr 84px}.au-b b{white-space:nowrap;text-align:right}.au-joy .bar i{background:var(--accent2)}.au-habit .bar i{background:var(--warn)}

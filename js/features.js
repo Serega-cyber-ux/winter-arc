@@ -19,6 +19,8 @@ export const FEATURES = [
     data: c => c.schedule.length + c.events.length, wipe: c => { c.schedule = []; c.events = []; logWipe(c, 's'); }, wipeNote: 'Отметки выполнения дел за прошлые дни тоже удалятся, и проценты прошлых дней пересчитаются.' },
   { id: 'tasks', g: 'plan', name: 'Задачи', tab: 'tasks', desc: 'Задачи со сроками, приоритетами и временем выполнения.',
     data: c => c.tasks.length, wipe: c => { c.tasks = []; } },
+  { id: 'actprep', g: 'plan', name: 'Действие или подготовка', deps: ['tasks'], desc: 'Отличает дело от видео, книг и планирования, показывает соотношение за неделю. Если подготовки больше — предлагает один первый шаг.',
+    data: c => c.tasks.filter(t => t.act).length, wipe: c => { c.tasks.forEach(t => { delete t.act; }); }, wipeNote: 'Задачи останутся, удалятся только ваши поправки «действие» и «подготовка».' },
   { id: 'autoplan', g: 'plan', name: 'Автопланировщик', deps: ['tasks'], desc: 'Кнопка «Распланировать»: раскладывает задачи по свободным окнам.' },
   { id: 'habits', g: 'plan', name: 'Привычки', tab: 'habits', desc: 'Ежедневные отметки, серии и процент выполнения привычек.',
     data: c => c.habits.length, wipe: c => { c.habits = []; logWipe(c, 'h'); }, wipeNote: 'Отметки привычек за прошлые дни тоже удалятся, и проценты прошлых дней пересчитаются.' },
@@ -40,6 +42,10 @@ export const FEATURES = [
   { id: 'focus', g: 'progress', name: 'Таймер фокуса', deps: ['tasks'], desc: 'Помодоро в задаче: считает реальное время, не сбивается при сворачивании и перезапуске. В статистике — «планировал 30 мин, ушло 50».',
     data: c => Object.values(c.log).filter(d => d.fz).length, wipe: c => { Object.values(c.log).forEach(d => { delete d.fz; }); c.tasks.forEach(t => { t.spent = 0; }); c.focus.run = null; c.focus.brk = null; } },
   { id: 'review', g: 'progress', name: 'Еженедельный обзор', desc: 'Раз в неделю: что сделано, какие привычки проседают, какие цели стоят; сразу набросать план на следующую неделю.' },
+  { id: 'month', g: 'progress', name: 'Итог месяца', desc: 'Пять честных вопросов, рядом факты за месяц, в конце — одно изменение на следующий. Ответы видите только вы.',
+    data: c => c.months.length, wipe: c => { c.months = []; } },
+  { id: 'audit', g: 'progress', name: 'Аудит времени', desc: 'Один обычный день: что было с пользой, что в удовольствие, а что по привычке. Часть привычного времени можно отдать направлению.',
+    data: c => c.audits.length, wipe: c => { c.audits = []; } },
   { id: 'journal', g: 'progress', name: 'Дневник дня', tab: 'journal', desc: 'Настроение, энергия, качество сна (1–5) и часы сна. Связи с выполнением — когда данных достаточно.',
     data: c => Object.values(c.log).filter(d => d.j).length, wipe: c => { Object.values(c.log).forEach(d => { delete d.j; }); } },
   { id: 'trackers', g: 'progress', name: 'Трекеры чисел', tab: 'trackers', desc: 'Вес, рост, вода, шаги, отжимания и свои: единица, график, необязательная цель. Каждый трекер убирается отдельно.',
@@ -74,7 +80,7 @@ export const FEATURES = [
 export const FMAP = Object.fromEntries(FEATURES.map(f => [f.id, f]));
 // Режимы нового пользователя. «Просто» — основное для ежедневной работы, остальное выключено (видно в «Настройках»).
 // «Всё сразу» — всё, кроме «Свободного времени» на главной. Существующим пользователям режим не применяется.
-const SIMPLE = ['dirs', 'minimum', 'h-streak', 'schedule', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-praise', 'h-next', 'h-check', 'h-habits', 'notify', 'push'];
+const SIMPLE = ['month', 'audit', 'actprep', 'dirs', 'minimum', 'h-streak', 'schedule', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-praise', 'h-next', 'h-check', 'h-habits', 'notify', 'push'];
 export function applyMode(mode) {
   const c = S.cfg; c.profile.mode = mode === 'all' ? 'all' : 'simple'; c.features = {};
   // Пришёл по приглашению друга и вошёл в группу ещё во время старта — челлендж с друзьями остаётся включённым.

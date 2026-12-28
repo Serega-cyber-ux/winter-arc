@@ -9,6 +9,7 @@ import { ic } from './icons.js';
 import { advice } from './praise.js';
 import './share.js';
 import { previewTone, notifyState } from './alarm.js';
+import { splitReview } from './actprep.js';
 import { parseQuick } from './quick.js';
 import { addQuick } from './quicksave.js';
 import { friendsCard } from './friends.js';
@@ -247,6 +248,7 @@ function reviewModal() {
   openModal(`<div class="card-h"><div><h2>Обзор недели</h2><div class="mu sm">${esc(short(d.from))} — ${esc(short(d.to))}</div></div><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
     <div class="grid g3"><div class="stat"><b>${d.p === null ? '—' : d.p + '%'}</b><span>${AVG_NAME} · сделано ${d.done} из ${d.tot}</span></div>${isOn('tasks') ? `<div class="stat"><b>${d.tasks.length}</b><span>${plural(d.tasks.length, 'задача сделана', 'задачи сделаны', 'задач сделано')}</span></div>` : ''}${isOn('focus') ? `<div class="stat"><b>${esc(durTxt(d.focus))}</b><span>фокуса</span></div>` : ''}</div>
     ${d.tasks.length ? `<div class="prev-sec"><b>Сделано</b><div class="chips" style="margin-top:8px">${d.tasks.slice(0, 12).map(t => `<span class="chip">${esc(t.title)}</span>`).join('')}${d.tasks.length > 12 ? `<span class="mu xs">и ещё ${d.tasks.length - 12}</span>` : ''}</div></div>` : ''}
+    ${splitReview()}
     ${d.rates.length ? `<div class="prev-sec"><b>Привычки за неделю</b>${d.rates.map(x => { const w = d.habits.find(y => y.hb.id === x.hb.id), r = x.done / x.n; return `<div class="row between sm rv-r"><span class="grow">${esc(x.hb.title)}${w && w.was ? ` <span class="mu xs">было ${w.was.r}%</span>` : ''}</span><span class="tag ${r >= .8 ? 'ok' : r < .6 ? 'warn' : ''}">${x.done} из ${x.n}</span></div>`; }).join('')}</div>` : ''}
     ${d.p === null ? '' : `<div class="prev-sec rv-w">${ic(d.p >= 60 ? 'flame' : 'bolt')}<span class="sm">${d.p >= 80 ? 'Сильная неделя, вы молодец. Держите тот же темп.' : d.p >= 60 ? 'Хорошая неделя, вы молодец. Есть куда расти — начните с верхней строчки.' : 'Вы молодец, что дошли до обзора. Неделя вышла слабее, чем хотелось: можно поднажать.'}${d.p < 80 ? ' ' + esc(advice()[0].text) : ''}</span></div>`}
     ${d.zero.length ? `<div class="prev-sec"><b>Цели, которые ещё на нуле</b>${d.zero.map(g => `<div class="row between sm rv-r"><span class="grow">${esc(g.title)}</span><span class="tag warn">0%</span></div>`).join('')}<div class="mu xs">Добавьте один маленький шаг на эту неделю — цель сдвинется.</div></div>` : ''}

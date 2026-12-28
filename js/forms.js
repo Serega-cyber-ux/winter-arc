@@ -4,6 +4,7 @@ import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKe
 import { REMIND_OPTS, pastReminders } from './remind.js';
 import { notifyState } from './alarm.js';
 import { dirField, readDir, minField, readMin } from './dirs.js';
+import { actField, readAct } from './actprep.js';
 import { S, save, dayLog, TYPES, HORIZONS, PRIORITY } from './store.js';
 import { conflict, freeSlots, autoPlan } from './schedule.js';
 import { UI, on, catOptions, dayChips, openModal, closeModal } from './ui.js';
@@ -215,7 +216,7 @@ export const moreFilled = t => !!((t.priority && t.priority !== 2) || (t.duratio
 export function taskForm(t = {}, pre = '') {
   const n = !t.id, goals = S.cfg.goals.map(g => `<option value="${esc(g.id)}"${g.id === t.goalId ? ' selected' : ''}>${esc(g.title)}</option>`).join('');
   openModal(`${formHead(n ? 'Новая задача' : 'Задача', n ? '' : 'del-task', t.id)}${pre}<input type="hidden" id="m-id" value="${esc(t.id || '')}">
-  <label class="fl" for="m-title">Что сделать</label><input class="in" id="m-title" value="${esc(t.title || '')}" maxlength="160" autofocus>
+  <label class="fl" for="m-title">Что сделать</label><input class="in" id="m-title" value="${esc(t.title || '')}" maxlength="160" autofocus>${actField(t)}
   <div class="grid g3"><div><label class="fl" for="m-pd">День</label><input class="in" type="date" id="m-pd" value="${esc(t.plan ? t.plan.date : '')}"></div><div><label class="fl" for="m-ps">Время</label><input class="in" type="time" id="m-ps" value="${esc(t.plan ? t.plan.start : '')}"></div><div><label class="fl" for="m-due">Срок</label><input class="in" type="date" id="m-due" value="${esc(t.due || '')}"></div></div>
   <div class="mu xs" style="margin-top:4px">День и время — когда делать, срок — до какого дня. Всё необязательно${isOn('autoplan') ? ', задачи можно распланировать автоматически' : ''}.</div>
   ${remSel(t, n)}${remHint()}<div id="m-free" class="chips" style="margin-top:8px"></div>
@@ -271,7 +272,7 @@ on({
     // Повторяющаяся задача без даты получает срок — ближайший день по правилу.
     const due2 = repeat && !due && !pd ? firstOnOrAfter(repeat, key(today())) : due;
     const data = { title, priority: +val('m-pr'), duration: dur, due: due2, cat: val('m-cat'), goalId, plan: pd ? { date: pd, start: ps } : null, ...rf, repeat, sub };
-    const t = id && findIn('tasks', id); if (t) readDir(Object.assign(t, data)); else { const x = { id: uid('t'), ...data, done: false, doneAt: 0, next: '' }; readDir(x); S.cfg.tasks.push(x); }
+    const t = id && findIn('tasks', id); if (t) { readDir(Object.assign(t, data)); readAct(t); } else { const x = { id: uid('t'), ...data, done: false, doneAt: 0, next: '' }; readDir(x); readAct(x); S.cfg.tasks.push(x); }
     save(); closeModal(); toast('Задача сохранена' + (repeat && isOn('recur') ? ' · повтор: ' + repeatText(repeat) : ''), 'ok'); rerender();
   },
   'del-task': el => { if (!ask('Удалить задачу?')) return; keepBadges(); S.cfg.tasks = S.cfg.tasks.filter(t => t.id !== el.dataset.v); save(); closeModal(); rerender(); },
