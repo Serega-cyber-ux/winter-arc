@@ -51,7 +51,9 @@ test('утренняя сводка и вечерний итог', () => {
   const c = fresh(); Object.assign(c.settings.notify, { morning: '08:00', evening: '21:30' });
   c.schedule.push(sched('Тренировка', '09:00', '10:00')); c.schedule.push(sched('Чтение', '20:00', '21:00'));
   c.habits.push({ id: 'h1', title: 'Вода', cat: 'other', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '' });
-  const L = day(), m = L.find(r => r.kind === 'morning'), e = L.find(r => r.kind === 'evening');
+  // Уведомление приложения одно в день: выбираем по очереди.
+  c.settings.notify.daily = 'morning'; const m = day().find(r => r.kind === 'morning'); assert.equal(day().some(r => r.kind === 'evening'), false);
+  c.settings.notify.daily = 'evening'; const e = day().find(r => r.kind === 'evening');
   assert.equal(m.at, at(8)); assert.equal(e.at, at(21, 30));
   assert.equal(reminderBody(m), 'Сегодня 2 дела, первое в 09:00 — Тренировка · привычек: 1');
   dayLog(K, true).s[c.schedule[0].id] = 1;

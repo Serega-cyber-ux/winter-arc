@@ -6,10 +6,10 @@
 // Ключ записи — путь: c/<конфигурация> (сама конфигурация: название), c/<id>/k/<поле>, c/<id>/i/<список>/<id>,
 // c/<id>/l/<день>/<поле>[/<id>]. Плюс d/<устройство> (название устройства и его push) и x/join (подключение).
 export const LOCAL_FEATURES = ['notify', 'push', 'iphone'];
-export const COLLS = ['schedule', 'events', 'goals', 'habits', 'tasks'];
-const SINGLE = ['profile', 'categories', 'priorities', 'rules', 'notes', 'templates', 'trackers', 'review', 'hist'];
-const LOG_MAP = ['s', 'h', 't', 'fz', 'mv', 'bg']; // поля дня с отдельной записью на каждый пункт
-const LOG_ONE = ['note', 'j', 'f', 'off'];
+export const COLLS = ['schedule', 'events', 'goals', 'habits', 'tasks', 'dirs'];
+const SINGLE = ['profile', 'categories', 'priorities', 'rules', 'notes', 'templates', 'trackers', 'review', 'hist', 'run'];
+const LOG_MAP = ['s', 'h', 't', 'fz', 'mv', 'bg', 'm']; // поля дня с отдельной записью на каждый пункт
+const LOG_ONE = ['note', 'j', 'f', 'off', 'ok', 'low'];
 const E = encodeURIComponent, D = decodeURIComponent;
 
 // Синхронизируемые настройки: всё, кроме звука и громкости.
@@ -21,7 +21,7 @@ function sharedSettings(s) {
 export function flatten(c, out = new Map()) {
   const P = 'c/' + E(c.meta.id);
   out.set(P, { name: c.meta.name, created: c.meta.created });
-  SINGLE.forEach(f => { if (c[f] !== undefined) out.set(`${P}/k/${f}`, c[f]); });
+  SINGLE.forEach(f => { if (c[f] !== undefined && c[f] !== null) out.set(`${P}/k/${f}`, c[f]); });
   out.set(`${P}/k/settings`, sharedSettings(c.settings));
   out.set(`${P}/k/focus`, { work: c.focus.work, rest: c.focus.rest });
   const fe = {}; Object.keys(c.features || {}).forEach(k => { if (!LOCAL_FEATURES.includes(k)) fe[k] = c.features[k]; });
@@ -69,6 +69,12 @@ export function unflatten(cid, map, local, base) {
   c.log = log;
   return c;
 }
+// Знает ли эта версия приложения такую запись. Незнакомую (от более новой версии на другом устройстве) она хранит,
+// но не показывает — и не должна считать её удалённой только потому, что в конфигурации её нет.
+export function known(k) {
+  const p = k.split('/'); if (p[0] !== 'c' || p.length === 2) return true;
+  return p[2] === 'i' ? COLLS.includes(p[3]) : p[2] === 'l' ? LOG_MAP.includes(p[4]) || LOG_ONE.includes(p[4]) : p[2] === 'k' ? [...SINGLE, 'settings', 'focus', 'features'].includes(p[3]) : false;
+}
 export const cidOf = key => (key.startsWith('c/') ? D(key.split('/')[1]) : null);
 // Сама конфигурация и пункты списков — «сущности»: удаление побеждает изменение, сделанное без знания о нём.
 export const isEntity = key => /^c\/[^/]+$/.test(key) || /^c\/[^/]+\/i\//.test(key);
@@ -96,7 +102,7 @@ export function hashOf(v) {
 }
 
 // Что где лежит: для выбора при первом подключении.
-const N = { schedule: 'регулярных дел', events: 'разовых дел', tasks: 'задач', habits: 'привычек', goals: 'целей' };
+const N = { schedule: 'регулярных дел', events: 'разовых дел', tasks: 'задач', habits: 'привычек', goals: 'целей', dirs: 'направлений' };
 export function summary(map) {
   const cfg = {};
   for (const [k, v] of map) {
@@ -112,9 +118,9 @@ export function summary(map) {
 export const hasData = sm => sm.some(x => x.counts.length || x.days);
 
 // Описание записи для истории: что это и в какой конфигурации.
-const KIND = { schedule: 'Регулярное дело', events: 'Разовое дело', tasks: 'Задача', habits: 'Привычка', goals: 'Цель' };
-const FIELD = { profile: 'Профиль', categories: 'Категории', priorities: 'Приоритеты', rules: 'Правила дня', notes: 'Заметки', templates: 'Шаблоны дня', trackers: 'Трекеры', review: 'Обзор недели', hist: 'История дней', settings: 'Настройки', focus: 'Таймер фокуса', features: 'Функции' };
-const DAYF = { s: 'отметка дела', h: 'отметка привычки', t: 'трекер', fz: 'время фокуса', mv: 'перенос', bg: 'значок', note: 'заметка дня', j: 'дневник', f: 'снимок дня', off: 'отдых, болезнь или нет данных' };
+const KIND = { schedule: 'Регулярное дело', events: 'Разовое дело', tasks: 'Задача', habits: 'Привычка', goals: 'Цель', dirs: 'Направление' };
+const FIELD = { profile: 'Профиль', categories: 'Категории', priorities: 'Приоритеты', rules: 'Правила дня', notes: 'Заметки', templates: 'Шаблоны дня', trackers: 'Трекеры', run: 'Серия', review: 'Обзор недели', hist: 'История дней', settings: 'Настройки', focus: 'Таймер фокуса', features: 'Функции' };
+const DAYF = { s: 'отметка дела', h: 'отметка привычки', t: 'трекер', fz: 'время фокуса', mv: 'перенос', bg: 'значок', m: 'минимум', ok: 'день засчитан', low: 'минимальный день', note: 'заметка дня', j: 'дневник', f: 'снимок дня', off: 'отдых, болезнь или нет данных' };
 export function describe(key, v) {
   if (key.startsWith('d/')) return 'Устройство';
   const p = key.split('/');

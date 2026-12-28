@@ -120,8 +120,7 @@ test('13. день отдыха: не входит в проценты, не о�
   assert.equal(S_.streak(), 3, 'серия 3: день отдыха не оборвал её и не добавил');
   assert.equal(P.season().best, 3);
   S_.setDayOff(dayKey(-1), '');
-  assert.deepEqual([S_.streak(), S_.streakInfo().ice.length], [3, 1], 'без дня отдыха серию держит заморозка');
-  S_.setDayOff(dayKey(-1), 'rest'); assert.equal(S_.streakInfo().ice.length, 0, 'день отдыха заморозку не тратит');
+  assert.equal(S_.streak(), 3, 'до обновления один слабый день серию не обрывал');
 });
 test('13. день болезни: привычки не обязательны, напоминания молчат, кроме «Важное»', () => {
   const c = since(fresh(), -1);

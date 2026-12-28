@@ -3,11 +3,11 @@
 // (в том числе в фоне); при закрытом приложении уведомления присылает push-сервер (push.js, sw.js).
 import { S, save, onChange, dayLog, TONES } from './store.js';
 import { dueReminders, reminderTitle, reminderBody, canDone, parseRid, remindersBetween } from './remind.js';
-import { $, esc, toast } from './util.js';
+import { $, esc, toast, key } from './util.js';
 import { UI, on } from './ui.js';
 import { ic } from './icons.js';
 import { reminderHead, pushTitle, pushText } from './remind.js';
-import { streak, dayProgress } from './schedule.js';
+import { streak, dayProgress, creditPast } from './schedule.js';
 const progressNow = () => { try { const d = new Date(); d.setHours(0, 0, 0, 0); const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), q = dayProgress(k); return { streak: streak(d), done: q.done, total: q.total, k }; } catch (e) { return null; } };
 import { pushDone, scheduleSync } from './push.js';
 import { isOn } from './features.js';
@@ -123,9 +123,9 @@ async function sysClose(id) {
 }
 
 /* ---------- окно будильника ---------- */
-const KIND = { task: 'Задача', event: 'Разовое дело', sched: 'Расписание', habit: 'Привычка', due: 'Срок задачи', morning: 'Утренняя сводка', evening: 'Вечерний итог', review: 'Обзор недели', rescue: 'Осталась одна отметка', test: 'Проверка' };
+const KIND = { task: 'Задача', event: 'Разовое дело', sched: 'Расписание', habit: 'Привычка', due: 'Срок задачи', morning: 'Утренняя сводка', evening: 'Вечерний итог', review: 'Обзор недели', risk: 'Серия под угрозой', rescue: 'Осталась одна отметка', test: 'Проверка' };
 export const whenText = (r, now) => reminderBody(r, now);
-const summary = r => r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review' || r.kind === 'rescue';
+const summary = r => r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review' || r.kind === 'rescue' || r.kind === 'risk';
 export function renderAlarms() {
   const box = $('#alarms'); if (!box) return;
   if (!A.length) { box.innerHTML = ''; return; }
@@ -175,12 +175,14 @@ function swData() {
   });
 }
 // Отметить пункт выполненным по id напоминания.
-export function applyDone(id) {
+// at — когда нажали «Выполнено», если приложение было закрыто: вовремя нажатое засчитывается в тот день.
+export function applyDone(id, at = 0) {
   const p = parseRid(id); if (!p) return false;
   const c = S.cfg;
-  if (p.kind === 'task' || p.kind === 'due') { const t = c.tasks.find(x => x.id === p.itemId); if (!t) return false; if (!t.done) setTaskDone(t, true); }
+  if (p.kind === 'task' || p.kind === 'due') { const t = c.tasks.find(x => x.id === p.itemId); if (!t) return false; if (!t.done) { if (at) t.doneAt = at; setTaskDone(t, true); if (at) creditPast(key(new Date(at))); } return true; }
   else if (p.kind === 'habit') { if (!c.habits.some(h => h.id === p.itemId)) return false; dayLog(p.k, true).h[p.itemId] = 1; }
   else { if (![...c.schedule, ...c.events].some(x => x.id === p.itemId)) return false; dayLog(p.k, true).s[p.itemId] = 1; }
+  if (at && key(new Date(at)) === p.k) creditPast(p.k);
   return true;
 }
 export async function tick() {
@@ -189,7 +191,7 @@ export async function tick() {
   sw.log.forEach(e => e && e.id && logEvent(e.id, e.title, e.ev, e.at));
   const doneIds = Object.keys(sw.actions).filter(id => sw.actions[id] === 'done');
   let changed = false;
-  doneIds.forEach(id => { if (applyDone(id)) changed = true; });
+  doneIds.forEach(id => { const e = sw.log.filter(x => x && x.id === id && x.ev === 'done').pop(); if (applyDone(id, e ? +e.at || 0 : 0)) changed = true; });
   const h = { ...sw.handled }; doneIds.forEach(id => { h[id] = Date.now(); });
   if (Object.keys(h).length) { const st = load(); Object.assign(st.fired, h); st.snooze = st.snooze.filter(s => !h[s.id]); store(st); }
   if (changed) { save(); UI.render(); toast('Отмечено выполненным из уведомления', 'ok'); }

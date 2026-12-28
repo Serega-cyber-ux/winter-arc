@@ -19,10 +19,12 @@ import { initUpdate, updateBar } from './update.js';
 import { initFriends, FCHANGES } from './friends.js';
 import { viewJournal, viewTrackers, viewSeason, initFocus, renderFocusBar } from './progressui.js';
 import { tabOn, isOn } from './features.js';
-import { freezePast, trackMoves } from './schedule.js';
+import { freezePast, trackMoves, keepRun } from './schedule.js';
 import { keepBadges } from './progress.js';
 import { initSync } from './syncapp.js';
 import { withParty } from './party.js';
+import { viewDirs } from './dirs.js';
+import { leftToday } from './streakui.js';
 import { askBar, introInstall } from './asks.js';
 import { autoFinale } from './finale.js';
 import './share.js';
@@ -32,7 +34,7 @@ import { animate, noteMark } from './motion.js';
 // «Приложение» — уведомления, внешний вид, данные, настройки.
 const TABS = [
   ['home', 'Главная', 'home', viewHome, 'plan'], ['schedule', 'Расписание', 'week', viewSchedule, 'plan'], ['tasks', 'Задачи', 'task', viewTasks, 'plan'],
-  ['habits', 'Привычки', 'habit', viewHabits, 'plan'], ['goals', 'Цели', 'goal', viewGoals, 'plan'], ['calendar', 'Календарь', 'cal', viewCalendar, 'plan'],
+  ['habits', 'Привычки', 'habit', viewHabits, 'plan'], ['goals', 'Цели', 'goal', viewGoals, 'plan'], ['dirs', 'Направления', 'flag', viewDirs, 'plan'], ['calendar', 'Календарь', 'cal', viewCalendar, 'plan'],
   ['stats', 'Статистика', 'stats', viewStats, 'progress'], ['journal', 'Дневник', 'book', viewJournal, 'progress'],
   ['trackers', 'Трекеры', 'chart', viewTrackers, 'progress'], ['season', 'Сезон', 'trophy', viewSeason, 'progress'],
   ['notify', 'Уведомления', 'bell', viewNotify, 'app'], ['look', 'Персонализация', 'palette', viewLook, 'app'],
@@ -42,7 +44,7 @@ const GROUPS = [['plan', 'Планирование'], ['progress', 'Прогре
 // Убранные функции не показываются в меню. «Главная», «Данные», «Настройки» есть всегда.
 const tabs = () => TABS.filter(t => tabOn(t[0]));
 // Короткие подписи для узкого меню (телефон горизонтально).
-const SHORT = { notify: 'Уведомл.', look: 'Вид' };
+const SHORT = { notify: 'Уведомл.', look: 'Вид', dirs: 'Напр.' };
 const findBtn = `<button class="nav-btn" data-a="search" title="Поиск" aria-label="Поиск">${ic('search')}<span data-s="Поиск">Поиск</span></button>`;
 const navBtn = ([id, n, i]) => `<button class="nav-btn ${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}" title="${n}" aria-label="${n}">${ic(i)}<span data-s="${SHORT[id] || n}">${n}</span></button>`;
 const grouped = list => GROUPS.map(([g, name]) => { const L = list.filter(t => t[4] === g); return L.length ? `<div class="nav-grp">${name}</div>${L.map(navBtn).join('')}` : ''; }).join('');
@@ -92,7 +94,7 @@ on({
 // Перед любым действием прошедшие дни фиксируются: правка привычки или расписания сразу после полуночи
 // не должна задеть вчерашний день.
 // Заодно запоминаются даты дел до действия — чтобы перенос учёлся в итоге дня (schedule.js trackMoves).
-const keepHistory = (first = false) => { try { const f = freezePast(); if ((f || first === true) && keepBadges() || f) save(); trackMoves(); } catch (e) { console.error(e); } };
+const keepHistory = (first = false) => { try { const r = keepRun(), f = freezePast(), b = (f || first === true) && keepBadges(); if (r || f || b) save(); trackMoves(); } catch (e) { console.error(e); } };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   const fn = ACTIONS[el.dataset.a]; if (!fn) return;
@@ -186,7 +188,7 @@ onChange(kind => { if (kind === 'switch') { UI.startActive = false; UI.startStep
   autoFinale();
   // Перерисовка при смене дня, если вкладка открыта долго.
   let day = new Date().toDateString();
-  setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) { render(); autoFinale(); } return; } const n = $('#nownext'); if (n) n.innerHTML = nowNextInner(); }, 60000);
+  setInterval(() => { const d = new Date().toDateString(); if (d !== day) { day = d; keepHistory(); if (!$('#modal').innerHTML) { render(); autoFinale(); } return; } const n = $('#nownext'); if (n) n.innerHTML = nowNextInner(); const t = $('[data-left]'); if (t) t.textContent = leftToday(); }, 60000);
   // localhost — тоже защищённый адрес: так офлайн-режим проверяется тестом (npm run e2e:offline).
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   initUpdate();

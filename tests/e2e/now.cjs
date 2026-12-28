@@ -23,7 +23,7 @@ const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/
     try { await fn(h); } catch (e) { ok(false, name + ' — ' + e.message.split('\n')[0]); } await c.close();
   };
   const seed = (c, s, u) => { const d = n => u.key(u.addDays(u.today(), n)), H = (id, t) => ({ id, title: t, cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '', important: false });
-    c.habits = [H('a', 'Вода'), H('b', 'Чтение'), H('c', 'Растяжка')]; c.hist = { from: '', to: '', start: d(-20) }; c.meta.lastBackup = Date.now(); c.settings.season = { start: d(-20), end: d(69) };
+    c.run = null; c.habits = [H('a', 'Вода'), H('b', 'Чтение'), H('c', 'Растяжка')]; c.hist = { from: '', to: '', start: d(-20) }; c.meta.lastBackup = Date.now(); c.settings.season = { start: d(-20), end: d(69) };
     for (let i = 1; i <= 20; i++) c.log[d(-i)] = { s: {}, h: i > 9 ? { a: 1, b: 1 } : { a: 1, b: 1, c: 1 } };
     c.schedule.push({ id: 's1', title: 'Работа', type: 'busy', cat: 'work', days: [0, 1, 2, 3, 4, 5, 6], start: '09:00', end: '13:00', note: '', from: '', until: '', skip: [], remind: null, important: false }, { id: 's2', title: 'Тренировка', type: 'activity', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], start: '18:00', end: '19:00', note: '', from: '', until: '', skip: [], remind: null, important: false });
     for (const k of Object.keys(c.log)) c.log[k].s.s2 = 1;

@@ -29,11 +29,11 @@ export function pushPayload(now, snoozed = [], testAt = 0, notify = (S.cfg && S.
   if (!isOn('push')) return [];
   const out = [], seen = new Set(), times = notify.repeatTimes || 0;
   // Серия и прогресс дня — на момент отправки списка (список уходит заново после каждой правки).
-  let P = null; try { const d = new Date(now); d.setHours(0, 0, 0, 0); const q = dayProgress(key(d)); P = { streak: streak(d), done: q.done, total: q.total, k: key(d) }; } catch (e) {}
+  let P = null; try { const d = new Date(now); d.setHours(0, 0, 0, 0); const q = dayProgress(key(d)); P = { streak: streak(), done: q.done, total: q.total, k: key(d) }; } catch (e) {}
   const add = (r, at) => {
     if (seen.has(r.id) || at <= now) return; seen.add(r.id);
     const e = { id: r.id, at, title: r.kind ? pushTitle(r, at) : reminderHead(r, at), body: r.kind ? pushText(r, at, P) : reminderBody(r, at, true) };
-    if (times && !['morning', 'evening', 'review', 'rescue'].includes(r.kind)) e.rep = { every: notify.repeatEvery || 5, times };
+    if (times && !['morning', 'evening', 'review', 'rescue', 'risk'].includes(r.kind)) e.rep = { every: notify.repeatEvery || 5, times };
     out.push(e);
   };
   if (testAt > now) { seen.add('test:push'); out.push({ id: 'test:push', at: testAt, title: 'Проверка push WINTER ARC', body: 'Push работает: напоминания будут приходить и при закрытом приложении.' + (times ? ` Уведомление повторится ${times} раз, пока вы его не откроете.` : ''), ...(times ? { rep: { every: Math.min(notify.repeatEvery || 5, 2), times: 1 } } : {}) }); }

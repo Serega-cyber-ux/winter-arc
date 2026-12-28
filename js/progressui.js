@@ -13,7 +13,7 @@ import { parseQuick } from './quick.js';
 import { addQuick } from './quicksave.js';
 import { friendsCard } from './friends.js';
 import { firstOnOrAfter } from './recur.js';
-import { AVG_NAME, AVG_NOTE, streakInfo, ICE } from './schedule.js';
+import { AVG_NAME, AVG_NOTE, streakInfo, streakRule } from './schedule.js';
 import {
   goalUnits, goalProgress, focusSeconds, addFocus, focusByTask, JOURNAL, journal, correlations,
   tval, series, lastValue, reviewData, reviewDue, reviewWeek, season, badges, recent, trackerSteps
@@ -290,11 +290,11 @@ export const RCHANGES = {
    Сезон «Winter Arc»
    ========================================================================= */
 export function viewSeason() {
-  const si = season(), B = badges(si), got = B.filter(b => b.got), r = recent(), ice = streakInfo();
+  const si = season(), B = badges(si), got = B.filter(b => b.got), r = recent();
   let h = head('Сезон «Winter Arc»', `${esc(fmt(parseKey(si.start), { day: 'numeric', month: 'long' }))} — ${esc(fmt(parseKey(si.end), { day: 'numeric', month: 'long', year: 'numeric' }))} Даты сезона — в «Настройках».`, `<button class="btn sm" data-a="share-pic">${ic('share')} Картинка</button>${rmBtn('challenge')}`);
   if (si.over) h += `<div class="banner">${ic('trophy')}<div class="grow"><b>Сезон завершён.</b> Ниже — итоги. Даты можно поменять и в «Настройках» → «День и планировщик».</div><div class="row wrap"><button class="btn sm p" data-a="fin-open">Посмотреть итоги</button><button class="btn sm" data-a="fin-new">Следующий сезон</button></div></div>`;
-  h += `<div class="grid g4"><div class="stat"><b>${Math.min(si.passed + 1, si.len)}<small class="mu" style="font-size:14px"> / ${si.len}</small></b><span>день сезона</span></div><div class="stat"><b>${si.p === null ? '—' : si.p + '%'}</b><span>${AVG_NAME}${r.week === null || si.over ? '' : `<br>последние 7 дней: <strong>${r.week}%</strong>`}${r.back === null || si.over ? '' : `<br>с возвращения: <strong>${r.back}%</strong>`}</span></div><div class="stat"><b>${si.best}</b><span>лучшая серия от 60%</span></div><div class="stat"><b>${si.perfect}</b><span>${plural(si.perfect, 'идеальный день', 'идеальных дня', 'идеальных дней')}</span></div></div>`;
-  h += `<details class="why"><summary>Как считается</summary><div class="mu sm">${AVG_NOTE} Серия — дни подряд, где сделано от 60%. ${ICE} слабых дня в месяц закрывают заморозки: серия не обрывается, но и не растёт. ${si.over ? '' : `В этом месяце осталось заморозок: ${ice.left}.`}</div></details>`;
+  h += `<div class="grid g4"><div class="stat"><b>${Math.min(si.passed + 1, si.len)}<small class="mu" style="font-size:14px"> / ${si.len}</small></b><span>день сезона</span></div><div class="stat"><b>${si.p === null ? '—' : si.p + '%'}</b><span>${AVG_NAME}${r.week === null || si.over ? '' : `<br>последние 7 дней: <strong>${r.week}%</strong>`}${r.back === null || si.over ? '' : `<br>с возвращения: <strong>${r.back}%</strong>`}</span></div><div class="stat"><b>${si.best}</b><span>лучшая серия</span></div><div class="stat"><b>${si.perfect}</b><span>${plural(si.perfect, 'идеальный день', 'идеальных дня', 'идеальных дней')}</span></div></div>`;
+  h += `<details class="why"><summary>Как считается</summary><div class="mu sm">${AVG_NOTE} ${streakRule()} Один пропуск — серия замирает, на следующий день её можно спасти действием. Два пропуска подряд — она начинается с нуля.</div></details>`;
   h += friendsCard();
   h += `<div class="card" style="margin-top:14px"><div class="card-h"><h2>Этапы</h2><span class="mu xs">этап пройден, если среднее по дням в нём — от 60%</span></div>${si.stages.map((s, i) => `<div class="stage ${s.st}"><div class="row between"><b>${i + 1}. ${esc(s.name)}</b><span class="tag ${s.st === 'done' ? (s.passed ? 'ok' : 'warn') : s.st === 'now' ? 'ok' : ''}">${s.st === 'done' ? (s.passed ? 'пройден' : 'завершён') : s.st === 'now' ? 'идёт сейчас' : 'впереди'}</span></div><div class="mu xs">${esc(short(s.from))} — ${esc(short(s.to))}${s.p !== null ? ' · среднее по дням ' + s.p + '%' : ''}</div><div class="bar" style="margin-top:6px"><i style="width:${s.p || 0}%"></i></div></div>`).join('')}</div>`;
   h += `<div class="card"><div class="card-h"><h2>Значки</h2><span class="mu sm">${got.length} из ${B.length}</span></div><div class="badges">${B.map(b => `<div class="badge ${b.got ? 'got' : ''}" title="${esc(b.name)}">${ic(b.got ? 'trophy' : 'flame')}<b>${esc(b.name)}</b><span class="mu xs">${b.got ? 'получен' : Math.min(b.have, b.need) + ' из ' + b.need}</span></div>`).join('')}</div></div>`;

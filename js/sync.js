@@ -9,7 +9,7 @@
 // 3. Ожидающие записи отправляются с номером версии, которую устройство видело. Если кто-то успел раньше —
 //    сервер возвращает конфликт, и он решается так же.
 // 4. Новая эпоха (другое устройство выбрало «взять мои данные») — сначала копия здесь, затем данные сервера.
-import { flatten, unflatten, cidOf, wins, hlc, hashOf, summary, hasData, describe } from './syncmodel.js';
+import { flatten, known, unflatten, cidOf, wins, hlc, hashOf, summary, hasData, describe } from './syncmodel.js';
 import { newCode, deriveKeys, ridOf, seal, unseal, randomId } from './synccrypto.js';
 
 const E = encodeURIComponent;
@@ -61,7 +61,7 @@ export function createSync({ adapter, fetchFn = (...a) => fetch(...a), now = () 
       if (p) { if (p.ph !== h) { p.t = at(); p.ph = h; } }
       else s.pend[k] = { g: (rec ? rec.g : 0) + 1, t: at(), ph: h };
     }
-    for (const k of Object.keys(s.recs)) if (!s.recs[k].x && !cur.has(k) && (!s.pend[k] || s.pend[k].ph !== null)) s.pend[k] = { g: s.pend[k] ? s.pend[k].g : s.recs[k].g + 1, t: at(), ph: null };
+    for (const k of Object.keys(s.recs)) if (!s.recs[k].x && !cur.has(k) && known(k) && (!s.pend[k] || s.pend[k].ph !== null)) s.pend[k] = { g: s.pend[k] ? s.pend[k].g : s.recs[k].g + 1, t: at(), ph: null };
     for (const k of Object.keys(s.pend)) if (!cur.has(k) && (!s.recs[k] || s.recs[k].x)) delete s.pend[k];
   }
   const envOf = (s, k, cur) => ({ k, v: cur.has(k) ? cur.get(k) : null, g: s.pend[k].g, t: s.pend[k].t, d: s.dev });

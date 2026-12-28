@@ -131,9 +131,9 @@ test('сводки: по умолчанию звонят будильником,
   const { normalize, emptyConfig } = await import('../js/store.js'), { remindersBetween } = await import('../js/remind.js');
   const { notifyIphone } = await import('../js/notifysettings.js');
   const c = fresh(); c.hist.start = '2027-01-01'; Object.assign(c.settings.notify, { morning: '09:00', evening: '21:30' });
-  assert.equal(alarmEntries(at(8)).length, 2);
+  assert.equal(alarmEntries(at(8)).length, 1, 'ежедневное уведомление одно');
   c.settings.notify.alarmSum = false;
-  assert.equal(alarmEntries(at(8)).length, 0); assert.equal(remindersBetween(at(8), at(23)).length, 2);
+  assert.equal(alarmEntries(at(8)).length, 0); assert.equal(remindersBetween(at(8), at(23)).length, 1);
   assert.match(notifyIphone(), /data-f="alarmSum"/);
   const old = emptyConfig(); delete old.settings.notify.alarmSum;
   assert.equal(normalize(old).settings.notify.alarmSum, true); assert.equal(normalize(c).settings.notify.alarmSum, false);

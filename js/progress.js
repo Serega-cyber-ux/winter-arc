@@ -2,7 +2,7 @@
 // трекеры, еженедельный обзор, сезон «Winter Arc» и значки. Интерфейс — в progressui.js.
 import { S, dayLog, DEFAULT_TRACKERS } from './store.js';
 import { key, parseKey, addDays, today, pct, isKey } from './util.js';
-import { dayProgress, dayHabits, habitDue, goodDay, seasonInfo, avgOf, runOf } from './schedule.js';
+import { dayProgress, dayHabits, habitDue, goodDay, seasonInfo, avgOf, bestRun } from './schedule.js';
 import { isOn } from './features.js';
 
 const T = () => key(today());
@@ -142,8 +142,8 @@ export function season() {
     const st = L[L.length - 1] < t ? 'done' : L[0] <= t ? 'now' : 'next';
     return { name, from: L[0], to: L[L.length - 1], st, p: avg(L.filter(k => k <= t)), passed: st === 'done' && (avg(L) || 0) >= 60 };
   }).filter(Boolean);
-  // Лучшая серия дней от 60% в сезоне и идеальные дни (100%).
-  let perfect = 0; const best = runOf(s.start, s.end < t ? s.end : t, t).best;
+  // Лучшая серия в сезоне и идеальные дни (100%).
+  let perfect = 0; const best = bestRun(s.start, s.end < t ? s.end : t);
   days.filter(k => k <= t).forEach(k => { const x = q[k]; if (x && x.total && x.p >= 1) perfect++; });
   const a = +parseKey(s.start), b = +addDays(parseKey(s.end), 1);
   const tasks = S.cfg.tasks.filter(x => x.done && x.doneAt >= a && x.doneAt < b).length;
