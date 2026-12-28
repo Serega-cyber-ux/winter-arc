@@ -202,6 +202,7 @@ export function normalize(raw) {
     if (d.note) o.note = str(d.note, 1000);
     // День отдыха или болезни: не входит в проценты и серию, напоминания молчат (кроме важных).
     if (d.off === 'rest' || d.off === 'sick' || d.off === 'none') o.off = d.off;
+    if (d.tr && d.off === 'rest') o.tr = 1; // отпуск
     // Серия: ok — день засчитан в сам этот день; low — «Нет настроения»; m — что сделано минимальной версией.
     if (d.ok) o.ok = 1; if (d.low) o.low = 1;
     if (d.m && typeof d.m === 'object') { const m = {}; Object.keys(d.m).slice(0, 200).forEach(x => { if (d.m[x]) m[str(x, 60)] = 1; }); if (Object.keys(m).length) o.m = m; }

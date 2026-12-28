@@ -1,4 +1,4 @@
-// Браузерный тест: привычка «N раз в неделю», адрес сервера не теряется, страница по видимой части экрана.
+// Браузерный тест: привычка «N раз в неделю», отпуск, адрес сервера не теряется, страница по видимой части экрана.
 // Экран 430×932, Киев. Запуск: npm run e2e:week.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
 const ROOT = path.join(__dirname, '..', '..'), PORT = 8104, URL = `http://localhost:${PORT}/`, SHOT = process.env.SHOTS;
@@ -58,6 +58,18 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), errs = [],
     await p.setViewportSize({ width: 430, height: 932 }); await p.waitForTimeout(500); const y = await bar(p); ok(y.b === 932, `экран снова полный — панель у края, полосы нет (${y.b})`);
     await p.setViewportSize({ width: 430, height: 873 }); await p.waitForTimeout(700); ok((await bar(p)).b === 873, 'сжалось снова — панель снова видна');
   }, { app: 932, h: 873 });
+
+  await part('отпуск', async ({ p, has, text, tap, skip, load, go, cfg, shot }) => {
+    await skip(); await cfg((c, s, u) => { const d = n => u.key(u.addDays(u.today(), n)); c.hist.start = d(-5); c.run = { from: d(-5), n: 0 }; c.habits.push({ id: 'v', title: 'Вода', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '', important: false }); for (let i = 1; i <= 5; i++) c.log[d(-i)] = { s: {}, h: { v: 1 }, ok: 1 }; c.events.push({ id: 'e', title: 'Стоматолог', cat: 'other', type: 'activity', start: '10:00', end: '11:00', date: d(3), note: '' }); s.save(); });
+    const D = n => p.evaluate(async n => { const u = await import('/js/util.js'); return u.key(u.addDays(u.today(), n)); }, n);
+    await load(); await go('calendar'); ok(/Укажите даты заранее/.test(await text('#trips')), 'в «Календаре» есть «Отпуск»'); await tap('#trips [data-a="trip-new"]'); ok(/7 дней/.test(await text('#tr-note')) && /Стоматолог/.test(await text('#tr-note')), 'видно длину и что уже запланировано'); await shot('tripform');
+    await p.fill('#tr-to', await D(1)); await tap('[data-a="trip-ok"]'); ok(/от двух дней/.test(await text('#tr-err')), 'один день — это «День отдыха»');
+    await p.fill('#tr-from', await D(0)); await p.fill('#tr-to', await D(4)); await tap('[data-a="trip-ok"]'); ok(/5 дней · идёт сейчас/.test(await text('#trips')), 'отпуск в списке'); await p.locator('#trips').scrollIntoViewIfNeeded(); await shot('tripcal');
+    await tap('.toast [data-a="undo-last"]'); ok(/Укажите даты заранее/.test(await text('#trips')), 'можно сразу отменить'); await tap('#trips [data-a="trip-new"]'); await p.fill('#tr-from', await D(0)); await p.fill('#tr-to', await D(4)); await tap('[data-a="trip-ok"]');
+    await load(); await go('home'); ok(/Отпуск по/.test(await text('#plan')) && /Хорошего отпуска/.test(await text('#main')) && !(await has('#streak-risk')), 'на главной — отпуск, серии ничего не грозит'); await shot('triphome'); await p.locator('#plan').scrollIntoViewIfNeeded(); await shot('tripplan');
+    await tap('#plan [data-a="trip-edit"]'); ok(await p.isDisabled('#tr-from') && /Закончить сегодня/.test(await text('#modal')), 'начавшийся отпуск можно продлить или закончить'); await shot('tripedit'); await tap('[data-a="trip-del"]'); ok(!/Отпуск по/.test(await text('#plan')), 'закончили — обычный день');
+    await tap('#plan [data-a="trip-new"]'); ok(await p.inputValue('#tr-from') === await D(0), 'из плана дня — сразу с этой датой'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'нет прокрутки вбок');
+  }, { width: 390 });
 
   await part('узкий экран', async ({ p, skip, go, tap, cfg, shot }) => {
     await skip(); await cfg((c, s, u) => { c.habits.push({ id: 'a', title: 'Силовая тренировка в зале', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '19:00', important: false, week: 4, since: u.key(u.today()), min: '10 отжиманий' }); c.theme = { ...c.theme, mode: 'light' }; s.save(); });
