@@ -9,6 +9,7 @@ import { later, quiet } from './asks.js';
 import { finaleCard, seasonOver } from './finale.js';
 import { isOn } from './features.js';
 import { rmBtn, rmX } from './featureui.js';
+import { weekHintCard } from './weekhint.js';
 import { tripBar, tripCard } from './trip.js';
 import { quickBar, carryCard, tplButton, tplUndoBar, templatesCard } from './planning.js';
 import { repeatText } from './recur.js';
@@ -150,7 +151,7 @@ export function viewHome() {
   const fr = freeSlots(k).filter(([a, b]) => b - a >= 30);
   if (isOn('h-journal')) side.push(journalHomeCard());
   if (isOn('h-free')) side.push(`<div class="card"><div class="card-h"><h2>Свободное время</h2><div class="row"><span class="mu sm">${esc(fmt(parseKey(k), { day: 'numeric', month: 'short' }))}</span>${rmX('h-free')}</div></div>${fr.length ? `<div class="chips">${fr.map(([a, b]) => `<span class="chip">${hhmm(a)}–${hhmm(b)}</span>`).join('')}</div>${isOn('autoplan') ? `<div class="mu xs" style="margin-top:8px">Свободное время не обязано быть занято: планировщик ставит задачи не больше чем на ${c.settings.maxTaskHours} ч в день.</div>` : ''}` : '<div class="mu sm">Свободных окон нет.</div>'}</div>`);
-  h += `<div class="grid dash" style="margin-top:14px"><div>${urgentCard()}${dayPlan(k)}${habitsCard(k, true)}${looseCard()}${rest.join('')}${letterCard()}${monthCard()}${reviewCard()}${checkCard()}${carryCard()}</div><div>${side.join('')}</div></div>`;
+  h += `<div class="grid dash" style="margin-top:14px"><div>${urgentCard()}${weekHintCard()}${dayPlan(k)}${habitsCard(k, true)}${looseCard()}${rest.join('')}${letterCard()}${monthCard()}${reviewCard()}${checkCard()}${carryCard()}</div><div>${side.join('')}</div></div>`;
   return h;
 }
 

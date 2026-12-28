@@ -67,6 +67,7 @@ export const FEATURES = [
   { id: 'h-check', g: 'home', name: 'Отметить день', desc: 'Прошедшие дела и привычки без отметки — сделано или нет в одно касание. Утром — и за вчера.' },
   { id: 'h-goals', g: 'home', name: 'Цели на главной', deps: ['goals'], desc: 'Четыре главные незавершённые цели с прогрессом.' },
   { id: 'h-habits', g: 'home', name: 'Привычки на главной', deps: ['habits'], desc: 'Отметка привычек дня прямо на главной.' },
+  { id: 'h-week', g: 'home', name: 'Подсказка на неделю', deps: ['habits'], desc: 'С четверга — привычки «N раз в неделю», которые скоро будет некуда отложить.' },
   { id: 'h-prio', g: 'home', name: 'Приоритеты', desc: 'Список ваших приоритетов.',
     data: c => c.priorities.length, wipe: c => { c.priorities = []; } },
   { id: 'h-rules', g: 'home', name: 'Правила дня', desc: 'Список ваших правил на каждый день.',
@@ -86,7 +87,7 @@ export const FEATURES = [
 export const FMAP = Object.fromEntries(FEATURES.map(f => [f.id, f]));
 // Режимы нового пользователя. «Просто» — основное для ежедневной работы, остальное выключено (видно в «Настройках»).
 // «Всё сразу» — всё, кроме «Свободного времени» на главной. Существующим пользователям режим не применяется.
-const SIMPLE = ['year', 'future', 'letter', 'month', 'audit', 'actprep', 'dirs', 'minimum', 'h-streak', 'schedule', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-praise', 'h-next', 'h-check', 'h-habits', 'notify', 'push'];
+const SIMPLE = ['year', 'future', 'letter', 'month', 'audit', 'actprep', 'dirs', 'minimum', 'h-streak', 'schedule', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-praise', 'h-next', 'h-check', 'h-habits', 'h-week', 'notify', 'push'];
 export function applyMode(mode) {
   const c = S.cfg; c.profile.mode = mode === 'all' ? 'all' : 'simple'; c.features = {};
   // Пришёл по приглашению друга и вошёл в группу ещё во время старта — челлендж с друзьями остаётся включённым.

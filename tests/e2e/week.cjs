@@ -22,6 +22,7 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), errs = [],
       await c.route('https://app.test/**', r => { const f = path.join(ROOT, new (require('url').URL)(r.request().url()).pathname.replace(/\/$/, '/index.html')); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: TYPES[path.extname(f)] || 'application/octet-stream' }) : r.fulfill({ status: 404, body: '' }); });
       await c.route(SRV + '/**', r => { calls.push(r.request().url()); return r.fulfill({ json: { key: 'AAAA', ok: true, count: 1 }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } }); });
     }
+    if (o.at) await p.clock.setFixedTime(new Date(o.at));
     const w = async () => { await p.waitForTimeout(150); await p.evaluate(() => { const x = document.getElementById('party'); if (x) x.remove(); }); };
     const h = { p, w, has: s => p.evaluate(s => !!document.querySelector(s), s), text: s => p.evaluate(s => (document.querySelector(s) || { innerText: '' }).innerText, s), tap: async s => { await p.click(s); await w(); },
       load: async () => { await p.goto(base); await p.waitForSelector('#main .view'); await p.addStyleTag({ content: '#alarms{display:none!important}' }); await w(); },
@@ -78,6 +79,13 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), errs = [],
     await load(); await go('home'); await p.locator('#home-habits').scrollIntoViewIfNeeded(); await tap('#home-habits button[data-a="tog-habit"] >> nth=0'); ok(await n() === 2, 'отметили — стало два'); const t = Object.values(await box()); ok(t.length === 14 && t[0] === 2 && t[1] === 3, 'счёт на две недели лежит для закрытого приложения');
     await go('notify'); await p.locator('[data-f="badge"]').scrollIntoViewIfNeeded(); await shot('badge'); await p.locator('[data-f="badge"]').evaluate(e => e.click()); ok(await n() === 0 && !Object.keys(await box()).length, 'выключили — числа нет'); await load(); ok(await n() === 0 && !(await p.isChecked('[data-f="badge"]').catch(() => false)), 'и после перезапуска');
   }, { badge: true });
+
+  // 31 декабря 2026 — четверг.
+  await part('подсказка на неделю', async ({ p, has, text, tap, skip, load, cfg, shot }) => {
+    await skip(); await cfg((c, s, u) => { const H = (id, title, week) => ({ id, title, cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '', important: false, week, since: u.key(u.addDays(u.today(), -10)) }); c.hist.start = u.key(u.addDays(u.today(), -10)); c.habits.push(H('a', 'Тренировка в зале', 3), H('b', 'Растяжка', 4), H('d', 'Чтение', 1)); s.save(); });
+    await load(); const t = await text('#week-hint'); ok(/Растяжка\s+Осталось 4 раза за 4 дня, откладывать уже некуда/.test(t) && /Осталось 3 раза за 4 дня/.test(t) && !/Чтение/.test(t), 'четверг: видно, что пора, а с запасом — молчит'); await p.locator('#week-hint').scrollIntoViewIfNeeded(); await shot('hint'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'нет прокрутки вбок');
+    await tap('#week-hint [data-a="tog-habit"] >> nth=0'); ok(!/Растяжка/.test(await text('#week-hint')) && await cfg((c, s, u) => c.log[u.key(u.today())].h.b === 1), '«Сделано» — отмечено, строка ушла'); await tap('[data-a="wk-hide"]'); await load(); ok(!(await has('#week-hint')), 'скрыли — сегодня больше не показывает');
+  }, { width: 360, at: '2026-12-31T12:00:00+02:00' });
 
   await part('узкий экран', async ({ p, skip, go, tap, cfg, shot }) => {
     await skip(); await cfg((c, s, u) => { c.habits.push({ id: 'a', title: 'Силовая тренировка в зале', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '19:00', important: false, week: 4, since: u.key(u.today()), min: '10 отжиманий' }); c.theme = { ...c.theme, mode: 'light' }; s.save(); });
