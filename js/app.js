@@ -1,5 +1,6 @@
 // Точка входа: загрузка данных, тема, навигация, маршрутизация разделов и делегирование событий.
 import { $, esc, toast, readFileText } from './util.js';
+import { initBadge } from './badge.js';
 import { S, boot, save, onChange, readBackup, legacyData } from './store.js';
 import { applyTheme } from './themes.js';
 import { UI, ACTIONS, on, openModal, closeModal, dismissModal, scroller } from './ui.js';
@@ -184,6 +185,7 @@ onChange(kind => { if (kind === 'switch') { UI.startActive = false; UI.startStep
   initAlarms();
   initAutoAlarms(); // будильники iPhone сразу при сохранении — если включено в «Уведомлениях»
   initPush();
+  initBadge(); // число на иконке
   initSync(); // выключена по умолчанию: без кода ни одного запроса
   initFocus();
   initFriends(); // без группы — ни одного запроса

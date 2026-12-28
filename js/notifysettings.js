@@ -1,5 +1,6 @@
 // Раздел «Уведомления»: звук и мелодия, напоминания по умолчанию, сводки, сроки задач, тихие часы, повтор push,
 // журнал уведомлений и способы получить свой звук на iPhone (будильники «Часов» через «Команды» и звук календаря).
+import { badgeCan } from './badge.js';
 import { $, esc, toast, key, today, addDays, fmt } from './util.js';
 import { S, save, TONES, onChange } from './store.js';
 import { pushCfg, pushNewKey } from './push.js';
@@ -40,6 +41,7 @@ export function notifySimple() {
     <div class="mu xs" style="margin-top:10px">После пропуска вместо него придёт предупреждение о серии. Если всё выключено, предупреждения не будет. В день обзора недели приходит только напоминание об обзоре.</div>
     <div class="mu xs" style="margin-top:6px">О делах, задачах и привычках напоминает то время, которое вы выбрали в их окне.</div></div>`;
 }
+export const badgeCard = () => `<div class="card"><div class="row between" style="gap:12px;flex-wrap:nowrap"><div class="grow"><b class="sm">Число на иконке</b><div class="mu xs">Сколько дел и привычек осталось сегодня. Пока приложение закрыто, обновляется, когда приходит уведомление.${!badgeCan() ? ' Этот браузер число не показывает' + (ios() && !standalone() ? ' — откройте приложение с экрана «Домой».' : '.') : ios() ? ' На iPhone нужно: Настройки (Settings) → Уведомления (Notifications) → WINTER ARC → Наклейки (Badges).' : ''}</div></div><label class="row"><span class="switch"><input type="checkbox" data-c="n-chk" data-f="badge" ${N().badge !== false ? 'checked' : ''} aria-label="Число на иконке"><span></span></span></label></div></div>`;
 export function notifyMain() {
   const n = N(), st = S.cfg.settings;
   let h = '<div class="card"><h2>Как напоминать</h2>';

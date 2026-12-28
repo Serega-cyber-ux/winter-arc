@@ -5,7 +5,7 @@ import { S } from './store.js';
 import { sync } from './syncapp.js';
 const syncOn = () => sync.on();
 import { appearanceCard } from './appearance.js';
-import { notifySimple, notifyMain, notifyIphone, notifyLog } from './notifysettings.js';
+import { notifySimple, badgeCard, notifyMain, notifyIphone, notifyLog } from './notifysettings.js';
 import { importSection } from './personalize.js';
 import { isOn } from './features.js';
 import { rmBtn } from './featureui.js';
@@ -23,7 +23,7 @@ export function viewLook() {
 // Всё о напоминаниях: что и когда приходит, как доставляется при закрытом приложении, журнал.
 export function viewNotify() {
   return head('Уведомления', 'Когда приложение напоминает о делах.', rmBtn('notify'))
-    + notifySimple() + `<details class="more nmore" id="n-more"${UI.nMore ? ' open' : ''}><summary>Для опытных: звук, тихие часы, сроки, напоминания при закрытом приложении, журнал</summary>`
+    + notifySimple() + badgeCard() + `<details class="more nmore" id="n-more"${UI.nMore ? ' open' : ''}><summary>Для опытных: звук, тихие часы, сроки, напоминания при закрытом приложении, журнал</summary>`
     + notifyMain() + (isOn('push') ? pushCard() : '') + (isOn('ics') ? calendarCard() : '') + (isOn('iphone') ? notifyIphone() : '') + notifyLog() + '</details>';
 }
 

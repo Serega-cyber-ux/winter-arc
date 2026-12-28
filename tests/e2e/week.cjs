@@ -11,10 +11,11 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), errs = [],
   const part = async (name, fn, o = {}) => {
     const c = await b.newContext({ viewport: { width: o.width || 430, height: o.h || 932 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', timezoneId: 'Europe/Kyiv', locale: 'ru-RU' }), p = await c.newPage();
     p.setDefaultTimeout(1500); p.on('pageerror', e => errs.push(name + ': ' + e.message)); p.on('dialog', d => d.accept());
-    await p.addInitScript(({ app, push }) => {
+    await p.addInitScript(({ app, push, badge }) => {
+      if (badge) { window.__badge = 0; Navigator.prototype.setAppBadge = async n => { window.__badge = n; }; Navigator.prototype.clearAppBadge = async () => { window.__badge = 0; }; }
       if (app) { Object.defineProperty(navigator, 'standalone', { get: () => true }); Object.defineProperty(screen, 'height', { get: () => app }); }
       if (push) { let sub = null; Object.defineProperty(window, 'PushManager', { value: function () {}, configurable: true }); Object.defineProperty(navigator, 'serviceWorker', { get: () => ({ ready: Promise.resolve({ pushManager: { getSubscription: async () => sub, subscribe: async () => (sub = { endpoint: 'https://push.test/1', options: {}, toJSON: () => ({ endpoint: 'https://push.test/1', keys: { p256dh: 'p', auth: 'a' } }), unsubscribe: async () => true }) } }), register: () => new Promise(() => {}), addEventListener() {}, getRegistration: async () => null }) }); Object.defineProperty(window, 'Notification', { value: class { static get permission() { return 'granted'; } static requestPermission() { return Promise.resolve('granted'); } } }); }
-    }, { app: o.app, push: o.push });
+    }, { app: o.app, push: o.push, badge: o.badge });
     // Push работает только по https — та же папка по адресу https://app.test; свой сервер — поддельный.
     const base = o.push ? 'https://app.test/' : URL, calls = [];
     if (o.push) {
@@ -70,6 +71,13 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), errs = [],
     await tap('#plan [data-a="trip-edit"]'); ok(await p.isDisabled('#tr-from') && /Закончить сегодня/.test(await text('#modal')), 'начавшийся отпуск можно продлить или закончить'); await shot('tripedit'); await tap('[data-a="trip-del"]'); ok(!/Отпуск по/.test(await text('#plan')), 'закончили — обычный день');
     await tap('#plan [data-a="trip-new"]'); ok(await p.inputValue('#tr-from') === await D(0), 'из плана дня — сразу с этой датой'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'нет прокрутки вбок');
   }, { width: 390 });
+
+  await part('число на иконке', async ({ p, tap, skip, load, go, cfg, shot }) => {
+    const n = async () => { await p.waitForTimeout(400); return p.evaluate(() => window.__badge); }, box = () => p.evaluate(async () => (await (await (await caches.open('wa-badge')).match('./badge.json')).json()).n);
+    await skip(); ok(await n() === 0, 'дел нет — числа нет'); await cfg((c, s) => { ['a', 'b', 'd'].forEach(id => c.habits.push({ id, title: 'Привычка ' + id, cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '', important: false })); s.save(); }); ok(await n() === 3, 'осталось три');
+    await load(); await go('home'); await p.locator('#home-habits').scrollIntoViewIfNeeded(); await tap('#home-habits button[data-a="tog-habit"] >> nth=0'); ok(await n() === 2, 'отметили — стало два'); const t = Object.values(await box()); ok(t.length === 14 && t[0] === 2 && t[1] === 3, 'счёт на две недели лежит для закрытого приложения');
+    await go('notify'); await p.locator('[data-f="badge"]').scrollIntoViewIfNeeded(); await shot('badge'); await p.locator('[data-f="badge"]').evaluate(e => e.click()); ok(await n() === 0 && !Object.keys(await box()).length, 'выключили — числа нет'); await load(); ok(await n() === 0 && !(await p.isChecked('[data-f="badge"]').catch(() => false)), 'и после перезапуска');
+  }, { badge: true });
 
   await part('узкий экран', async ({ p, skip, go, tap, cfg, shot }) => {
     await skip(); await cfg((c, s, u) => { c.habits.push({ id: 'a', title: 'Силовая тренировка в зале', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '19:00', important: false, week: 4, since: u.key(u.today()), min: '10 отжиманий' }); c.theme = { ...c.theme, mode: 'light' }; s.save(); });

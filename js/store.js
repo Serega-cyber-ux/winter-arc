@@ -46,6 +46,7 @@ export const NOTIFY = {
   rescue: '',                 // «осталась одна отметка, и день засчитан» — время или пусто
   dueTime: '', dueBefore: true, // напоминания о сроках задач: время; ещё и за день до срока
   quietFrom: '', quietTo: '', // тихие часы: напоминания не приходят, кроме важных дел
+  badge: true,                // число на иконке: сколько осталось сегодня — js/badge.js
   alarmSum: true,             // утренняя сводка, итог дня и обзор недели — ещё и будильником iPhone
   repeatTimes: 0, repeatEvery: 5, // повтор push-уведомления, пока не отреагируете
   tone: 'classic', volume: .8 // мелодия и громкость сигнала в открытом приложении
@@ -106,7 +107,7 @@ function normNotify(n) {
   return {
     defaultRemind: normRemind(n.defaultRemind) || [],
     morning: tm(n.morning), evening: tm(n.evening), rescue: tm(n.rescue), dueTime: tm(n.dueTime), dueBefore: n.dueBefore !== false,
-    quietFrom: tm(n.quietFrom), quietTo: tm(n.quietTo), alarmSum: n.alarmSum !== false,
+    quietFrom: tm(n.quietFrom), quietTo: tm(n.quietTo), alarmSum: n.alarmSum !== false, badge: n.badge !== false,
     repeatTimes: num(n.repeatTimes, 0, 0, 5) | 0, repeatEvery: [2, 5, 10, 15].includes(+n.repeatEvery) ? +n.repeatEvery : 5,
     // Какое одно уведомление приходит каждый день. Поля нет в старых данных — тогда выбирает remind.js dailyOf.
     ...(['morning', 'evening', 'rescue', ''].includes(n.daily) ? { daily: n.daily } : {}),
