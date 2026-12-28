@@ -35,7 +35,7 @@ test('синхронизация переносит направления, ми
   const c = ready(); c.dirs = [d('d1')]; c.run = { from: T, n: 4 }; Object.assign(dayLog(T, true), { h: { a: 1 }, m: { a: 1 }, ok: 1, low: 1 });
   const x = normalize(unflatten(c.meta.id, flatten(c), null, () => fresh())); assert.deepEqual(x.dirs, c.dirs); assert.deepEqual(x.run, c.run); assert.equal(x.log[T].ok, 1); assert.equal(x.log[T].low, 1); assert.deepEqual(x.log[T].m, { a: 1 });
   S.cfg = c; for (const k of flatten(c).keys()) assert.equal(known(k), true, k);
-  assert.equal(known('c/1/i/letters/5'), false); assert.equal(known(`c/1/l/${T}/audit`), false); assert.equal(known('c/1/k/future'), false);
+  assert.equal(known('c/1/i/newlist/5'), false); assert.equal(known(`c/1/l/${T}/audit`), false); assert.equal(known('c/1/k/newfield'), false);
 });
 test('карточка «под угрозой»: таймер и минимальное действие; после срыва — новый старт', () => {
   const c = ready(); c.dirs = [d('d1')]; c.habits = [h('x'), h('full', { dir: 'd1' }), h('a', { dir: 'd1', min: '10 минут' })]; c.run = { from: dayKey(-1), n: 12 }; c.hist.start = dayKey(-30); trackMoves();

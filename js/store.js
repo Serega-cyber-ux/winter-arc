@@ -77,6 +77,9 @@ export function emptyConfig(name = 'Мой профиль') {
     dirs: [],                 // направления года: { id, title, goal, why, measure, mine, state, created, closed } — js/dirs.js
     months: [],               // итоги месяца: { id: 'ГГГГ-ММ', a, change, done, skip, f } — js/month.js
     audits: [],               // аудит времени: { id, date, items, give } — js/audit.js
+    future: null,             // я через год: { a, made, hab } — js/year.js
+    letters: [],              // письма себе: { id, made, open, text, say, read, s } — js/year.js
+    gone: [],                 // сделанное, которого уже нет в списках: { id, dir, day } — js/totals.js
     run: null,                // серия: { from: с какого дня новые правила, n: накоплено до него, ack } — js/schedule.js
     schedule: [], events: [], goals: [], habits: [], tasks: [],
     priorities: [], rules: [], notes: '',
@@ -165,6 +168,14 @@ export function normalize(raw) {
     return { id: x.id, a, change: str(x.change, 200), done: isKey(x.done) ? x.done : '', ...(x.skip ? { skip: 1 } : {}), ...(f ? { f } : {}) };
   }));
   c.audits = uniq(arr(raw.audits).filter(x => x && isKey(x.date)).slice(0, 400).map(x => ({ id: x.date, date: x.date, items: arr(x.items).filter(y => y && y.t && ['use', 'joy', 'habit'].includes(y.k)).slice(0, 40).map(y => ({ id: str(y.id, 60) || uid('u'), t: str(y.t, 60), min: num(y.min, 60, 1, 1440), k: y.k })), ...(x.give && x.give.dir ? { give: { dir: str(x.give.dir, 60), min: num(x.give.min, 10, 1, 1440) } } : {}) })).filter(x => x.items.length));
+  const said = (x, L) => { const a = {}; L.forEach(q => { const t = str(x && x[q], 600); if (t) a[q] = t; }); return a; }, WHO = ['look', 'know', 'money', 'proj'];
+  c.future = raw.future && typeof raw.future === 'object' ? { a: said(raw.future.a, [...WHO, 'do', 'time', 'hard']), made: isKey(raw.future.made) ? raw.future.made : '', hab: [...new Set(arr(raw.future.hab).map(x => str(x, 60)).filter(Boolean))].slice(0, 3) } : null;
+  c.letters = uniq(arr(raw.letters).filter(x => x && x.id && (x.text || x.say)).slice(0, 100).map(x => {
+    const made = isKey(x.made) && isKey(x.open) ? x.made : '', s = x.s && typeof x.s === 'object' ? x.s : null;
+    return { id: str(x.id, 60), made, open: made ? x.open : '', text: str(x.text, 5000), say: str(x.say, 1000), read: made && isKey(x.read) ? x.read : '',
+      ...(s ? { s: { p: s.p === null || s.p === undefined ? null : num(s.p, null, 0, 100), a: said(s.a, WHO), dirs: arr(s.dirs).filter(d => d && d.t).slice(0, 3).map(d => ({ t: str(d.t, 60), goal: str(d.goal, 300) })) } } : {}) };
+  }));
+  c.gone = uniq(arr(raw.gone).filter(x => x && x.id && (x.dir || isKey(x.day))).slice(-5000).map(x => ({ id: str(x.id, 60), dir: str(x.dir, 60), ...(isKey(x.day) ? { day: x.day } : {}) })));
   c.run = raw.run && isKey(raw.run.from) ? { from: raw.run.from, n: Math.max(0, Math.round(+raw.run.n) || 0), ...(isKey(raw.run.ack) ? { ack: raw.run.ack } : {}) } : null;
   const item = x => ({ id: str(x.id, 60) || uid('s'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', type: TYPES[x.type] ? x.type : 'activity', start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', note: str(x.note, 500), remind: normRemind(x.remind), important: !!x.important, ...link(x), ...least(x) });
   c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '', skip: [...new Set(arr(x.skip).filter(isKey))].sort().slice(-200) }));
@@ -379,5 +390,5 @@ export const aiKey = {
 /* ---------- вспомогательные ---------- */
 export const cat = id => S.cfg.categories.find(c => c.id === id) || S.cfg.categories.find(c => c.id === 'other') || { id: 'other', name: 'Другое', color: '#9AA5B1' };
 export function dayLog(k, create) { if (!S.cfg.log[k] && create) S.cfg.log[k] = { s: {}, h: {} }; return S.cfg.log[k] || { s: {}, h: {} }; }
-export function hasPersonalData() { const c = S.cfg; return !!(c.schedule.length || c.events.length || c.goals.length || c.habits.length || c.tasks.length || c.dirs.length || c.months.length || c.audits.length || c.priorities.length || Object.keys(c.log).length); }
+export function hasPersonalData() { const c = S.cfg; return !!(c.schedule.length || c.events.length || c.goals.length || c.habits.length || c.tasks.length || c.dirs.length || c.months.length || c.audits.length || c.letters.length || (c.future && Object.keys(c.future.a).length) || c.priorities.length || Object.keys(c.log).length); }
 export const legacyData = () => lsGet('wa_dash_v2');

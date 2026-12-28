@@ -25,6 +25,7 @@ import { initSync } from './syncapp.js';
 import { withParty } from './party.js';
 import { viewDirs } from './dirs.js';
 import { auditLink, AUCHANGES } from './audit.js';
+import { viewYear } from './year.js';
 import { leftToday } from './streakui.js';
 import { askBar, introInstall } from './asks.js';
 import { autoFinale } from './finale.js';
@@ -36,7 +37,7 @@ import { animate, noteMark } from './motion.js';
 const TABS = [
   ['home', 'Главная', 'home', viewHome, 'plan'], ['schedule', 'Расписание', 'week', viewSchedule, 'plan'], ['tasks', 'Задачи', 'task', viewTasks, 'plan'],
   ['habits', 'Привычки', 'habit', viewHabits, 'plan'], ['goals', 'Цели', 'goal', viewGoals, 'plan'], ['dirs', 'Направления', 'flag', () => viewDirs() + auditLink(), 'plan'], ['calendar', 'Календарь', 'cal', viewCalendar, 'plan'],
-  ['stats', 'Статистика', 'stats', viewStats, 'progress'], ['journal', 'Дневник', 'book', viewJournal, 'progress'],
+  ['stats', 'Статистика', 'stats', viewStats, 'progress'], ['year', 'Мой год', 'layers', viewYear, 'progress'], ['journal', 'Дневник', 'book', viewJournal, 'progress'],
   ['trackers', 'Трекеры', 'chart', viewTrackers, 'progress'], ['season', 'Сезон', 'trophy', viewSeason, 'progress'],
   ['notify', 'Уведомления', 'bell', viewNotify, 'app'], ['look', 'Персонализация', 'palette', viewLook, 'app'],
   ['data', 'Данные', 'db', viewData, 'app'], ['settings', 'Настройки', 'gear', viewSettings, 'app']

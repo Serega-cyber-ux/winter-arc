@@ -512,3 +512,8 @@ details.feat-g>summary .mu{text-transform:none;letter-spacing:0;font-weight:400}
 .acts2:empty{display:none}
 .au-r{padding:10px 0;border-top:1px solid var(--border)}.au-r .row{gap:8px;margin-bottom:8px}.au-r b{overflow-wrap:anywhere;min-width:0}.au-r select.in.t{width:auto;flex:none}#au-ideas .icon{width:14px;height:14px}
 .au-b{grid-template-columns:110px 1fr 84px}.au-b b{white-space:nowrap;text-align:right}.au-joy .bar i{background:var(--accent2)}.au-habit .bar i{background:var(--warn)}
+/* Мой год */
+.ymap{display:grid;grid-template-columns:26px minmax(0,1fr);gap:3px 6px;align-items:center;max-width:620px}.ymap span{font-size:11px;line-height:1}.ymap div{display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:2px}.ymap i{aspect-ratio:1}
+.ymap i,.ykey i{display:block;border-radius:2px;background:var(--border)}i.y1{background:color-mix(in srgb,var(--accent) 45%,var(--surface))!important}i.y2{background:var(--accent)!important}i.yo{background:none!important;box-shadow:inset 0 0 0 1px var(--muted)}.ymap i.yx{opacity:.35}
+.ykey{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px}.ykey span{display:flex;align-items:center;gap:6px}.ykey i{width:10px;height:10px}
+.yr-t,.yr-l{overflow-wrap:anywhere;white-space:pre-line}.yr-l{margin-top:10px;line-height:1.55}.yr-d{padding:8px 0}.yr-d .bar{margin-top:6px}.yr-d .row,.yr-h .row{gap:10px}.yr-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
