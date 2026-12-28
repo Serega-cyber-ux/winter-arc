@@ -45,6 +45,7 @@ export const fmt = (d, o) => d.toLocaleDateString('ru-RU', o);
 export const WD_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 export const WD_LONG = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
 export const WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
+export const timesText = n => `${n} ${plural(n, 'раз', 'раза', 'раз')} в неделю`;
 export function daysText(days) {
   if (!days || !days.length) return 'дни не выбраны';
   const s = [...days].sort((a, b) => WD_ORDER.indexOf(a) - WD_ORDER.indexOf(b));

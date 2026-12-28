@@ -78,6 +78,7 @@ export function emptyConfig(name = 'Мой профиль') {
     months: [],               // итоги месяца: { id: 'ГГГГ-ММ', a, change, done, skip, f } — js/month.js
     audits: [],               // аудит времени: { id, date, items, give } — js/audit.js
     future: null,             // я через год: { a, made, hab } — js/year.js
+    srv: null,                // адрес вашего сервера: не потеряется вместе с подключением — js/push.js
     letters: [],              // письма себе: { id, made, open, text, say, read, s } — js/year.js
     gone: [],                 // сделанное, которого уже нет в списках: { id, dir, day } — js/totals.js
     run: null,                // серия: { from: с какого дня новые правила, n: накоплено до него, ack } — js/schedule.js
@@ -170,6 +171,7 @@ export function normalize(raw) {
   c.audits = uniq(arr(raw.audits).filter(x => x && isKey(x.date)).slice(0, 400).map(x => ({ id: x.date, date: x.date, items: arr(x.items).filter(y => y && y.t && ['use', 'joy', 'habit'].includes(y.k)).slice(0, 40).map(y => ({ id: str(y.id, 60) || uid('u'), t: str(y.t, 60), min: num(y.min, 60, 1, 1440), k: y.k })), ...(x.give && x.give.dir ? { give: { dir: str(x.give.dir, 60), min: num(x.give.min, 10, 1, 1440) } } : {}) })).filter(x => x.items.length));
   const said = (x, L) => { const a = {}; L.forEach(q => { const t = str(x && x[q], 600); if (t) a[q] = t; }); return a; }, WHO = ['look', 'know', 'money', 'proj'];
   c.future = raw.future && typeof raw.future === 'object' ? { a: said(raw.future.a, [...WHO, 'do', 'time', 'hard']), made: isKey(raw.future.made) ? raw.future.made : '', hab: [...new Set(arr(raw.future.hab).map(x => str(x, 60)).filter(Boolean))].slice(0, 3) } : null;
+  c.srv = typeof raw.srv === 'string' && /^https:\/\/[^\s"'<>]{3,200}$/i.test(raw.srv) ? raw.srv : null;
   c.letters = uniq(arr(raw.letters).filter(x => x && x.id && (x.text || x.say)).slice(0, 100).map(x => {
     const made = isKey(x.made) && isKey(x.open) ? x.made : '', s = x.s && typeof x.s === 'object' ? x.s : null;
     return { id: str(x.id, 60), made, open: made ? x.open : '', text: str(x.text, 5000), say: str(x.say, 1000), read: made && isKey(x.read) ? x.read : '',
@@ -181,7 +183,7 @@ export function normalize(raw) {
   c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '', skip: [...new Set(arr(x.skip).filter(isKey))].sort().slice(-200) }));
   c.events = arr(raw.events).filter(x => x && x.title && isKey(x.date)).map(x => ({ ...item(x), date: x.date }));
   c.goals = arr(raw.goals).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('g'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', horizon: HORIZONS[x.horizon] ? x.horizon : 'month', due: isKey(x.due) ? x.due : '', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, steps: arr(x.steps).filter(y => y && y.t).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })), progress: Math.max(0, Math.min(100, +x.progress || 0)), note: str(x.note, 500), touched: +x.touched || Date.now(), ...link(x) }));
-  c.habits = arr(raw.habits).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('h'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', days: days(x.days).length ? days(x.days) : [0, 1, 2, 3, 4, 5, 6], remindAt: tm(x.remindAt), important: !!x.important, ...link(x), ...least(x) }));
+  c.habits = arr(raw.habits).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('h'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', days: days(x.days).length ? days(x.days) : [0, 1, 2, 3, 4, 5, 6], remindAt: tm(x.remindAt), important: !!x.important, ...([1, 2, 3, 4, 5, 6].includes(+x.week) ? { week: +x.week, ...(isKey(x.since) ? { since: x.since } : {}) } : {}), ...link(x), ...least(x) }));
   c.tasks = arr(raw.tasks).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('t'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, duration: Math.max(5, Math.min(600, +x.duration || 30)), due: isKey(x.due) ? x.due : '', goalId: str(x.goalId, 60), plan: x.plan && isKey(x.plan.date) ? { date: x.plan.date, start: isTime(x.plan.start) ? x.plan.start : '' } : null, done: !!x.done, doneAt: +x.doneAt || 0, remind: normRemind(x.remind), important: !!x.important,
     repeat: normRepeat(x.repeat), next: str(x.next, 60), spent: Math.max(0, Math.round(+x.spent || 0)), sub: arr(x.sub).filter(y => y && y.t).slice(0, 30).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })), ...link(x), ...(x.act === 'do' || x.act === 'prep' ? { act: x.act } : {}) }));
   // Шаблоны дня: в старых копиях их нет — тогда шаблоны по умолчанию. Пустой список — пользователь удалил все.

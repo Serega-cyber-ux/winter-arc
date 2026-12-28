@@ -1,0 +1,70 @@
+// Браузерный тест: привычка «N раз в неделю», адрес сервера не теряется, страница по видимой части экрана.
+// Экран 430×932, Киев. Запуск: npm run e2e:week.
+const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
+const ROOT = path.join(__dirname, '..', '..'), PORT = 8104, URL = `http://localhost:${PORT}/`, SHOT = process.env.SHOTS;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const server = http.createServer((q, s) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(s); });
+const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), errs = [], SRV = 'https://push.example.workers.dev';
+(async () => {
+  await new Promise(r => server.listen(PORT, r)); const b = await chromium.launch();
+  // app: высота экрана iPhone — приложение открыто с экрана «Домой»; h — сколько из неё видно.
+  const part = async (name, fn, o = {}) => {
+    const c = await b.newContext({ viewport: { width: o.width || 430, height: o.h || 932 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', timezoneId: 'Europe/Kyiv', locale: 'ru-RU' }), p = await c.newPage();
+    p.setDefaultTimeout(1500); p.on('pageerror', e => errs.push(name + ': ' + e.message)); p.on('dialog', d => d.accept());
+    await p.addInitScript(({ app, push }) => {
+      if (app) { Object.defineProperty(navigator, 'standalone', { get: () => true }); Object.defineProperty(screen, 'height', { get: () => app }); }
+      if (push) { let sub = null; Object.defineProperty(window, 'PushManager', { value: function () {}, configurable: true }); Object.defineProperty(navigator, 'serviceWorker', { get: () => ({ ready: Promise.resolve({ pushManager: { getSubscription: async () => sub, subscribe: async () => (sub = { endpoint: 'https://push.test/1', options: {}, toJSON: () => ({ endpoint: 'https://push.test/1', keys: { p256dh: 'p', auth: 'a' } }), unsubscribe: async () => true }) } }), register: () => new Promise(() => {}), addEventListener() {}, getRegistration: async () => null }) }); Object.defineProperty(window, 'Notification', { value: class { static get permission() { return 'granted'; } static requestPermission() { return Promise.resolve('granted'); } } }); }
+    }, { app: o.app, push: o.push });
+    // Push работает только по https — та же папка по адресу https://app.test; свой сервер — поддельный.
+    const base = o.push ? 'https://app.test/' : URL, calls = [];
+    if (o.push) {
+      await c.route('https://app.test/**', r => { const f = path.join(ROOT, new (require('url').URL)(r.request().url()).pathname.replace(/\/$/, '/index.html')); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: TYPES[path.extname(f)] || 'application/octet-stream' }) : r.fulfill({ status: 404, body: '' }); });
+      await c.route(SRV + '/**', r => { calls.push(r.request().url()); return r.fulfill({ json: { key: 'AAAA', ok: true, count: 1 }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } }); });
+    }
+    const w = async () => { await p.waitForTimeout(150); await p.evaluate(() => { const x = document.getElementById('party'); if (x) x.remove(); }); };
+    const h = { p, w, has: s => p.evaluate(s => !!document.querySelector(s), s), text: s => p.evaluate(s => (document.querySelector(s) || { innerText: '' }).innerText, s), tap: async s => { await p.click(s); await w(); },
+      load: async () => { await p.goto(base); await p.waitForSelector('#main .view'); await p.addStyleTag({ content: '#alarms{display:none!important}' }); await w(); },
+      skip: async () => { await h.load(); if (await h.has('#intro')) await h.tap('[data-a="start-go"]'); await h.tap('[data-a="start-skip-all"]'); },
+      go: async v => { if (await h.has(`.tabbar [data-v="${v}"]`)) return h.tap(`.tabbar [data-v="${v}"]`); await h.tap('.tabbar [data-a="more"]'); await h.tap(`#modal [data-v="${v}"]`); },
+      shot: async n => { if (SHOT) { await p.waitForTimeout(500); await p.screenshot({ path: `${SHOT}/week-${n}.png` }); } },
+      cfg: (fn, arg) => p.evaluate(async ([src, arg]) => { const s = await import('/js/store.js'), u = await import('/js/util.js'); return (0, eval)('(' + src + ')')(s.S.cfg, s, u, arg); }, [fn.toString(), arg]) };
+    try { await fn(h); } catch (e) { ok(false, name + ' — ' + e.message.split('\n').slice(0, 3).join(' ')); } await c.close();
+  };
+  const bar = p => p.evaluate(() => { const r = document.querySelector('#tabbar').getBoundingClientRect(); return { b: Math.round(r.bottom), vh: innerHeight, meta: document.querySelector('meta[name=viewport]').content }; });
+
+  await part('привычка на неделю', async ({ p, has, text, tap, skip, load, go, cfg, shot }) => {
+    await skip(); await go('habits'); await tap('[data-a="new-habit"]'); await p.fill('#m-title', 'Тренировка'); ok(await p.isVisible('#m-days') && !(await p.isVisible('#h-weekn')), 'сначала — по дням недели, как раньше');
+    await p.selectOption('#m-week', '3'); ok(!(await p.isVisible('#m-days')) && await p.isVisible('#h-weekn'), 'выбрали «3 раза» — дни не спрашивает'); await shot('form'); await tap('[data-a="save-habit"]');
+    ok(await cfg((c, s, u) => c.habits.length === 1 && c.habits[0].week === 3 && c.habits[0].since === u.key(u.today())), 'сохранилось');
+    // Как будто привычка заведена три недели назад.
+    await cfg((c, s, u) => { const d = u.key(u.addDays(u.today(), -21)); c.habits[0].since = d; c.hist.start = d; c.habits.push({ id: 'v', title: 'Вода', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '', important: false }); s.save(); });
+    await load(); await go('habits'); ok(/3 раза в неделю/.test(await text('#main')) && /0 из 3 за неделю/.test(await text('#main')), 'в списке видно, сколько сделано за неделю');
+    await go('home'); ok(/0 из 3 за неделю/.test(await text('#home-habits')), 'на главной тоже'); await p.locator('#home-habits').scrollIntoViewIfNeeded(); await tap('#home-habits button[data-a="tog-habit"] >> nth=0'); ok(/1 из 3 за неделю/.test(await text('#home-habits')), 'отметка засчитана в неделю'); await shot('home');
+    await tap('#home-habits button[data-a="tog-habit"] >> nth=0'); ok(/0 из 3/.test(await text('#home-habits')), 'отметка снимается');
+    await go('habits'); await shot('list'); await tap('[data-a="edit-habit"] >> nth=0'); ok(await p.inputValue('#m-week') === '3', 'в форме — та же частота'); await p.selectOption('#m-week', ''); await tap('[data-a="save-habit"]'); ok(await cfg(c => !('week' in c.habits[0]) && !('since' in c.habits[0]) && c.habits[0].days.length === 7), 'можно вернуться к дням недели');
+  });
+
+  await part('адрес сервера', async ({ p, has, text, tap, skip, load, go, cfg, shot }) => {
+    await skip(); await cfg(c => { c.habits.push({ id: 'v', title: 'Вода', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '21:00', important: false }); }); await p.evaluate(u => localStorage.setItem('wa3:push', JSON.stringify({ url: u, device: 'd', akey: 'k', last: Date.now() })), SRV); await cfg((c, s) => s.save());
+    await load(); ok(await cfg(c => c.srv) === SRV, 'адрес уже подключённого сервера записан в данные'); ok(/отключились/.test(await text('#ask-push')), 'браузер забыл подписку — главная говорит об этом'); await tap('[data-a="ask-push-on"]'); await p.waitForTimeout(300); ok(!(await has('#ask-push')), 'пока подключено — не спрашивает'); ok(!(await cfg(c => JSON.stringify(c).includes('"akey"'))), 'ключ устройства в данные не попал');
+    await p.evaluate(() => localStorage.removeItem('wa3:push')); await load(); ok(/не подключено/.test(await text('#ask-push')), 'подключение пропало — главная говорит об этом'); await p.locator('#ask-push').scrollIntoViewIfNeeded(); await shot('lost');
+    await go('notify'); ok(await p.inputValue('#push-url') === SRV, 'адрес уже стоит в поле');
+    await go('home'); await tap('[data-a="ask-push-on"]'); await p.waitForTimeout(300); ok(!(await has('#ask-push')) && await p.evaluate(u => (JSON.parse(localStorage.getItem('wa3:push')) || {}).url === u, SRV), 'одно нажатие — снова подключено');
+    await p.evaluate(() => localStorage.removeItem('wa3:push')); await load(); await tap('[data-a="ask-push-no"]'); await load(); ok(!(await has('#ask-push')), '«Не здесь» — больше не спрашивает'); await go('notify'); ok(await p.inputValue('#push-url') === SRV, 'а адрес остаётся');
+  }, { push: true });
+
+  await part('окно короче экрана', async ({ p, skip, shot }) => {
+    await skip(); await p.waitForTimeout(700); const x = await bar(p); ok(x.vh === 873 && x.b === 873, `iPhone показывает 873 из 932: панель видна целиком (${x.b} из ${x.vh})`); ok(/viewport-fit=cover/.test(x.meta), 'настройка экрана возвращена'); await shot('short');
+    await p.setViewportSize({ width: 430, height: 932 }); await p.waitForTimeout(500); const y = await bar(p); ok(y.b === 932, `экран снова полный — панель у края, полосы нет (${y.b})`);
+    await p.setViewportSize({ width: 430, height: 873 }); await p.waitForTimeout(700); ok((await bar(p)).b === 873, 'сжалось снова — панель снова видна');
+  }, { app: 932, h: 873 });
+
+  await part('узкий экран', async ({ p, skip, go, tap, cfg, shot }) => {
+    await skip(); await cfg((c, s, u) => { c.habits.push({ id: 'a', title: 'Силовая тренировка в зале', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '19:00', important: false, week: 4, since: u.key(u.today()), min: '10 отжиманий' }); c.theme = { ...c.theme, mode: 'light' }; s.save(); });
+    await go('home'); await go('habits'); await shot('narrow'); await tap('[data-a="edit-habit"]'); await shot('narrow-form'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '360 px: нет прокрутки вбок');
+  }, { width: 360 });
+
+  ok(!errs.length, 'ошибок страницы нет' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  console.log(res.join('\n')); const bad = res.filter(x => x.startsWith('FAIL')).length; console.log(`CHECKS ${res.length - bad} of ${res.length}`);
+  await b.close(); server.close(); process.exit(bad ? 1 : 0);
+})();

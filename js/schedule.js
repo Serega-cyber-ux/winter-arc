@@ -1,7 +1,7 @@
 // Расписание: что стоит на конкретный день, занятые и свободные промежутки, нагрузка,
 // и планировщик задач, который не ставит ничего поверх занятого времени и не забивает весь свободный день.
 import { S, dayLog } from './store.js';
-import { key, parseKey, addDays, today, mins, hhmm } from './util.js';
+import { key, parseKey, addDays, today, weekStart, mins, hhmm } from './util.js';
 import { isOn } from './features.js';
 import { keepGone } from './totals.js';
 
@@ -18,7 +18,24 @@ function liveSched(k) {
   // skip — дни, когда регулярное дело не стоит (например, день заменили шаблоном).
   return S.cfg.schedule.filter(x => x.days.includes(w) && !(x.from && k < x.from) && !(x.until && k > x.until) && !(x.skip && x.skip.includes(k)));
 }
-const liveHabits = k => { const w = parseKey(k).getDay(); return S.cfg.habits.filter(h => h.days.includes(w)); };
+/* Привычка «N раз в неделю» (h.week, с дня h.since): точных дней нет. День входит в расчёт, если привычка в нём
+   сделана или откладывать уже некуда: до воскресенья осталось столько дней, сколько ещё нужно раз.
+   Поэтому за неделю пропусков ровно столько, сколько раз не хватило. Неполная первая неделя — норма меньше. */
+export const flexOn = (h, k) => !!h.week && !(h.since && k < h.since);
+export function weekState(h, k) {
+  const m = weekStart(parseKey(k)), r = { need: h.week, done: 0, before: 0, left: 0 };
+  for (let i = 0; i < 7; i++) {
+    const d = key(addDays(m, i)); if (h.since && d < h.since) continue;
+    if (h.since === d && i) r.need = Math.max(1, Math.ceil(h.week * (7 - i) / 7));
+    if (dayLog(d).h[h.id]) { r.done++; if (d < k) r.before++; }
+    if (d >= k && !dayOff(d)) r.left++;
+  }
+  return r;
+}
+const weekDue = (h, k) => { if (dayLog(k).h[h.id]) return true; const s = weekState(h, k), more = s.need - s.before; return more > 0 && more >= s.left; };
+const liveHabits = k => { const w = parseKey(k).getDay(); return S.cfg.habits.filter(h => (flexOn(h, k) ? weekDue(h, k) : h.days.includes(w))); };
+// Привычки на неделю, которые в этот день можно сделать, но можно и отложить: в процент не входят.
+export const optHabits = k => (!isOn('habits') || beforeStart(k) ? [] : S.cfg.habits.filter(h => flexOn(h, k) && !weekDue(h, k)));
 // Снимок дня k по текущим определениям; null — если в дне нет ни регулярных дел, ни привычек.
 export function snapshotDay(k) {
   const s = liveSched(k).map(x => [x.id, x.title, x.cat, x.type, x.start, x.end]), h = liveHabits(k).map(x => [x.id, x.title, x.cat]);
@@ -75,7 +92,8 @@ export function dayHabits(k) {
   if (!isOn('habits') || beforeStart(k)) return [];
   const fz = frozen(k);
   if (!fz) return liveHabits(k);
-  return fz.h.map(([id, title, ct]) => S.cfg.habits.find(x => x.id === id) || { id, title, cat: ct, days: [], remindAt: '', past: true });
+  const L = fz.h.map(([id, title, ct]) => S.cfg.habits.find(x => x.id === id) || { id, title, cat: ct, days: [], remindAt: '', past: true }).filter(h => !flexOn(h, k));
+  return [...L, ...S.cfg.habits.filter(h => flexOn(h, k) && weekDue(h, k))];
 }
 // Стояла ли привычка в этот день.
 // День отдыха или болезни: 'rest' | 'sick' | ''.
@@ -91,7 +109,7 @@ export function hasMark(k, done = null) {
 // (хоть с другого устройства) возвращает его в расчёт.
 export const noData = k => !!(S.cfg.log[k] && S.cfg.log[k].off === 'none') && !hasMark(k);
 export function setDayOff(k, v) { if (v === 'rest' || v === 'sick' || v === 'none') dayLog(k, true).off = v; else if (S.cfg.log[k]) delete S.cfg.log[k].off; }
-export const habitDue = (hb, k) => { if (beforeStart(k) || dayOff(k) || noData(k)) return false; const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
+export const habitDue = (hb, k) => { if (beforeStart(k) || dayOff(k) || noData(k)) return false; if (flexOn(hb, k)) return weekDue(hb, k); const fz = frozen(k); return fz ? fz.h.some(a => a[0] === hb.id) : hb.days.includes(parseKey(k).getDay()); };
 
 /* ---------- перенос не поднимает процент дня ----------
    Если невыполненную задачу или разовое дело убрали с сегодняшнего или прошлого дня (перенос на завтра,
