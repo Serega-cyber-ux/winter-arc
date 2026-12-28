@@ -167,7 +167,8 @@ export function normalize(raw) {
   c.months = uniq(arr(raw.months).filter(x => x && /^\d{4}-(0[1-9]|1[0-2])$/.test(x.id)).slice(0, 240).map(x => {
     const a = {}; ['real', 'skill', 'proj', 'solved', 'late'].forEach(q => { const t = str(x.a && x.a[q], 1000); if (t) a[q] = t; });
     const n = v => Math.max(0, Math.round(+v) || 0), f = x.f && typeof x.f === 'object' ? { met: n(x.f.met), days: n(x.f.days), p: x.f.p === null || x.f.p === undefined ? null : Math.min(100, n(x.f.p)), best: n(x.f.best), tasks: n(x.f.tasks) } : null;
-    return { id: x.id, a, change: str(x.change, 200), done: isKey(x.done) ? x.done : '', ...(x.skip ? { skip: 1 } : {}), ...(f ? { f } : {}) };
+    const chk = arr(x.chk).filter(y => y && isKey(y.d) && ['yes', 'part', 'no'].includes(y.v)).slice(0, 12).map(y => ({ d: y.d, v: y.v, ...(y.t ? { t: str(y.t, 200) } : {}) }));
+    return { id: x.id, a, change: str(x.change, 200), done: isKey(x.done) ? x.done : '', ...(x.skip ? { skip: 1 } : {}), ...(f ? { f } : {}), ...(chk.length ? { chk } : {}) };
   }));
   c.audits = uniq(arr(raw.audits).filter(x => x && isKey(x.date)).slice(0, 400).map(x => ({ id: x.date, date: x.date, items: arr(x.items).filter(y => y && y.t && ['use', 'joy', 'habit'].includes(y.k)).slice(0, 40).map(y => ({ id: str(y.id, 60) || uid('u'), t: str(y.t, 60), min: num(y.min, 60, 1, 1440), k: y.k })), ...(x.give && x.give.dir ? { give: { dir: str(x.give.dir, 60), min: num(x.give.min, 10, 1, 1440) } } : {}) })).filter(x => x.items.length));
   const said = (x, L) => { const a = {}; L.forEach(q => { const t = str(x && x[q], 600); if (t) a[q] = t; }); return a; }, WHO = ['look', 'know', 'money', 'proj'];
