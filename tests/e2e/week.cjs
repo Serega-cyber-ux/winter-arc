@@ -87,6 +87,15 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), errs = [],
     await tap('#week-hint [data-a="tog-habit"] >> nth=0'); ok(!/Растяжка/.test(await text('#week-hint')) && await cfg((c, s, u) => c.log[u.key(u.today())].h.b === 1), '«Сделано» — отмечено, строка ушла'); await tap('[data-a="wk-hide"]'); await load(); ok(!(await has('#week-hint')), 'скрыли — сегодня больше не показывает');
   }, { width: 360, at: '2026-12-31T12:00:00+02:00' });
 
+  await part('возвращение из отпуска', async ({ p, has, text, tap, skip, load, cfg, shot }) => {
+    await skip(); await cfg((c, s, u) => { const d = n => u.key(u.addDays(u.today(), n)); c.hist.start = d(-12); c.run = { from: d(-12), n: 0 }; c.habits.push({ id: 'v', title: 'Вода', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '', important: false });
+      for (let i = 1; i <= 5; i++) c.log[d(-i)] = { s: {}, h: {}, off: 'rest', tr: 1 }; for (let i = 6; i <= 12; i++) c.log[d(-i)] = { s: {}, h: { v: 1 }, ok: 1 };
+      ['Оплатить интернет', 'Позвонить маме', 'Разобрать почту', 'Записаться к врачу', 'Отчёт'].forEach((t, i) => c.tasks.push({ id: 't' + i, title: t, cat: 'other', priority: i === 4 ? 1 : 2, duration: 30, due: '', goalId: '', plan: { date: d(-3), start: '' }, done: false, doneAt: 0, remind: null, important: false, repeat: null, next: '', sub: [], spent: 0 })); s.save(); });
+    await load(); const t = await text('#comeback'); ok(/С возвращением из отпуска/.test(t) && /Серия 7 дней на месте/.test(t) && /Накопилось 5/.test(t.replace(/\s+/g, ' ')), 'первый день: серия цела, видно, что накопилось'); await p.locator('#comeback').scrollIntoViewIfNeeded(); await shot('tripback'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'нет прокрутки вбок');
+    const plan = () => cfg((c, s, u) => c.tasks.map(t => Math.round((u.parseKey(t.plan.date) - u.today()) / 864e5)).join()); await tap('[data-m="spread"]'); ok(await plan() === '0,1,1,2,0', 'разнесено по два в день, важное — сегодня'); ok(/Ничего не накопилось/.test(await text('#comeback')), 'список пуст');
+    await tap('.toast [data-a="undo-last"]'); ok(await plan() === '-3,-3,-3,-3,-3', 'отмена возвращает всё'); await tap('[data-a="trip-back-ok"]'); await load(); ok(!(await has('#comeback')), '«Готово» — больше не показывает');
+  }, { width: 360 });
+
   await part('узкий экран', async ({ p, skip, go, tap, cfg, shot }) => {
     await skip(); await cfg((c, s, u) => { c.habits.push({ id: 'a', title: 'Силовая тренировка в зале', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '19:00', important: false, week: 4, since: u.key(u.today()), min: '10 отжиманий' }); c.theme = { ...c.theme, mode: 'light' }; s.save(); });
     await go('home'); await go('habits'); await shot('narrow'); await tap('[data-a="edit-habit"]'); await shot('narrow-form'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '360 px: нет прокрутки вбок');

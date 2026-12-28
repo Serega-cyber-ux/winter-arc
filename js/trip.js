@@ -80,4 +80,4 @@ on({
   },
   'trip-del': () => { const o = old(); if (o) done(o.from <= T() ? 'С возвращением! Сегодня — обычный день.' : 'Отпуск отменён', setTrip(o, '', '')); else closeModal(); }
 });
-document.addEventListener('change', e => { if (e.target && /^tr-(from|to)$/.test(e.target.id || '')) { const n = $('#tr-note'); if (n) n.innerHTML = note($('#tr-from').value, $('#tr-to').value); $('#tr-err').hidden = true; } });
+if (typeof document !== 'undefined') document.addEventListener('change', e => { if (e.target && /^tr-(from|to)$/.test(e.target.id || '')) { const n = $('#tr-note'); if (n) n.innerHTML = note($('#tr-from').value, $('#tr-to').value); $('#tr-err').hidden = true; } });
