@@ -104,6 +104,13 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), errs = [],
     await load(); ok(await cfg(c => c.months[0].chk.length === 1 && c.months[0].chk[0].t === 'Ложиться до 23:00'), 'сохранилось, прежний текст цел');
   }, { width: 360, at: '2027-01-08T12:00:00+02:00' });
 
+  await part('недели привычки', async ({ p, text, skip, load, go, cfg, shot }) => {
+    await skip(); await cfg((c, s, u) => { const m = u.weekStart(u.today()), k = (w, i) => u.key(u.addDays(m, w * 7 + i)); c.hist.start = k(-9, 0); c.habits.push({ id: 'a', title: 'Силовая тренировка в зале', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '19:00', important: false, week: 3, since: k(-9, 0) }, { id: 'v', title: 'Вода', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '', important: false });
+      [3, 1, 3, 2, 3, 3, 4, 1].forEach((n, i) => { for (let j = 0; j < n; j++) c.log[k(i - 7, j)] = { s: {}, h: { a: 1 } }; }); s.save(); });
+    await load(); await go('habits'); ok(await p.locator('.hweeks').count() === 1 && await p.locator('.hweeks i').count() === 8, 'восемь недель, только у «N раз в неделю»'); ok(/Норма набрана: 5 из 7 недель · 3 недели подряд/.test(await text('#main')), 'сколько недель с нормой и подряд'); await shot('weeks');
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.hweeks i')].every(e => e.getBoundingClientRect().width >= 18)), 'недели помещаются'); await go('stats'); ok(await p.locator('.hweeks').count() === 1, 'и в «Статистике»'); await p.locator('.hweeks').scrollIntoViewIfNeeded(); await shot('weekstats');
+  }, { width: 360, at: '2027-01-08T12:00:00+02:00' });
+
   await part('узкий экран', async ({ p, skip, go, tap, cfg, shot }) => {
     await skip(); await cfg((c, s, u) => { c.habits.push({ id: 'a', title: 'Силовая тренировка в зале', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '19:00', important: false, week: 4, since: u.key(u.today()), min: '10 отжиманий' }); c.theme = { ...c.theme, mode: 'light' }; s.save(); });
     await go('home'); await go('habits'); await shot('narrow'); await tap('[data-a="edit-habit"]'); await shot('narrow-form'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '360 px: нет прокрутки вбок');
