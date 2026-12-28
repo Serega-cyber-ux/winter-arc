@@ -1,9 +1,10 @@
 // Честный итог месяца: пять вопросов, рядом — факты за месяц, в конце одно изменение на следующий.
 // Хранится в cfg.months: { id: 'ГГГГ-ММ', a: { вопрос: ответ }, change, done: день, skip, f: числа на день завершения }.
+// chk: [{ d: день, v: 'yes' | 'part' | 'no', t: прежний текст, если упростили }] — раз в неделю: держится ли изменение.
 // Ответы личные: остаются на устройстве, уходят только в вашу зашифрованную синхронизацию и резервную копию.
 import { $, $$, esc, key, parseKey, today, addDays, fmt, plural, toast } from './util.js';
 import { S, save, dayLog } from './store.js';
-import { dayProgress, dayActs, dayMet, avgOf, bestRun, habitDue, tripOn } from './schedule.js';
+import { dayProgress, dayActs, dayMet, avgOf, bestRun, habitDue, tripOn, dayOff } from './schedule.js';
 import { goalProgress, goalTouched, focusSeconds } from './progress.js';
 import { splitOf, kindOf } from './actprep.js';
 import { lastAudit, sums, giveMin, durM } from './audit.js';
@@ -11,7 +12,7 @@ import { active } from './dirs.js';
 import { isOn } from './features.js';
 import { rmX } from './featureui.js';
 import { needsStart } from './start.js';
-import { UI, on, openModal, closeModal } from './ui.js';
+import { UI, on, openModal, closeModal, toastUndo } from './ui.js';
 import { ic } from './icons.js';
 
 const T = () => key(today()), first = id => parseKey(id + '-01');
@@ -72,9 +73,25 @@ export function monthCard() {
 }
 // Изменение, выбранное на этот месяц (или уже на следующий).
 export function currentChange() { const m = monthOf(T()), r = [shift(m, -1), m].map(rec).find(x => x && x.done && x.change); return r ? { text: r.change, id: r.id, on: shift(r.id, 1) } : null; }
+const HELD = { yes: 'держится', part: 'частично', no: 'не держится' }, dm = k => fmt(parseKey(k), { day: 'numeric', month: 'long' });
+// Пора спросить, держится ли изменение: через неделю после начала и дальше раз в неделю до конца месяца. В отпуск и отдых — нет.
+export function changeDue() {
+  const c = currentChange(); if (!c || dayOff(T())) return null;
+  const r = rec(c.id), a = c.on + '-01', last = (r.chk || []).slice(-1)[0], from = last ? last.d : r.done > a ? r.done : a;
+  return T() >= key(addDays(parseKey(from), 7)) ? c : null;
+}
+export function changeAsk() {
+  if (!isOn('month') || needsStart()) return ''; const c = changeDue(); if (!c) return '';
+  return `<div class="card" id="change-ask"><div class="card-h"><h2>Держится?</h2></div><div>${esc(c.text)}</div><div class="mu xs" style="margin-top:4px">Одно изменение на ${esc(name(c.on, false))}. Отвечайте как есть.</div><div class="row wrap" style="gap:8px;margin-top:10px">${[['yes', 'Держится'], ['part', 'Частично'], ['no', 'Нет']].map(([v, t]) => `<button class="btn sm" data-a="ch-set" data-v="${v}">${t}</button>`).join('')}</div></div>`;
+}
+// «Держалось: 2 из 3 проверок» — для итога месяца; '' — проверок не было.
+export function heldText(r) {
+  const L = (r && r.chk) || [], n = v => L.filter(x => x.v === v).length; if (!L.length) return '';
+  return `Держалось: ${n('yes')} из ${L.length} ${plural(L.length, 'проверки', 'проверок', 'проверок')}${n('part') ? `, частично: ${n('part')}` : ''}`;
+}
 export function changeCard() {
-  if (!isOn('month')) return ''; const c = currentChange(); if (!c) return '';
-  return `<div class="card" id="month-change"><div class="card-h"><h2>Одно изменение: ${esc(name(c.on, false))}</h2>${rmX('month')}</div><div>${esc(c.text)}</div></div>`;
+  if (!isOn('month')) return ''; const c = currentChange(); if (!c || changeAsk()) return ''; const last = (rec(c.id).chk || []).slice(-1)[0];
+  return `<div class="card" id="month-change"><div class="card-h"><h2>Одно изменение: ${esc(name(c.on, false))}</h2>${rmX('month')}</div><div>${esc(c.text)}</div>${last ? `<div class="mu xs" style="margin-top:4px">${esc(dm(last.d))}: ${last.t ? 'упростили' : HELD[last.v]}</div>` : ''}</div>`;
 }
 export function monthStats() {
   if (!isOn('month')) return ''; const L = list().filter(x => x.done).sort((a, b) => b.id.localeCompare(a.id)), m = monthOf(T()), cur = rec(m);
@@ -88,7 +105,7 @@ function open_(id) {
   UI.moId = id;
   openModal(`<div data-auto></div><div class="card-h"><div><h2>Итог месяца</h2><div class="row mo-n"><button class="ib" data-a="mo-go" data-v="${shift(id, -1)}" aria-label="Прошлый месяц"${can(-1) ? '' : ' disabled'}>${ic('left')}</button><b class="sm">${esc(cap(name(id)))}</b><button class="ib" data-a="mo-go" data-v="${shift(id, 1)}" aria-label="Следующий месяц"${can(1) ? '' : ' disabled'}>${ic('right')}</button></div></div><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
     <div class="mu sm">${id === m && T() !== lastDay(id) ? 'Месяц ещё идёт: факты на сегодня. ' : ''}Пишите коротко и как есть. Можно ответить не на всё. Текст сохраняется сам, видите его только вы.</div>
-    ${was && was.done && was.change ? `<div class="prev-sec sm"><span class="mu">Вы хотели изменить:</span> <b>${esc(was.change)}</b></div>` : ''}
+    ${was && was.done && was.change ? `<div class="prev-sec sm"><span class="mu">Вы хотели изменить:</span> <b>${esc(was.change)}</b>${heldText(was) ? `<div class="mu xs" style="margin-top:4px">${heldText(was)}</div>` : ''}</div>` : ''}
     ${ASK.map(([q, t, ph]) => { const L = factsFor(q, f, w); return `<div class="prev-sec"><label class="mo-q" for="mo-${q}">${t}</label><div class="mo-f">${L.length ? L.map(x => `<div>${x}</div>`).join('') : `<div class="mu">${NONE[q]}</div>`}</div><textarea class="in" id="mo-${q}" data-mq="${q}" rows="2" maxlength="1000" placeholder="${ph}">${esc(a[q] || '')}</textarea></div>`; }).join('')}
     <div class="prev-sec"><label class="mo-q" for="mo-ch">Одно изменение: ${esc(name(shift(id, 1), false))}</label><div class="mu xs" style="margin:3px 0 8px">Одно, не пять. Такое, чтобы через месяц было ясно, получилось или нет.</div>${I.length ? `<div class="chips qs" style="margin-bottom:8px">${I.map(x => `<button type="button" class="chip" data-a="mo-idea">${esc(x)}</button>`).join('')}</div>` : ''}<input class="in" id="mo-ch" data-mq="change" maxlength="200" value="${esc(r.change || '')}" placeholder="Например, ложиться до 23:30"></div>
     <div class="banner bad" id="mo-err" hidden style="margin-top:12px"></div>
@@ -110,6 +127,19 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
 }
 on({
+  'ch-set': el => {
+    const c = changeDue(); if (!c) return; const r = rec(c.id), v = el.dataset.v, x = { d: T(), v }; r.chk = [...(r.chk || []), x]; save(); UI.render();
+    const undo = () => { const q = rec(c.id); if (!q || !q.chk) return; q.chk = q.chk.filter(y => y.d !== x.d); if (!q.chk.length) delete q.chk; save(); UI.render(); };
+    if (v !== 'no') { toastUndo(v === 'yes' ? 'Отлично, записано.' : 'Записано. Частично — тоже движение.', undo); return; }
+    openModal(`<div class="card-h"><h2>Сделать проще?</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div><div class="mu sm">Не держится — чаще всего значит, что шаг слишком большой. Уменьшите его так, чтобы получалось даже в плохой день.</div>
+      <label class="fl" for="ch-new">Одно изменение: ${esc(name(c.on, false))}</label><input class="in" id="ch-new" maxlength="200" value="${esc(c.text)}"><input type="hidden" id="ch-id" value="${esc(c.id)}">
+      <div class="acts"><button class="btn p" data-a="ch-ok">${ic('check')} Сохранить</button><button class="btn ghost" data-a="close">Оставить как есть</button></div>`);
+  },
+  'ch-ok': () => {
+    const r = rec($('#ch-id').value), t = $('#ch-new').value.trim().slice(0, 200), x = r && (r.chk || []).slice(-1)[0]; if (!r || !x) return closeModal();
+    if (!t) { $('#ch-new').focus(); return; } if (t === r.change) return closeModal();
+    const was = r.change; x.t = was; r.change = t; save(); closeModal(); UI.render(); toastUndo('Стало проще.', () => { const q = rec(r.id), y = q && (q.chk || []).slice(-1)[0]; if (!q) return; if (y) delete y.t; q.change = was; save(); UI.render(); });
+  },
   'mo-open': el => open_(el.dataset.v),
   'mo-go': el => { keep(); open_(el.dataset.v); },
   'mo-all': () => { UI.moAll = true; UI.render(); },

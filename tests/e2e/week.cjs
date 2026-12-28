@@ -96,6 +96,14 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), errs = [],
     await tap('.toast [data-a="undo-last"]'); ok(await plan() === '-3,-3,-3,-3,-3', 'отмена возвращает всё'); await tap('[data-a="trip-back-ok"]'); await load(); ok(!(await has('#comeback')), '«Готово» — больше не показывает');
   }, { width: 360 });
 
+  await part('держится ли изменение', async ({ p, has, text, tap, skip, load, cfg, shot }) => {
+    await skip(); await cfg((c, s) => { c.months = [{ id: '2026-12', a: { real: 'да' }, change: 'Ложиться до 23:00', done: '2026-12-31' }]; c.habits.push({ id: 'v', title: 'Вода', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '', important: false }); s.save(); });
+    await load(); ok(/Держится\?\s+Ложиться до 23:00/.test(await text('#change-ask')) && !(await has('#month-change')), 'через неделю главная спрашивает'); await p.locator('#change-ask').scrollIntoViewIfNeeded(); await shot('ask'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'нет прокрутки вбок');
+    await tap('#change-ask [data-v="yes"]'); ok(!(await has('#change-ask')) && /8 января: держится/.test(await text('#month-change')), 'ответ записан'); await tap('.toast [data-a="undo-last"]'); ok(await has('#change-ask'), 'можно отменить');
+    await tap('#change-ask [data-v="no"]'); ok(await p.inputValue('#ch-new') === 'Ложиться до 23:00', '«Нет» — предлагает сделать проще'); await shot('simpler'); await p.fill('#ch-new', 'Телефон на кухню в 23:00'); await tap('[data-a="ch-ok"]'); ok(/Телефон на кухню/.test(await text('#month-change')) && /упростили/.test(await text('#month-change')), 'новое изменение на главной');
+    await load(); ok(await cfg(c => c.months[0].chk.length === 1 && c.months[0].chk[0].t === 'Ложиться до 23:00'), 'сохранилось, прежний текст цел');
+  }, { width: 360, at: '2027-01-08T12:00:00+02:00' });
+
   await part('узкий экран', async ({ p, skip, go, tap, cfg, shot }) => {
     await skip(); await cfg((c, s, u) => { c.habits.push({ id: 'a', title: 'Силовая тренировка в зале', cat: 'health', days: [0, 1, 2, 3, 4, 5, 6], remindAt: '19:00', important: false, week: 4, since: u.key(u.today()), min: '10 отжиманий' }); c.theme = { ...c.theme, mode: 'light' }; s.save(); });
     await go('home'); await go('habits'); await shot('narrow'); await tap('[data-a="edit-habit"]'); await shot('narrow-form'); ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '360 px: нет прокрутки вбок');
