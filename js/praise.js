@@ -2,7 +2,7 @@
 // предлагает поднажать и даёт один конкретный совет по вашим данным. Только расчёты и карточка, всё на устройстве.
 import { esc, key, parseKey, today, addDays, pct, plural, WD_LONG } from './util.js';
 import { S, dayLog } from './store.js';
-import { dayProgress, dayOff, habitDue, streakInfo, avgOf } from './schedule.js';
+import { dayProgress, dayOff, habitDue, streakInfo, avgOf, judge } from './schedule.js';
 import { badges, recent } from './progress.js';
 import { isOn } from './features.js';
 import { rmX } from './featureui.js';
@@ -58,18 +58,19 @@ export function nextBadge() {
 }
 
 /* ---------- слова дня ---------- */
-// great — всё сделано, good — день засчитан (от 60%), low — вечер, а день не засчитан, go — день ещё идёт, off — отдых.
+// great — всё сделано, good — день засчитан, low — вечер, а день не засчитан, go — день ещё идёт, off — отдых.
 export function praise(now = new Date()) {
-  const T = key(now), q = dayProgress(T), h = now.getHours(), st = streakInfo().n, tip = () => advice(now)[0];
-  if (q.off) return { level: 'off', title: q.off === 'sick' ? 'Выздоравливайте' : 'Отдых — часть пути', text: st ? `Серия ${days(st)} сохранена.` : 'Завтра продолжим.', tip: null };
+  const T = key(now), q = dayProgress(T), h = now.getHours(), si = streakInfo(), st = si.n, tip = () => advice(now)[0];
+  if (q.off) return { level: 'off', title: q.off === 'sick' ? 'Выздоравливайте' : 'Отдых — часть пути', text: si.met ? 'Минимум сделан, день засчитан.' : st ? 'Для серии хватит одного минимума.' : 'Завтра продолжим.', tip: null };
   if (!q.total) return { level: 'go', title: 'Сегодня свободно', text: 'Добавьте одно дело — и день уже не пройдёт мимо.', tip: null };
-  const need = Math.ceil(q.total * .6 - 1e-9) - q.done, rest = q.total - q.done;
+  const need = judge(T).left, rest = q.total - q.done;
   if (q.p >= 1) return { level: 'great', title: 'Вы молодец! Всё сделано', text: st > 1 ? `${days(st)} подряд. Так и строится результат.` : 'Идеальный день. Запомните это чувство и повторите завтра.', tip: null };
-  if (q.p >= .6) return { level: 'good', title: 'Молодец, день засчитан', text: `Сделано ${q.done} из ${q.total}. До идеального дня — ${things(rest)}.`, tip: null };
+  if (si.met && si.back) return { level: 'good', title: 'Вы вернулись. Серия продолжается', text: `${days(st)}. Вчерашний пропуск позади.`, tip: null };
+  if (si.met) return { level: 'good', title: 'Молодец, день засчитан', text: `Сделано ${q.done} из ${q.total}. До идеального дня — ${things(rest)}.`, tip: null };
   if (h >= 19) return { level: 'low', title: q.done ? 'Молодец, что не бросаете' : 'Молодец, что заглянули', text: q.done ? `Сделано ${q.done} из ${q.total}. Можно поднажать: ещё ${things(need)} — и день засчитан.` : `День ещё не закончился. Можно поднажать: ${things(need)} — и он засчитан.`, tip: tip() };
   const r = recent(now), y = dayProgress(key(addDays(today(), -1))), weak = r.week !== null && r.week < 60 && back(7).filter(k => dayProgress(k).total).length >= 3;
   if (q.done) return { level: 'go', title: 'Хорошее начало', text: `Сделано ${q.done} из ${q.total}. Ещё ${things(need)} — и день засчитан.`, tip: weak ? tip() : null };
-  return { level: 'go', title: y.total && y.p >= 1 ? 'Вчера был идеальный день — молодец' : r.week !== null && r.week >= 80 ? 'Отличная неделя, вы молодец' : 'Новый день — новый шанс', text: `Чтобы день засчитался, сделайте ${need} из ${q.total}.`, tip: weak ? tip() : null };
+  return { level: 'go', title: y.total && y.p >= 1 ? 'Вчера был идеальный день — молодец' : r.week !== null && r.week >= 80 ? 'Отличная неделя, вы молодец' : 'Новый день — новый шанс', text: judge(T).linked ? 'Одного действия по направлению хватит, чтобы день засчитался.' : `Чтобы день засчитался, сделайте ${need} из ${q.total}.`, tip: weak ? tip() : null };
 }
 const ICON = { great: 'trophy', good: 'flame', low: 'bolt', go: 'spark', off: 'moon' };
 export function praiseCard(now = new Date()) {

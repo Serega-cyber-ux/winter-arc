@@ -7,7 +7,7 @@
 //   morning — утренняя сводка дня, evening — вечерний итог;
 //   rescue  — вечером, если до засчитанного дня не хватает одной отметки (settings.notify.rescue).
 // Тихие часы (settings.notify.quietFrom–quietTo) глушат всё, кроме важных дел и сводок.
-import { dayItems, itemState, counts, dayHabits, dayOff, dayProgress } from './schedule.js';
+import { dayItems, itemState, counts, dayHabits, dayOff, dayProgress, judge, riskDay } from './schedule.js';
 import { isOn } from './features.js';
 import { S, cat, dayLog, PRIORITY } from './store.js';
 import { key, parseKey, addDays, mins, normRemind } from './util.js';
@@ -50,13 +50,16 @@ export function daySummary(k) {
 // Все напоминания, которые срабатывают в промежутке [from, to] (мс).
 // Выполненные и пропущенные пункты, выполненные задачи и привычки не напоминают.
 // Убранная функция «Напоминания» — ничего не звенит; убранные привычки и задачи не напоминают.
+// Какое ежедневное уведомление выбрано. В старых данных выбора нет: берём включённое, вечернее — первым.
+export const dailyOf = n => n.daily !== undefined ? (n[n.daily] ? n.daily : '') : ['evening', 'morning', 'rescue'].find(f => n[f]) || '';
 export function remindersBetween(from, to) {
   if (!isOn('notify')) return [];
   const out = [], f = new Date(from), t = new Date(to), n = nf();
   let d = new Date(f.getFullYear(), f.getMonth(), f.getDate());
   const last = addDays(new Date(t.getFullYear(), t.getMonth(), t.getDate()), 2); // «за сутки» и «накануне срока» — для следующих дней
   // В день отдыха или болезни напоминания молчат — кроме «Важное».
-  const add = r => { if (!r.important && (dayOff(r.k) || dayOff(key(new Date(r.at))))) return; if (r.at >= from && r.at <= to && (r.important || r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review' || r.kind === 'rescue' || !inQuiet(r.at))) out.push(r); };
+  const add = r => { if (!r.important && (dayOff(r.k) || dayOff(key(new Date(r.at))))) return; if (r.at >= from && r.at <= to && (r.important || r.kind === 'morning' || r.kind === 'evening' || r.kind === 'review' || r.kind === 'rescue' || r.kind === 'risk' || !inQuiet(r.at))) out.push(r); };
+  const daily = dailyOf(n), risk = daily ? riskDay() : '';
   for (; d <= last; d = addDays(d, 1)) {
     const k = key(d), L = dayItems(k);
     L.forEach((it, i) => {
@@ -81,13 +84,16 @@ export function remindersBetween(from, to) {
         add({ id: `due:${tk.id}@${tk.due}-${b}`, kind: 'due', itemId: tk.id, k, title: tk.title, start: n.dueTime, end: '', remind: 0, startTs: st, at: st, important: !!tk.important || tk.priority === 1, cat: cat(tk.cat).name, before: b, priority: tk.priority });
       });
     });
-    if (n.morning) { const st = startAt(k, n.morning); add({ id: `morning@${k}`, kind: 'morning', itemId: '', k, title: 'План на сегодня', start: n.morning, end: '', remind: 0, startTs: st, at: st, sum: daySummary(k) }); }
+    // Своё уведомление приложения — одно в день: предупреждение о серии важнее обзора недели, а он — ежедневного.
+    const one = daily && k === risk ? 'risk' : isOn('review') && S.cfg.review && w === S.cfg.review.day && S.cfg.review.last !== k ? 'review' : daily;
+    if (one === 'risk') { const st = startAt(k, n[daily]); add({ id: `evening@${k}-risk`, kind: 'risk', itemId: '', k, title: 'Серия под угрозой', start: n[daily], end: '', remind: 0, startTs: st, at: st }); }
+    if (one === 'morning') { const st = startAt(k, n.morning); add({ id: `morning@${k}`, kind: 'morning', itemId: '', k, title: 'План на сегодня', start: n.morning, end: '', remind: 0, startTs: st, at: st, sum: daySummary(k) }); }
     // Еженедельный обзор — в свой день и время, если ещё не пройден.
     const rv = S.cfg.review;
-    if (isOn('review') && rv && w === rv.day && rv.last !== k) { const st = startAt(k, rv.time); add({ id: `review@${k}`, kind: 'review', itemId: '', k, title: 'Обзор недели', start: rv.time, end: '', remind: 0, startTs: st, at: st }); }
+    if (one === 'review') { const st = startAt(k, rv.time); add({ id: `review@${k}`, kind: 'review', itemId: '', k, title: 'Обзор недели', start: rv.time, end: '', remind: 0, startTs: st, at: st }); }
     // id начинается с evening@: сервер и service worker обходятся с ним как со сводкой — без «Выполнено», по нажатию открывается день.
-    if (n.rescue) { const q = dayProgress(k); if (!q.off && q.total && Math.ceil(q.total * .6 - 1e-9) - q.done === 1) { const st = startAt(k, n.rescue); add({ id: `evening@${k}-rescue`, kind: 'rescue', itemId: '', k, title: 'Почти получилось', start: n.rescue, end: '', remind: 0, startTs: st, at: st }); } }
-    if (n.evening) { const st = startAt(k, n.evening); add({ id: `evening@${k}`, kind: 'evening', itemId: '', k, title: 'Итог дня', start: n.evening, end: '', remind: 0, startTs: st, at: st, sum: daySummary(k) }); }
+    if (one === 'rescue') { const q = dayProgress(k), j = judge(k); if (!q.off && q.total && !j.met && j.left === 1) { const st = startAt(k, n.rescue); add({ id: `evening@${k}-rescue`, kind: 'rescue', itemId: '', k, title: 'Почти получилось', start: n.rescue, end: '', remind: 0, startTs: st, at: st }); } }
+    if (one === 'evening') { const st = startAt(k, n.evening); add({ id: `evening@${k}`, kind: 'evening', itemId: '', k, title: 'Итог дня', start: n.evening, end: '', remind: 0, startTs: st, at: st, sum: daySummary(k) }); }
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -102,7 +108,7 @@ export function dueReminders(now, state) {
 
 /* ---------- текст уведомления ---------- */
 const durTxt = m => m >= 60 ? Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '') : m + ' мин';
-const PREFIX = { habit: 'Пора: ', due: 'Срок задачи: ', test: '', morning: '', evening: '', review: '', rescue: '' };
+const PREFIX = { habit: 'Пора: ', due: 'Срок задачи: ', test: '', morning: '', evening: '', review: '', rescue: '', risk: '' };
 export const reminderTitle = r => (r.kind in PREFIX ? PREFIX[r.kind] : '🔔 ') + r.title;
 // Через сколько начнётся — полными словами для заголовка: «Через 10 минут», «Через 1 час», «Через 1 ч 30 мин».
 const durLong = m => m < 60 ? plural(m, 'минуту', 'минуты', 'минут') : m % 60 ? durTxt(m) : plural(m / 60, 'час', 'часа', 'часов');
@@ -134,6 +140,7 @@ export function reminderBody(r, now = r.at, short = false) {
     return parts.join(' · ') + '. Отметьте, что успели.';
   }
   if (r.kind === 'review') return 'Пять минут: что получилось за неделю, что проседает, план на следующую.';
+  if (r.kind === 'risk') return 'Вчера пропуск. Сделайте минимум сегодня, иначе серия сгорит.';
   if (r.kind === 'rescue') return 'Осталась одна отметка, и день засчитан.';
   if (r.kind === 'habit') return [r.start, r.cat, 'привычка — отметьте после выполнения'].filter(Boolean).join(' · ');
   if (r.kind === 'due') return [r.before ? 'Срок завтра' : 'Срок сегодня', r.cat, r.priority ? PRIORITY[r.priority].toLowerCase() + ' приоритет' : ''].filter(Boolean).join(' · ');

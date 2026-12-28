@@ -3,7 +3,7 @@
 import { $, esc, toast, key, today, addDays, fmt } from './util.js';
 import { S, save, TONES, onChange } from './store.js';
 import { pushCfg, pushNewKey } from './push.js';
-import { REMIND_OPTS, remindersBetween, reminderHead, startAt } from './remind.js';
+import { dailyOf, REMIND_OPTS, remindersBetween, reminderHead, startAt } from './remind.js';
 import { UI, on, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
 import { isOn } from './features.js';
@@ -30,14 +30,15 @@ function state() {
 }
 // Простая часть: состояние, одна кнопка и то, что приходит каждый день. Остальное — под «Для опытных».
 export function notifySimple() {
-  const n = N(), x = state(), row = (f, label, hint) => `<div class="nrow"><div class="grow"><b class="sm">${label}</b><div class="mu xs">${hint}</div></div>${n[f] ? time(f, n[f], '') : ''}<span class="switch-w">${tgl(f, !!n[f], '')}</span></div>`;
+  const n = N(), x = state(), one = dailyOf(n), row = (f, label, hint) => `<div class="nrow"><div class="grow"><b class="sm">${label}</b><div class="mu xs">${hint}</div></div>${one === f ? time(f, n[f], '') : ''}<span class="switch-w">${tgl(f, one === f, '')}</span></div>`;
   return `<div class="card"><div class="card-h"><h2>Напоминания</h2><span class="tag ${x.c}" id="n-state">${x.t}</span></div><div class="mu sm">${x.d}</div>
     <div class="row wrap" style="gap:10px;margin-top:12px">${x.b}<button class="btn${x.b ? ' ghost' : ''}" data-a="al-test">Проверить</button></div></div>
-    <div class="card"><h2>Каждый день</h2>
+    <div class="card"><h2>Каждый день — одно на выбор</h2>
     ${row('morning', 'Утром — план', '«Сегодня 5 дел, первое в 9:00 — Тренировка»')}
     ${row('rescue', 'Вечером — если чуть-чуть не хватило', '«Осталась одна отметка, и день засчитан». Приходит, только когда это правда.')}
     ${row('evening', 'Перед сном — итог', '«Сделано 3 из 5. Отметьте, что успели»')}
-    <div class="mu xs" style="margin-top:10px">О делах, задачах и привычках напоминает то время, которое вы выбрали в их окне.</div></div>`;
+    <div class="mu xs" style="margin-top:10px">После пропуска вместо него придёт предупреждение о серии. Если всё выключено, предупреждения не будет. В день обзора недели приходит только напоминание об обзоре.</div>
+    <div class="mu xs" style="margin-top:6px">О делах, задачах и привычках напоминает то время, которое вы выбрали в их окне.</div></div>`;
 }
 export function notifyMain() {
   const n = N(), st = S.cfg.settings;
@@ -131,7 +132,7 @@ export function alarmLines(dayOffset = 0, now = Date.now()) {
 export const MARK = '❄', AUTO_KEY = 'wa3:alarm-auto', SENT_KEY = 'wa3:alarm-sent';
 const hhmm2 = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 // Сводки (утренняя, итог дня, обзор недели) можно не ставить будильником: уведомления о них остаются.
-const rings = r => N().alarmSum !== false || !['morning', 'evening', 'review', 'rescue'].includes(r.kind);
+const rings = r => N().alarmSum !== false || !['morning', 'evening', 'review', 'rescue', 'risk'].includes(r.kind);
 export function alarmEntries(now = Date.now()) {
   const seen = new Set(), out = [], today = new Date(now).toDateString();
   remindersBetween(now + 1, now + 864e5).filter(rings).forEach(r => {
@@ -221,6 +222,8 @@ export const NCHANGES = {
     const f = el.dataset.f, n = N();
     if (f === 'alarmSound') { S.cfg.settings.alarmSound = el.checked; if (!el.checked) restartSound(); }
     else if (f === 'quiet') { n.quietFrom = el.checked ? DEF.quietFrom : ''; n.quietTo = el.checked ? (n.quietTo || '07:00') : ''; }
+    // Ежедневное уведомление одно: включили другое — прежнее молчит, но его время запоминается.
+    else if (['morning', 'evening', 'rescue'].includes(f)) { if (el.checked) { n[f] = n[f] || DEF[f]; n.daily = f; } else n.daily = ''; }
     else n[f] = el.checked ? DEF[f] : '';
     changed();
   },

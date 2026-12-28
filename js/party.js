@@ -8,7 +8,7 @@ import { on } from './ui.js';
 import { ic } from './icons.js';
 
 // Действия, которыми отмечают сделанное. Удаление дел и выключение функций праздника не вызывают.
-const MARKS = new Set(['tog-item', 'tog-habit', 'first-win', 'tog-task', 'urgent-done', 'chk', 'chk-all', 'al-done']);
+const MARKS = new Set(['tog-item', 'tog-habit', 'first-win', 'tog-task', 'urgent-done', 'chk', 'chk-all', 'al-done', 'do-min']);
 const LS = 'wa3:party';
 const load = () => { try { const x = JSON.parse(localStorage.getItem(LS)) || {}; return { d: x.d || '', b: Array.isArray(x.b) ? x.b : [] }; } catch (e) { return { d: '', b: [] }; } };
 const full = () => { const q = dayProgress(key(today())); return q.total > 0 && q.p >= 1; };
@@ -36,7 +36,7 @@ function show(r) {
   document.body.appendChild(e); timer = setTimeout(hide, 5000);
   try { if (navigator.vibrate) navigator.vibrate(r.perfect ? [40, 60, 40, 60, 120] : [40, 60, 80]); } catch (x) { /* iPhone вибрацию сайтам не даёт */ }
 }
-// День перешёл через 60% — короткая похвала, один раз в день.
+// День засчитан (schedule.js judge) — короткая похвала, один раз в день.
 const PT = 'wa3:good-day';
 function praiseToast() {
   const T = key(today()); if (!goodDay(T)) return; const id = S.cfg.meta.id + ':' + T;
@@ -47,7 +47,7 @@ function praiseToast() {
 export function withParty(name, fn) {
   if (!MARKS.has(name)) return fn();
   const a = state(), r = fn();
-  try { const n = fresh(a, state()); if (n) show(n); else if (!a.good && a.good !== undefined) praiseToast(); } catch (e) { console.error(e); }
+  try { const n = fresh(a, state()); if (n) show(n); else if (name !== 'do-min' && !a.good && a.good !== undefined) praiseToast(); } catch (e) { console.error(e); }
   return r;
 }
 on({ 'party-off': hide });

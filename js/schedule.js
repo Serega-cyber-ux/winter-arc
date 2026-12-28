@@ -113,9 +113,8 @@ export function trackMoves(now = today()) {
     const back = x.d && c.log[x.d] && c.log[x.d].mv;
     if (back && back[id]) { delete back[id]; if (!Object.keys(back).length) delete c.log[x.d].mv; }
   });
-  prevMoves = cur; prevCfg = c;
+  prevMoves = cur; prevCfg = c; noteDone();
 }
-S.beforeSave = () => trackMoves();
 // Перенесённые с дня k дела (их нет в плане дня, но они входят в его итог невыполненными).
 export function movedFrom(k) {
   const mv = (S.cfg.log[k] || {}).mv; if (!mv) return [];
@@ -237,30 +236,121 @@ export function seasonInfo() {
   return { a, b, total, pass, left: Math.max(0, total - pass), p: total > 0 ? pass / total : 0 };
 }
 
-// Хороший день — выполнено от 60% того, что было отмечать. Один расчёт для главной, «Статистики» и «Сезона».
-export const goodDay = k => { const q = dayProgress(k); return q.total > 0 && q.p >= .6; };
-// Заморозки: два слабых дня в календарном месяце серию не обрывают (и не прибавляют). Ставятся сами, по порядку дней.
-// Обрывает серию третий слабый день месяца, третий подряд и «не вёл записи». Отдых и болезнь заморозок не тратят.
-export const ICE = 2;
-// Пройти дни по порядку: n — серия к концу, best — лучшая, ice — замороженные дни текущей серии, used — потрачено по месяцам.
-// Последний день t ещё идёт: если он пока слабый, это не пропуск.
+/* ---------- серия ----------
+   День засчитан, если сделано одно действие по активному направлению — полное или минимальное. Если на день по
+   направлениям ничего не стоит (или направлений нет) — достаточно одного минимума или 60% дел дня.
+   Засчитывается только сделанное в сам этот день: при сохранении в него записывается log[день].ok (credit).
+   Отметки задним числом, отдых и болезнь в серию не идут. Один пропуск — серия замирает («под угрозой»),
+   второй подряд — срыв. Незаконченный день пропуском не считается.
+   Правила действуют с дня cfg.run.from; накопленное до него (cfg.run.n) посчитано по прежним правилам. */
+const activeDirs = () => new Set(isOn('dirs') ? (S.cfg.dirs || []).filter(d => d.state === 'active').map(d => d.id) : []);
+// Направление дела: своё или его цели.
+export const dirOf = x => (x && (x.dir || (x.goalId && (S.cfg.goals.find(g => g.id === x.goalId) || {}).dir))) || '';
+export const minOf = x => (isOn('minimum') && x && x.min) || '';
+export const easyDay = k => isOn('minimum') && !!(S.cfg.log[k] && S.cfg.log[k].low);
+export const byMin = (k, id) => !!(S.cfg.log[k] && S.cfg.log[k].m && S.cfg.log[k].m[id]);
+export function setEasy(k, v) { if (v) dayLog(k, true).low = 1; else if (S.cfg.log[k]) delete S.cfg.log[k].low; }
+// Действия дня: занятия, привычки и задачи. st: 1 — сделано в этот день, 0 — ещё нет, 2 — пропущено, 3 — сделано раньше.
+export function dayActs(k) {
+  const act = activeDirs(), lg = dayLog(k), day = t => (+t.doneAt > 0 ? key(new Date(+t.doneAt)) : ''), L = [];
+  const add = (kind, x, title, ct, st) => { const d = dirOf(x); L.push({ kind, id: x.id, ref: x, title, cat: ct, min: minOf(x), dir: act.has(d) ? d : '', st }); };
+  dayItems(k).filter(counts).forEach(it => add(it.kind, it.ref, it.title, it.cat, it.kind === 'task' ? (!it.ref.done ? 0 : day(it.ref) === k ? 1 : 3) : lg.s[it.id] || 0));
+  dayHabits(k).forEach(h => add('habit', h, h.title, h.cat, lg.h[h.id] ? 1 : 0));
+  const here = new Set(L.map(x => x.id));
+  if (isOn('tasks')) S.cfg.tasks.forEach(t => { if (t.done && !here.has(t.id) && day(t) === k) add('task', t, t.title, t.cat, 1); });
+  return L;
+}
+// Хватает ли сделанного в день k: met; left — сколько ещё нужно; linked — день считается по направлениям.
+export function judge(k) {
+  const L = dayActs(k), D = L.filter(x => x.dir && x.st !== 3), done = L.filter(x => x.st === 1);
+  if (D.length) { const met = D.some(x => x.st === 1); return { met, left: met ? 0 : 1, linked: true }; }
+  if (dayOff(k) || done.some(x => byMin(k, x.id))) return { met: !!done.length, left: done.length ? 0 : 1, linked: false };
+  // Задачи этого дня, закрытые заранее, не считаются: серию двигает только сделанное сегодня.
+  const q = dayProgress(k), early = L.filter(x => x.st === 3).length, total = q.total - early, left = Math.max(0, Math.ceil(total * .6 - 1e-9) - (q.done - early)), met = total > 0 && !left;
+  return { met, left: total ? left : 1, linked: false };
+}
+const oldGood = k => { const q = dayProgress(k); return q.total > 0 && q.p >= .6; };
+const okDay = k => !!(S.cfg.log[k] && S.cfg.log[k].ok);
+// Засчитан ли день. Прошлые дни по новым правилам — только по записи ok; до них — от 60%, как раньше.
+export function dayMet(k) {
+  const T = key(today()), r = S.cfg.run;
+  if (k < T && !(r && k >= r.from)) return oldGood(k);
+  return okDay(k) || (k === T && judge(k).met);
+}
+export const goodDay = dayMet;
+
+// Что сделано в день k — чтобы заметить новую и снятую отметку при сохранении.
+const doneSet = k => new Set(dayActs(k).filter(x => x.st === 1).map(x => x.id));
+let seen = null; // { c, k, ids } — отметки дня перед действием
+const noteDone = () => { const k = key(today()); if (S.cfg && !(seen && seen.c === S.cfg && seen.k === k)) seen = { c: S.cfg, k, ids: doneSet(k) }; };
+// При каждом сохранении: в минимальный день новая отметка — это минимальная версия; день засчитан — записать.
+// Засчитанный день теряет запись, только если сняли отметку, а не потому, что поменяли направления или список дел.
+export function credit() {
+  const c = S.cfg; if (!c) return; const T = key(today()), same = seen && seen.c === c && seen.k === T, ids = doneSet(T), lg = c.log[T];
+  if (same && easyDay(T)) dayActs(T).forEach(x => { if (x.st === 1 && x.min && !seen.ids.has(x.id)) (lg.m = lg.m || {})[x.id] = 1; });
+  if (lg && lg.m) { Object.keys(lg.m).forEach(id => { if (!ids.has(id)) delete lg.m[id]; }); if (!Object.keys(lg.m).length) delete lg.m; }
+  if (judge(T).met) dayLog(T, true).ok = 1;
+  else if (lg && lg.ok && same && [...seen.ids].some(id => !ids.has(id))) delete lg.ok;
+  seen = { c, k: T, ids };
+}
+// Отметка поставлена вовремя (в уведомлении), а приложение открыли позже: засчитать тот день.
+export function creditPast(k) { if (judge(k).met) dayLog(k, true).ok = 1; }
+// Сначала переносы: ушедшее на завтра остаётся в итоге дня, иначе перенос сам «засчитал» бы день.
+S.beforeSave = () => { trackMoves(); credit(); };
+
+// Прежние правила — для дней до cfg.run.from: от 60%, два слабых дня в месяц серию не обрывали.
+const ICE = 2;
 export function runOf(from, to, t = key(today())) {
   const r = { n: 0, best: 0, ice: [], used: {} }; let row = 0;
   for (let d = parseKey(from), k = key(d); k <= to; d = addDays(d, 1), k = key(d)) {
     if (dayOff(k)) continue;
-    if (goodDay(k)) { r.n++; row = 0; r.best = Math.max(r.best, r.n); continue; }
+    if (oldGood(k)) { r.n++; row = 0; r.best = Math.max(r.best, r.n); continue; }
     if (k >= t || !r.n) continue;
     const m = k.slice(0, 7);
     if (!noData(k) && !beforeStart(k) && row < ICE && (r.used[m] || 0) < ICE) { r.used[m] = (r.used[m] || 0) + 1; row++; r.ice.push(k); } else { r.n = 0; row = 0; r.ice = []; }
   }
   return r;
 }
-// Серия хороших дней до сегодня. Сегодня входит в серию, если уже хороший; если ещё нет — серия не обрывается.
-export function streakInfo(end = today()) {
-  const h = S.cfg.hist && S.cfg.hist.start, far = key(addDays(end, -400)), T = key(end), r = runOf(h && h > far ? h : far, T, T);
-  return { n: r.n, ice: r.ice, left: Math.max(0, ICE - (r.used[T.slice(0, 7)] || 0)) };
+// Точка отсчёта. Пока она не записана (первый запуск после обновления, старая копия) — новые правила с сегодня.
+function anchor() {
+  if (S.cfg.run) return S.cfg.run;
+  const T = today(), y = key(addDays(T, -1)), h = S.cfg.hist && S.cfg.hist.start, far = key(addDays(T, -400));
+  return { from: key(T), n: runOf(h && h > far ? h : far, y).n };
 }
-export const streak = (end = today()) => streakInfo(end).n;
+export function keepRun() { if (!S.cfg || S.cfg.run) return false; S.cfg.run = anchor(); return true; }
+// Пройти дни по новым правилам от from (накоплено n) до to. Сегодняшний и будущие дни пропуском не считаются.
+function walk(from, to, n) {
+  const T = key(today()), r = { n, best: n, miss: 0, missed: '', lost: 0, lostAt: '', back: false };
+  for (let d = parseKey(from), k = from; k <= to; d = addDays(d, 1), k = key(d)) {
+    if (dayMet(k)) { r.back = r.miss === 1 && r.n > 0; r.n++; r.miss = 0; r.lost = 0; r.lostAt = ''; r.best = Math.max(r.best, r.n); continue; }
+    r.back = false; if (k >= T) continue;
+    r.miss++;
+    if (r.miss === 1) r.missed = k;
+    else if (r.n) { r.lost = r.n; r.lostAt = k; r.n = 0; }
+  }
+  return r;
+}
+// Серия сейчас. status: ok; risk — вчера пропуск, сегодня последний шанс; lost — сгорела (lost — сколько было).
+// Если часы ушли назад (другой часовой пояс), уже засчитанный «завтрашний» день не пропадает.
+export function streakInfo() {
+  const T = key(today()), a = anchor(), nx = key(addDays(today(), 1)), r = walk(a.from, okDay(nx) ? nx : T, a.n);
+  const status = r.lost ? 'lost' : r.miss === 1 && r.n ? 'risk' : 'ok';
+  return { n: r.n, status, missed: status === 'risk' ? r.missed : '', lost: r.lost, lostAt: r.lostAt, met: dayMet(T), back: r.back };
+}
+export const streak = () => streakInfo().n;
+// Лучшая серия за период (сезон): дни до новых правил — по прежним.
+export function bestRun(from, to) {
+  const a = S.cfg.run; if (!a) return runOf(from, to).best;
+  if (to < a.from) return runOf(from, to).best;
+  const y = key(addDays(parseKey(a.from), -1)), o = from <= y ? runOf(from, y) : { n: 0, best: 0 };
+  return Math.max(o.best, walk(from > a.from ? from : a.from, to, o.n).best);
+}
+// Какой день будет «под угрозой», если ничего больше не отметить: для уведомлений, пока приложение закрыто.
+export function riskDay() {
+  const s = streakInfo(); if (!s.n) return '';
+  return key(addDays(today(), s.status === 'risk' ? 0 : s.met ? 2 : 1));
+}
+export const streakRule = () => activeDirs().size ? 'День засчитан, если сделано хотя бы одно действие по направлению — полное или минимальное. Если на день по направлениям ничего не стоит — от 60% дел или один минимум.' : 'День засчитан, если сделано от 60% дел или хотя бы одна минимальная версия.';
 // Ближайшее дело дня после nowMin, которое ещё не выполнено и не отмечено «пропущено».
 export function nextItem(k, nowMin) {
   return dayItems(k).find(it => it.start && mins(it.start) > nowMin && itemState(k, it) === 0) || null;

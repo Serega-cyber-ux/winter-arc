@@ -7,7 +7,7 @@ import { key, today, addDays, plural } from '../js/util.js';
 import { fresh, dayKey, since, sched, ALL } from './helpers.js';
 import { parseQuick } from '../js/quick.js';
 import { addQuick, doubt } from '../js/quicksave.js';
-import { streak, streakInfo, autoPlan } from '../js/schedule.js';
+import { streak, streakInfo, runOf, autoPlan } from '../js/schedule.js';
 import { season, badges, reviewData, recent } from '../js/progress.js';
 import { remindersBetween, reminderBody, startAt } from '../js/remind.js';
 import { search, searchHtml } from '../js/search.js';
@@ -58,11 +58,11 @@ test('быстрый ввод: пояснение пропадает через 
   assert.match(viewHome(), /qhint/); since(c, -4); const h = viewHome(); assert.doesNotMatch(h, /qhint/); assert.match(h, /placeholder="Например: /);
 });
 
-test('серия: два пропуска в месяц закрывают заморозки, третий обрывает', () => {
+// Заморозок больше нет; так посчитана серия, накопленная до обновления (см. tests/streak.test.js).
+test('серия до обновления: прежние правила с заморозками', () => {
   const d0 = today().getDate();
   const c = history(fresh(), [3, 3, 3, 3]); assert.equal(streak(), 4);
-  history(fresh(), [3, 3, 0, 3]); let i = streakInfo(); assert.equal(i.n, 3, 'пропуск не обрывает и не прибавляет'); assert.deepEqual(i.ice, [dayKey(-2)]);
-  if (d0 > 2) assert.equal(i.left, 1);
+  history(fresh(), [3, 3, 0, 3]); let i = streakInfo(); assert.equal(i.n, 3, 'пропуск не обрывает и не прибавляет'); assert.deepEqual(runOf(dayKey(-3), dayKey(0)).ice, [dayKey(-2)]);
   history(fresh(), [3, 3, 0, 0, 0, 3]); assert.equal(streak(), 1, 'три подряд — обрыв');
   history(fresh(), [3, 3, 0, 0, 3]); assert.equal(streak(), 3);
   if (d0 > 6) { history(fresh(), [3, 0, 3, 0, 3, 0]); assert.equal(streak(), 0, 'на третий пропуск месяца заморозок нет'); }

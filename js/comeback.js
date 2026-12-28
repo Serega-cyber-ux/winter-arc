@@ -1,10 +1,10 @@
 // Возвращение после перерыва: 3 и больше дней без единой отметки. Спрашиваем один раз, что это было, и даём
-// разобрать просроченное. Любой выбор можно отменить; ни один не увеличивает серию.
+// разобрать просроченное. Любой выбор можно отменить; ни один не возвращает серию.
 // Решение хранится в profile.back: { from, to — дни перерыва; choice; open — карточка ещё на главной; at — когда
 // выбрали; prev — прежнее to (для отмены); skip — разовые дела, которые решили не переносить }.
 import { esc, key, parseKey, today, addDays, fmt, mins, plural } from './util.js';
 import { S, save } from './store.js';
-import { hasMark, doneDays, beforeStart, setDayOff, dayProgress, itemState, counts } from './schedule.js';
+import { hasMark, doneDays, beforeStart, setDayOff, dayProgress, itemState, counts, streakInfo } from './schedule.js';
 import { toCheck, markRest, mark } from './daycheck.js';
 import { dueText, dueDate, clash } from './tomorrow.js';
 import { isOn } from './features.js';
@@ -40,7 +40,7 @@ const visible = () => { const sp = span(); if (!sp) return null; const L = lefto
 export const shownIds = () => { const v = visible(); return new Set(v ? v.L.map(x => x.id) : []); };
 export const isShown = () => !!visible();
 
-const DONE = { rest: n => `Отмечено: отдых, ${nDays(n)}. Серия сохранена.`, sick: n => `Отмечено: болезнь, ${nDays(n)}. Серия сохранена.`, none: n => `${nDays(n)} — «нет данных». В проценты не входят, серия начнётся заново.`, keep: () => 'Продолжаем с сегодня. Прошлые дни не изменены.', mark: () => 'Отметьте, что помните. Остальные дни не изменятся.' };
+const DONE = { rest: n => `Отмечено: отдых, ${nDays(n)}. В проценты не входит.`, sick: n => `Отмечено: болезнь, ${nDays(n)}. В проценты не входит.`, none: n => `${nDays(n)} — «нет данных». В проценты не входят, серия начнётся заново.`, keep: () => 'Продолжаем с сегодня. Прошлые дни не изменены.', mark: () => 'Отметьте, что помните. Остальные дни не изменятся.' };
 function dayRows(sp) {
   const D = range(sp.from, sp.to).reverse(), N = 7;
   return (UI.backAll ? D : D.slice(0, N)).map(k => { const q = dayProgress(k), all = q.total && q.done === q.total;
@@ -55,12 +55,12 @@ function kept_() {
 }
 export function comebackCard() {
   const v = visible(); if (!v) return '';
-  const { sp, L } = v, b = back(), N = 4;
+  const { sp, L } = v, b = back(), N = 4, lost = isOn('h-streak') ? streakInfo().lost : 0;
   const acts = id => [['today', 'Сегодня'], ['tomorrow', 'Завтра'], ['drop', 'Снять с плана']].map(([m, n]) => `<button class="btn sm${id ? ' ghost' : ''}" data-a="back-left" data-m="${m}"${id ? ` data-v="${esc(id)}"` : ''}>${n}</button>`).join('');
-  const top = sp.ask ? `<h2>С возвращением</h2><div class="sm" style="margin-top:4px">${kept_()}</div>
-      <button class="btn p big" data-a="back-set" data-v="keep">Продолжить</button>
+  const top = sp.ask ? `<h2>${lost ? 'Срыв. Серия: 0' : 'С возвращением'}</h2>${lost ? `<div class="sm" style="margin-top:4px">Начните первый день сегодня. Было ${nDays(lost)} подряд.</div>` : ''}<div class="sm" style="margin-top:4px">${kept_()}</div>
+      <button class="btn p big" data-a="back-set" data-v="keep">${lost ? 'Начать первый день' : 'Продолжить'}</button>
       ${UI.backMore ? '' : `<button class="btn sm ghost" data-a="back-more">Уточнить, что было эти ${nDays(sp.n)}</button>`}${UI.backMore ? `<div class="mu sm" style="margin-top:12px">Не было отметок ${nDays(sp.n)}. Что это было?</div><div class="bchoice"><button class="btn" data-a="back-set" data-v="mark">Отметить пропущенные дни</button><button class="btn" data-a="back-set" data-v="rest">Это был отдых</button><button class="btn" data-a="back-set" data-v="sick">Я болел</button><button class="btn" data-a="back-set" data-v="none">Не вёл записи</button></div>
-      <div class="mu xs" style="margin-top:8px">Отдых и болезнь серию сохраняют. «Не вёл записи» — дни без данных: в проценты не входят, серия начнётся заново. Выбор можно отменить.</div>` : ''}`
+      <div class="mu xs" style="margin-top:8px">Отдых, болезнь и дни без записей не входят в проценты. Серию вернуть нельзя — она растёт только от действий в сам день. Выбор можно отменить.</div>` : ''}`
     : `<div class="row between wrap" style="gap:10px"><span class="grow" style="flex-basis:220px">${esc(DONE[b.choice] ? DONE[b.choice](sp.n) : '')}</span><div class="row"><button class="btn sm ghost" data-a="back-undo">${ic('undo')} Отменить</button><button class="btn sm" data-a="back-close">${ic('check')} Готово</button></div></div>${b.choice === 'mark' ? `<div style="margin-top:8px">${dayRows(sp)}</div>` : ''}`;
   const left = L.length ? `<div class="prev-sec"><b>Осталось с перерыва</b> <span class="mu sm">${L.length}</span>
       ${L.length > 1 ? `<div class="row wrap uacts"><span class="mu xs">Для всех:</span>${acts('')}</div>` : ''}
@@ -74,6 +74,7 @@ export function choose(v) {
   const g = gapDays(); if (!g.length || !DONE[v]) return;
   const old = blank(back() || {});
   if (v === 'rest' || v === 'sick' || v === 'none') g.forEach(k => setDayOff(k, v));
+  const st = streakInfo(); if (S.cfg.run && st.lost) S.cfg.run.ack = st.lostAt; // о срыве уже сказано здесь
   S.cfg.profile.back = { from: g[0], to: g[g.length - 1], choice: v, open: true, at: T(), prev: old.to, skip: old.skip };
   save();
 }

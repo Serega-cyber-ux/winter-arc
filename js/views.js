@@ -17,6 +17,9 @@ import { zoomOf, vScale, bindZoom, keepPos } from './weekzoom.js';
 import { nowNextCard, checkCard } from './daycheck.js';
 import { comebackCard } from './comeback.js';
 import { dueDate, dueText, canMove, moveBtn, urgentCard, looseCard } from './tomorrow.js';
+import { streakCard, streakAlert, moodCard } from './streakui.js';
+import { dirTag, dirsHint } from './dirs.js';
+import { easyDay, byMin, minOf } from './schedule.js';
 import { UI, on, catDot, head, emptyBox, TICK } from './ui.js';
 import { ic } from './icons.js';
 
@@ -29,6 +32,8 @@ const subOn = t => isOn('subtasks') && t.sub && t.sub.length;
 const subTag = t => subOn(t) ? `<span class="tag ${t.sub.every(x => x.d) ? 'ok' : ''}" title="Подзадачи">${ic('list')}${t.sub.filter(x => x.d).length}/${t.sub.length}</span>` : '';
 const repTag = t => isOn('recur') && t.repeat ? `<span class="tag" title="Повтор">${ic('repeat')}${esc(repeatText(t.repeat))}</span>` : '';
 
+// Минимальная версия: видна в минимальный день и у того, что сделано минимумом.
+const minTag = (k, x) => { const m = minOf(x); return m && byMin(k, x.id) ? `<span class="tag ok">минимум: ${esc(m)}</span>` : m && easyDay(k) ? `<span class="tag warn">минимум: ${esc(m)}</span>` : ''; };
 /* ---------- строка плана дня ---------- */
 // Нажатие — сделано или снять. «Пропущено» — отдельно: подержать кружок, смахнуть влево или кнопка в окне дела.
 const CK_LABEL = ['Не отмечено — нажмите: сделано', 'Сделано — нажмите: снять отметку', 'Пропущено — нажмите: сделано'];
@@ -43,7 +48,7 @@ export function itemRow(k, it, nowId = '') {
     <span class="bd" style="background:${esc(c.color)}"></span>
     <div class="grow" data-a="edit-item" data-k="${it.kind}" data-v="${esc(it.id)}" data-d="${k}" style="cursor:pointer">
       <div class="tt">${esc(it.title)}</div>
-      <div class="meta"><span>${esc(c.name)}</span>${it.type !== 'activity' ? `<span class="tag ${it.type === 'busy' ? 'busy' : ''}">${TYPES[it.type]}</span>` : ''}${kind ? `<span class="tag">${kind}</span>` : ''}${it.kind === 'task' ? subTag(it.ref) + repTag(it.ref) : ''}${isOn('notify') && normRemind(it.ref && it.ref.remind) !== null && it.start ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(remindLabel(it.ref.remind))}</span>` : ''}${it.ref && it.ref.important ? '<span class="tag warn">важное</span>' : ''}${it.id === nowId ? '<span class="tag ok">сейчас</span>' : ''}${canCheck && s === 2 ? '<span class="tag skip">пропущено</span>' : ''}${it.kind === 'task' && !it.ref.done && it.ref.due && it.ref.due <= key(today()) ? `<span class="tag warn">${esc(dueText(it.ref.due))}</span>` : ''}${mv ? moveBtn(it.kind, it.id, 'tag mv') : ''}</div>
+      <div class="meta"><span>${esc(c.name)}</span>${canCheck ? minTag(k, it.ref) + dirTag(it.ref) : ''}${it.type !== 'activity' ? `<span class="tag ${it.type === 'busy' ? 'busy' : ''}">${TYPES[it.type]}</span>` : ''}${kind ? `<span class="tag">${kind}</span>` : ''}${it.kind === 'task' ? subTag(it.ref) + repTag(it.ref) : ''}${isOn('notify') && normRemind(it.ref && it.ref.remind) !== null && it.start ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(remindLabel(it.ref.remind))}</span>` : ''}${it.ref && it.ref.important ? '<span class="tag warn">важное</span>' : ''}${it.id === nowId ? '<span class="tag ok">сейчас</span>' : ''}${canCheck && s === 2 ? '<span class="tag skip">пропущено</span>' : ''}${it.kind === 'task' && !it.ref.done && it.ref.due && it.ref.due <= key(today()) ? `<span class="tag warn">${esc(dueText(it.ref.due))}</span>` : ''}${mv ? moveBtn(it.kind, it.id, 'tag mv') : ''}</div>
     </div>
     ${canCheck ? `<button class="ck s${s}" data-a="tog-item" data-k="${it.kind}" data-v="${esc(it.id)}" data-d="${k}"${reg ? ' data-hold' : ''} aria-label="${CK_LABEL[s]}" title="${CK_LABEL[s]}">${s === 1 ? TICK : s === 2 ? '✕' : ''}</button>` : ''}
   </div>`;
@@ -59,7 +64,7 @@ const OFF_NAME = { rest: 'День отдыха', sick: 'День болезни
 export function offBar(k) {
   const o = dayOff(k);
   if (noData(k)) return `<div class="banner off">${ic('cal')}<div class="grow"><b>Нет данных</b><div class="mu xs">В этот день вы не вели записи: он не входит в проценты. Любая отметка вернёт его в расчёт.</div></div><button class="btn sm ghost" data-a="day-off" data-d="${k}" data-v="">Отменить</button></div>`;
-  if (o) return `<div class="banner off">${ic(o === 'sick' ? 'shield' : 'moon')}<div class="grow"><b>${OFF_NAME[o]}</b><div class="mu xs">Не входит в проценты, серию не обрывает и не увеличивает. Напоминания молчат, кроме «Важное».</div></div><button class="btn sm ghost" data-a="day-off" data-d="${k}" data-v="">Отменить</button></div>`;
+  if (o) return `<div class="banner off">${ic(o === 'sick' ? 'shield' : 'moon')}<div class="grow"><b>${OFF_NAME[o]}</b><div class="mu xs">Не входит в проценты, напоминания молчат, кроме «Важное». Для серии хватит одного минимума — без него день считается пропуском.</div></div><button class="btn sm ghost" data-a="day-off" data-d="${k}" data-v="">Отменить</button></div>`;
   return `<div class="row wrap offset" style="gap:6px;margin:0 0 10px"><span class="mu xs">Не получится ${k === key(today()) ? 'сегодня' : 'в этот день'}?</span><button class="btn sm ghost" data-a="day-off" data-d="${k}" data-v="rest">${ic('moon')} День отдыха</button><button class="btn sm ghost" data-a="day-off" data-d="${k}" data-v="sick">${ic('shield')} Болею</button></div>`;
 }
 on({ 'day-off': el => { setDayOff(el.dataset.d, el.dataset.v); save(); if (UI.refreshDay) UI.refreshDay(); if (UI.render) UI.render(); } });
@@ -85,7 +90,7 @@ function habitsCard(k, home = false) {
   const H = dayHabits(k), lg = dayLog(k);
   if (!H.length && !S.cfg.habits.length) return '';
   return `<div class="card"${home ? ' id="home-habits"' : ''}><div class="card-h"><h2>Привычки</h2><div class="row"><span class="mu sm">${H.filter(h => lg.h[h.id]).length} из ${H.length}</span>${home ? rmX('h-habits') : ''}</div></div>
-  ${H.length ? H.map(h => `<div class="habit tap" data-a="tog-habit" data-v="${esc(h.id)}" data-d="${k}">${catDot(h.cat)}<div class="grow">${esc(h.title)}</div><button class="ck ${lg.h[h.id] ? 's1' : ''}" data-a="tog-habit" data-v="${esc(h.id)}" data-d="${k}" aria-label="${lg.h[h.id] ? 'Сделано' : 'Отметить'}: ${esc(h.title)}">${lg.h[h.id] ? TICK : ''}</button></div>`).join('') : '<div class="mu sm">На этот день привычек нет.</div>'}</div>`;
+  ${H.length ? H.map(h => `<div class="habit tap" data-a="tog-habit" data-v="${esc(h.id)}" data-d="${k}">${catDot(h.cat)}<div class="grow">${esc(h.title)}${minTag(k, h) || dirTag(h) ? `<div class="meta">${minTag(k, h)}${dirTag(h)}</div>` : ''}</div><button class="ck ${lg.h[h.id] ? 's1' : ''}" data-a="tog-habit" data-v="${esc(h.id)}" data-d="${k}" aria-label="${lg.h[h.id] ? 'Сделано' : 'Отметить'}: ${esc(h.title)}">${lg.h[h.id] ? TICK : ''}</button></div>`).join('') : '<div class="mu sm">На этот день привычек нет.</div>'}</div>`;
 }
 
 /* ---------- главная ---------- */
@@ -102,34 +107,33 @@ function askBackup() {
   return n >= 10;
 }
 // Кольцо дня, серия и день сезона. Кольцо открывает «Статистику», день сезона — «Сезон».
-// Огонёк серии растёт на 7, 30 и 60 днях; ❄ — заморозки, которые закрыли слабый день (schedule.js runOf).
+// Огонёк серии растёт на 7, 30 и 60 днях; о пропуске и срыве говорит карточка ниже (streakui.js).
 const FLAME = n => n >= 60 ? 3 : n >= 30 ? 2 : n >= 7 ? 1 : 0;
-function progressLine(q, st, si, ice) {
+function progressLine(q, st, si, sk) {
   if (!isOn('h-tiles')) return '';
   const p = q.total ? pct(q.done, q.total) : 0, stats = isOn('stats'), season = isOn('challenge');
   const box = (yes, v, t, cls, body) => yes ? `<button type="button" class="${cls}" data-a="go" data-v="${v}" title="${t}">${body}</button>` : `<div class="${cls}">${body}</div>`;
-  const y = key(addDays(today(), -1)), cold = ice.ice.includes(y) ? 'Вчерашний день закрыла заморозка' : ice.ice.length ? `${ic('snow')} Заморозка сохранила серию` : '';
   return `<div class="pline">${box(stats, 'stats', 'Открыть статистику', 'pl-r', `<span class="ring big${p >= 100 ? ' full' : ''}" data-g="day" style="--p:${p}"><b data-g="dayn" data-n="${p}" data-u="${q.total ? '%' : ''}">${q.total ? p + '%' : '—'}</b></span><span class="sr"> сделано сегодня</span>`)}
-    <div class="grow"><div class="pl-s f${FLAME(st)}">${ic('flame')}<span>${st ? `<b data-g="streak" data-n="${st}">${st}</b> ${plural(st, 'день', 'дня', 'дней')} подряд` : 'Серия начнётся сегодня'}</span></div>
-    <div class="mu sm">${q.off ? OFF_NAME[q.off] : q.total ? `сегодня ${q.done} из ${q.total}` : 'сегодня отмечать нечего'}</div>${cold ? `<div class="mu xs">${cold.startsWith('<') ? cold : ic('snow') + ' ' + cold}${ice.left ? `, ещё ${ice.left} в этом месяце` : ', больше в этом месяце нет'}</div>` : ''}
+    <div class="grow"><div class="pl-s f${FLAME(st)}">${ic('flame')}<span>${st ? `<b data-g="streak" data-n="${st}">${st}</b> ${plural(st, 'день', 'дня', 'дней')} подряд` : sk.lost ? 'Серия: 0. Начнётся сегодня' : 'Серия начнётся сегодня'}</span></div>
+    <div class="mu sm">${q.off ? OFF_NAME[q.off] : q.total ? `сегодня ${q.done} из ${q.total}` : 'сегодня отмечать нечего'}</div>${sk.status === 'risk' ? '<div class="warn-t xs">серия под угрозой</div>' : ''}
     ${seasonOver() ? '<div class="mu sm">сезон завершён</div>' : box(season, 'season', 'Открыть «Сезон»', 'pl-d', `<span>день сезона <b>${si.pass}</b> из ${si.total}</span>${season ? ic('right') : ''}`)}</div></div>`;
 }
 on({ 'backup-later': () => { later('b'); if (UI.render) UI.render(); } });
 export function viewHome() {
-  const c = S.cfg, k = UI.day, T = key(today()), q = dayProgress(T), si = seasonInfo(), ice = streakInfo(), st = ice.n;
+  const c = S.cfg, k = UI.day, T = key(today()), q = dayProgress(T), si = seasonInfo(), sk = streakInfo(), st = sk.n;
   const name = c.profile.name ? ', ' + esc(c.profile.name) : '';
-  let h = head(`${greet()}${name}`, esc(fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' })), needsStart() ? '' : `<button class="ib" data-a="search" aria-label="Поиск">${ic('search')}</button>`) + (needsStart() ? '' : progressLine(q, st, si, ice));
+  let h = head(`${greet()}${name}`, esc(fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' })), needsStart() ? '' : `<button class="ib" data-a="search" aria-label="Поиск">${ic('search')}</button>`) + (needsStart() ? '' : progressLine(q, st, si, sk));
   if (!S.storageOk) h += `<div class="banner bad">${ic('shield')}<div class="grow"><b>Данные не сохраняются.</b> Браузер запретил хранение (приватный режим или встроенный просмотрщик). Откройте приложение в обычном браузере.</div></div>`;
   if (legacyData() && !UI.legacyHidden && !hasPersonalData()) h += `<div class="banner">${ic('undo')}<div class="grow">На этом устройстве есть данные прошлой версии трекера. Их можно перенести.</div><button class="btn sm" data-a="legacy-import">Перенести</button><button class="btn sm ghost" data-a="legacy-hide">Скрыть</button></div>`;
   // Пока идёт старт — только он: пустые блоки ничего не говорят новичку.
   if (needsStart()) return h + startCard();
-  const rest = [hintCard()];
+  const rest = [dirsHint(), hintCard()];
   if (askBackup()) rest.push(`<div class="banner">${ic('download')}<div class="grow">${c.meta.lastBackup ? 'Последняя резервная копия: ' + esc(fmt(new Date(c.meta.lastBackup), { day: 'numeric', month: 'long' })) + '.' : 'Резервной копии ещё нет.'} Сохраните файл — с ним всё восстановится даже после очистки браузера.</div><button class="btn sm" data-a="backup-one">Скачать копию</button><button class="btn sm ghost" data-a="backup-later">Позже</button></div>`);
   if (!hasPersonalData()) {
     h += `<div class="card hero"><div class="row wrap" style="gap:18px"><div class="grow" style="min-width:240px"><h2 style="font-size:22px">Система готова к работе</h2><p class="mu" style="margin:8px 0 0">${isOn('import') ? 'Здесь пока нет ваших данных. Загрузите файлы с расписанием, целями, привычками и пожеланиями к оформлению — WINTER ARC разберёт их, покажет, что нашёл, и подстроится под вас после вашего подтверждения.' : 'Начните с одного дела: напишите его в строке ниже, например «завтра 19:00 тренировка».'}</p></div>
       <div class="row wrap">${isOn('import') ? `<button class="btn p" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}<button class="btn" data-a="restore">${ic('upload')} Восстановить из копии</button>${['schedule', 'tasks', 'habits', 'goals'].filter(t => isOn(t)).slice(0, 1).map(t => `<button class="btn ghost" data-a="go" data-v="${t}">Заполнить вручную</button>`).join('')}</div></div></div>`;
   }
-  h += finaleCard() + comebackCard() + firstWinCard() + praiseCard() + quickBar() + nowNextCard();
+  h += finaleCard() + comebackCard() + streakCard() + firstWinCard() + (streakAlert() ? '' : praiseCard()) + moodCard() + quickBar() + nowNextCard();
   const side = [];
   if (c.priorities.length && isOn('h-prio')) side.push(`<div class="card"><div class="card-h"><h2>Приоритеты</h2>${rmX('h-prio')}</div><ol style="margin:0;padding-left:20px" class="stack">${c.priorities.map(p => `<li>${esc(p)}</li>`).join('')}</ol></div>`);
   const G = isOn('h-goals') ? c.goals.filter(g => goalProgress(g) < 100).sort((a, b) => a.priority - b.priority).slice(0, 4) : [];
@@ -241,7 +245,7 @@ export function viewGoals() {
   const G = c.goals.filter(g => f === 'all' || g.horizon === f).sort((a, b) => (goalProgress(a) === 100) - (goalProgress(b) === 100) || a.priority - b.priority);
   if (!G.length) return h + `<div class="card">${emptyBox('goal', c.goals.length ? 'В этой группе целей нет.' : 'Целей пока нет. Добавьте первую или загрузите их из файла.', `<button class="btn p" data-a="new-goal">${ic('plus')} Добавить цель</button>`)}</div>`;
   h += `<div class="grid g2">${G.map(g => { const p = goalProgress(g), tasks = isOn('tasks') ? c.tasks.filter(t => t.goalId === g.id) : []; return `<div class="card" style="margin:0">
-    <div class="row between" style="align-items:flex-start"><div class="grow"><h3 style="font-size:16px">${esc(g.title)}</h3><div class="row wrap" style="margin-top:6px;gap:6px"><span class="tag">${HORIZONS[g.horizon]}</span>${prioTag(g.priority)}${g.due ? `<span class="tag">до ${esc(fmt(parseKey(g.due), { day: 'numeric', month: 'short' }))}</span>` : ''}${p === 100 ? '<span class="tag ok">достигнута</span>' : ''}</div></div><div class="ring" style="--p:${p}"><b>${p}%</b></div></div>
+    <div class="row between" style="align-items:flex-start"><div class="grow"><h3 style="font-size:16px">${esc(g.title)}</h3><div class="row wrap" style="margin-top:6px;gap:6px"><span class="tag">${HORIZONS[g.horizon]}</span>${dirTag(g)}${prioTag(g.priority)}${g.due ? `<span class="tag">до ${esc(fmt(parseKey(g.due), { day: 'numeric', month: 'short' }))}</span>` : ''}${p === 100 ? '<span class="tag ok">достигнута</span>' : ''}</div></div><div class="ring" style="--p:${p}"><b>${p}%</b></div></div>
     ${g.steps.length || goalUnits(g).length ? `<div style="margin-top:12px">${g.steps.map(s => `<div class="habit"><button class="ck ${s.d ? 's1' : ''}" style="width:24px;height:24px;font-size:12px" data-a="tog-step" data-g="${esc(g.id)}" data-v="${esc(s.id)}" aria-label="Шаг выполнен">${s.d ? TICK : ''}</button><span class="grow sm" style="${s.d ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(s.t)}</span></div>`).join('')}</div>` : `<div class="row" style="margin-top:12px"><input type="range" min="0" max="100" step="5" value="${g.progress}" data-c="goal-progress" data-v="${esc(g.id)}" class="grow" aria-label="Прогресс цели"></div>`}
     ${isOn('goalauto') ? goalUnitsLine(g) : tasks.length ? `<div class="mu sm" style="margin-top:8px">Задач по цели: ${tasks.filter(t => t.done).length} из ${tasks.length} выполнено</div>` : ''}
     <div class="row" style="margin-top:12px"><button class="btn sm" data-a="edit-goal" data-v="${esc(g.id)}">${ic('edit')} Изменить</button>${isOn('tasks') ? `<button class="btn sm ghost" data-a="new-task" data-g="${esc(g.id)}">${ic('plus')} Задача</button>` : ''}</div></div>`; }).join('')}</div>`;
@@ -261,7 +265,7 @@ export function viewHabits() {
   let h = head('Привычки', 'Отмечайте каждый день — серия и процент выполнения считаются автоматически.', `<button class="btn p" data-a="new-habit">${ic('plus')} Привычка</button>${rmBtn('habits')}`);
   if (!c.habits.length) return h + `<div class="card">${emptyBox('habit', 'Привычек пока нет.', `<button class="btn p" data-a="new-habit">${ic('plus')} Добавить привычку</button>`)}</div>`;
   h += `<div class="card">${c.habits.map(hb => { const s = habitStats(hb), on = dayLog(T).h[hb.id], due = hb.days.includes(w); const dots = Array.from({ length: 14 }, (_, i) => { const d = addDays(today(), i - 13); return `<i class="${dayLog(key(d)).h[hb.id] ? 'on' : habitDue(hb, key(d)) ? '' : 'off'}" title="${esc(fmt(d, { day: 'numeric', month: 'short' }))}"></i>`; }).join('');
-    return `<div class="habit" style="padding:12px 0">${catDot(hb.cat)}<div class="grow"><div style="font-weight:600">${esc(hb.title)}</div><div class="mu xs">${hb.remindAt && isOn('notify') ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(hb.remindAt)}</span> ` : ''}${esc(daysText(hb.days))} · за 30 дней ${s.rate}% · серия ${s.cur} · лучшая ${s.best}</div><div class="hdots" style="margin-top:6px">${dots}</div></div>
+    return `<div class="habit" style="padding:12px 0">${catDot(hb.cat)}<div class="grow"><div style="font-weight:600">${esc(hb.title)}</div>${dirTag(hb) || minOf(hb) ? `<div class="meta">${dirTag(hb)}${minOf(hb) ? `<span class="tag">минимум: ${esc(hb.min)}</span>` : ''}</div>` : ''}<div class="mu xs">${hb.remindAt && isOn('notify') ? `<span class="tag bell" title="Напоминание">${ic('bell')}${esc(hb.remindAt)}</span> ` : ''}${esc(daysText(hb.days))} · за 30 дней ${s.rate}% · серия ${s.cur} · лучшая ${s.best}</div><div class="hdots" style="margin-top:6px">${dots}</div></div>
       <button class="ib" data-a="edit-habit" data-v="${esc(hb.id)}" aria-label="Изменить">${ic('edit')}</button>${due ? `<button class="ck ${on ? 's1' : ''}" data-a="tog-habit" data-v="${esc(hb.id)}" data-d="${T}" aria-label="Отметить за сегодня">${on ? TICK : ''}</button>` : '<span class="tag">не сегодня</span>'}</div>`; }).join('')}</div>`;
   return h;
 }
