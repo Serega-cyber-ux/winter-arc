@@ -74,6 +74,16 @@ test('просьба голосом с лишними словами: занят
   const q = U('Ну вот я хочу добавить какое-нибудь самообучение, куда мне лучше всунуть'); assert.equal(q.title, 'Самообучение'); assert.ok(P.findPlaces(q).options.length);
   const w = P.findPlaces(U('программирование по выходным')); assert.ok(w.options.length); w.options.forEach(o => assert.ok(o.days.every(d => d === 0 || d === 6)));
 });
+test('живая речь: не по шаблону', () => {
+  const g = U('слушай, думаю на гитаре поиграть, полчасика, но только не с утра'); assert.deepEqual(pick(g, 'title', 'min', 'part'), ['На гитаре поиграть', 30, 'eve']); assert.ok(g.no.includes('am'));
+  const v = U('к марту надо подтянуть питон, вечером голова уже не варит'); assert.equal(v.part, 'am'); assert.doesNotMatch(v.why, /подольше/); assert.ok(v.no.includes('eve')); assert.match(v.until, /-03-01$/);
+  assert.deepEqual(pick(U('хочу читать перед сном минут 20'), 'title', 'min', 'part'), ['Читать', 20, 'eve']);
+  assert.deepEqual(pick(U('рисовать по выходным часа два'), 'title', 'min', 'only'), ['Рисовать', 120, [6, 0]]);
+  assert.equal(U('йога кроме среды, минут сорок').min, 40); assert.equal(U('йога сорок пять минут').min, 45); assert.equal(U('бег раза четыре в неделю').times, 4);
+  assert.deepEqual(pick(U('йога 1 час 30 минут 2 раза в неделю'), 'min', 'times'), [90, 2]); assert.deepEqual(pick(U('по часу 3 раза в неделю шахматы'), 'min', 'times'), [60, 3]);
+  const e = U('сдаю экзамен 20 февраля, надо готовиться'); assert.match(e.until, /-02-20$/); assert.equal(e.title, 'Сдаю экзамен');
+  const n = U('китайский, но времени вообще нет'); assert.equal(n.min, 15); assert.match(n.why, /времени/); assert.equal(U('мне бы спину размять, сижу целый день').min, 15);
+});
 test('вечером тяжело — вечер не предлагается, пока есть другое место', () => {
   const c = fresh(base); c.schedule = [sched('Работа', '09:00', '18:00', { type: 'busy', days: [1, 2, 3, 4, 5] })];
   const q = U('Хочу подтянуть английский, после работы устаю'), r = P.findPlaces(q); assert.ok(r.options.length); r.options.forEach(o => assert.ok(mins(o.start) < mins('17:00'), o.start));

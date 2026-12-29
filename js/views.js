@@ -22,6 +22,7 @@ import { zoomOf, vScale, bindZoom, keepPos } from './weekzoom.js';
 import { nowNextCard, checkCard } from './daycheck.js';
 import { comebackCard } from './comeback.js';
 import { dueDate, dueText, canMove, moveBtn, urgentCard, looseCard } from './tomorrow.js';
+import { quickRow, nudgeCard, pinned } from './discover.js';
 import { streakCard, streakAlert, moodCard } from './streakui.js';
 import { dirTag, dirsHint } from './dirs.js';
 import { actTag, actBtn, splitCard } from './actprep.js';
@@ -139,13 +140,14 @@ export function viewHome() {
   if (legacyData() && !UI.legacyHidden && !hasPersonalData()) h += `<div class="banner">${ic('undo')}<div class="grow">На этом устройстве есть данные прошлой версии трекера. Их можно перенести.</div><button class="btn sm" data-a="legacy-import">Перенести</button><button class="btn sm ghost" data-a="legacy-hide">Скрыть</button></div>`;
   // Пока идёт старт — только он: пустые блоки ничего не говорят новичку.
   if (needsStart()) return h + startCard();
-  const rest = [dirsHint(), hintCard()];
+  const hint = hintCard(), rest = [dirsHint(), hint];
   if (askBackup()) rest.push(`<div class="banner">${ic('download')}<div class="grow">${c.meta.lastBackup ? 'Последняя резервная копия: ' + esc(fmt(new Date(c.meta.lastBackup), { day: 'numeric', month: 'long' })) + '.' : 'Резервной копии ещё нет.'} Сохраните файл — с ним всё восстановится даже после очистки браузера.</div><button class="btn sm" data-a="backup-one">Скачать копию</button><button class="btn sm ghost" data-a="backup-later">Позже</button></div>`);
+  h += quickRow() + (hint ? '' : nudgeCard()); // подсказка — на виду, но не две сразу
   if (!hasPersonalData()) {
     h += `<div class="card hero"><div class="row wrap" style="gap:18px"><div class="grow" style="min-width:240px"><h2 style="font-size:22px">Система готова к работе</h2><p class="mu" style="margin:8px 0 0">${isOn('import') ? 'Здесь пока нет ваших данных. Загрузите файлы с расписанием, целями, привычками и пожеланиями к оформлению — WINTER ARC разберёт их, покажет, что нашёл, и подстроится под вас после вашего подтверждения.' : 'Начните с одного дела: напишите его в строке ниже, например «завтра 19:00 тренировка».'}</p></div>
       <div class="row wrap">${isOn('import') ? `<button class="btn p" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}<button class="btn" data-a="restore">${ic('upload')} Восстановить из копии</button>${['schedule', 'tasks', 'habits', 'goals'].filter(t => isOn(t)).slice(0, 1).map(t => `<button class="btn ghost" data-a="go" data-v="${t}">Заполнить вручную</button>`).join('')}</div></div></div>`;
   }
-  h += finaleCard() + comebackCard() + streakCard() + firstWinCard() + (streakAlert() ? '' : praiseCard()) + moodCard() + quickBar() + nowNextCard();
+  h += finaleCard() + comebackCard() + streakCard() + firstWinCard() + (streakAlert() ? '' : praiseCard()) + (pinned('easy') && !easyDay(T) ? '' : moodCard()) + quickBar() + nowNextCard();
   const side = [changeCard()];
   if (c.priorities.length && isOn('h-prio')) side.push(`<div class="card"><div class="card-h"><h2>Приоритеты</h2>${rmX('h-prio')}</div><ol style="margin:0;padding-left:20px" class="stack">${c.priorities.map(p => `<li>${esc(p)}</li>`).join('')}</ol></div>`);
   const G = isOn('h-goals') ? c.goals.filter(g => goalProgress(g) < 100).sort((a, b) => a.priority - b.priority).slice(0, 4) : [];

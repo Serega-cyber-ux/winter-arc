@@ -62,6 +62,7 @@ export const FEATURES = [
   { id: 'friends', g: 'progress', name: 'Челлендж с друзьями', deps: ['challenge'], desc: 'Группы по ссылке в разделе «Сезон», можно быть в нескольких сразу: процент, серия, неделя и сезон друг друга; что показывать, каждый выбирает сам. Пока вы не вошли в группу, ничего не отправляется. Если убрать — цифры перестанут обновляться; чтобы стереть их с сервера, сначала выйдите из группы.' },
 
   { id: 'h-tiles', g: 'home', name: 'Сводка дня', desc: 'Кольцо под приветствием: процент за сегодня, серия и день сезона. Кольцо открывает статистику, день сезона — «Сезон».' },
+  { id: 'h-quick', g: 'home', name: 'Быстрые кнопки', desc: 'До четырёх полезных функций под кольцом дня. Какие именно — выбираете вы в «Ещё → Что умеет приложение».' },
   { id: 'h-praise', g: 'home', name: 'Похвала и достижения', desc: 'Что у вас получилось: серия, идеальные дни, значки. Хороший день — похвала, слабый — тоже, и один совет, как поднажать.' },
   { id: 'h-streak', g: 'home', name: 'Серия под угрозой', desc: 'После пропуска — предупреждение, время до конца дня и кнопка минимального действия. После двух пропусков — срыв и новый старт.' },
   { id: 'h-next', g: 'home', name: 'Сейчас и далее', desc: 'Какое дело идёт сейчас, сколько осталось и что следующее.' },
@@ -88,7 +89,9 @@ export const FEATURES = [
 export const FMAP = Object.fromEntries(FEATURES.map(f => [f.id, f]));
 // Режимы нового пользователя. «Просто» — основное для ежедневной работы, остальное выключено (видно в «Настройках»).
 // «Всё сразу» — всё, кроме «Свободного времени» на главной. Существующим пользователям режим не применяется.
-const SIMPLE = ['year', 'future', 'letter', 'month', 'audit', 'actprep', 'dirs', 'minimum', 'h-streak', 'schedule', 'place', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-praise', 'h-next', 'h-check', 'h-habits', 'h-week', 'notify', 'push'];
+const SIMPLE = ['year', 'future', 'letter', 'month', 'audit', 'actprep', 'dirs', 'minimum', 'h-streak', 'schedule', 'place', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-quick', 'h-praise', 'h-next', 'h-check', 'h-habits', 'h-week', 'notify', 'push'];
+// Выключена режимом «Просто», а не человеком.
+export const offByMode = id => S.cfg.profile.mode === 'simple' && !SIMPLE.includes(id);
 export function applyMode(mode) {
   const c = S.cfg; c.profile.mode = mode === 'all' ? 'all' : 'simple'; c.features = {};
   // Пришёл по приглашению друга и вошёл в группу ещё во время старта — челлендж с друзьями остаётся включённым.

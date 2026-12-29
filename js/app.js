@@ -26,6 +26,7 @@ import { initSync } from './syncapp.js';
 import { withParty } from './party.js';
 import { viewDirs } from './dirs.js';
 import { auditLink, AUCHANGES } from './audit.js';
+import { allBtn, noteUse } from './discover.js';
 import { viewYear } from './year.js';
 import { leftToday } from './streakui.js';
 import { askBar, introInstall } from './asks.js';
@@ -59,7 +60,7 @@ const ALL_CHANGES = { ...CHANGES, ...PCHANGES, ...SCHANGES, ...FCHANGES, ...AUCH
 
 function nav() {
   $('#side').innerHTML = `<div class="brand">WINTER ARC</div><div class="brand-sub">система дисциплины и прогресса</div>
-    ${findBtn}${grouped(tabs())}
+    ${findBtn}${allBtn()}${grouped(tabs())}
     <div class="grow"></div><div class="cfg-pill" data-a="go" data-v="data" data-s="cfgs" title="Профили">Профиль<b>${esc(S.cfg.meta.name)}</b></div>`;
   const M = mobile(), more = !M.includes(UI.tab);
   const B = tabs().filter(t => M.includes(t[0])).map(([id, n, i]) => `<button class="${UI.tab === id ? 'on' : ''}" data-a="go" data-v="${id}">${ic(i)}<span>${n}</span></button>`);
@@ -88,7 +89,7 @@ UI.introInstall = introInstall;
 
 on({
   'go': el => { UI.tab = el.dataset.v; UI.scrollTo = el.dataset.s || ''; closeModal(); render(); },
-  'more': () => openModal(`<div class="card-h"><h2>Разделы</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div><div>${findBtn}${grouped(tabs().filter(t => !mobile().includes(t[0])))}</div>`),
+  'more': () => openModal(`<div class="card-h"><h2>Разделы</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div><div>${allBtn()}${findBtn}${grouped(tabs().filter(t => !mobile().includes(t[0])))}</div>`),
   'legacy-import': () => { try { legacyToDraft(legacyData()); } catch (e) { toast('Не удалось прочитать старые данные: ' + e.message, 'bad'); } },
   'legacy-hide': () => { UI.legacyHidden = true; try { sessionStorage.setItem('wa3:legacy-hidden', '1'); } catch (e) {} render(); }
 });
@@ -101,7 +102,7 @@ const keepHistory = (first = false) => { try { const r = keepRun(), f = freezePa
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   const fn = ACTIONS[el.dataset.a]; if (!fn) return;
-  keepHistory(); noteMark(el);
+  keepHistory(); noteMark(el); noteUse(el.dataset.a);
   if (el.tagName === 'A' || el.tagName === 'BUTTON') e.preventDefault();
   try { const r = withParty(el.dataset.a, () => fn(el, e)); if (r && r.catch) r.catch(err => toast(err.message || String(err), 'bad')); }
   catch (err) { console.error(err); toast(err.message || String(err), 'bad'); }
