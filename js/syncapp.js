@@ -5,6 +5,7 @@ import { S, onChange, allConfigs, syncApply, saveSyncBackup, syncBackups, readSy
 import { createSync } from './sync.js';
 import { formatCode, parseCode } from './synccrypto.js';
 import { pushCfg } from './push.js';
+import { syncList, syncTake } from './friends.js';
 import { UI, on, openModal, closeModal } from './ui.js';
 import { ic } from './icons.js';
 
@@ -21,6 +22,7 @@ const adapter = {
   configs: () => allConfigs(), base: () => emptyConfig(), normalize,
   apply: (write, remove) => syncApply(write, remove),
   backup: reason => saveSyncBackup(reason),
+  extra: () => syncList(), applyExtra: (...a) => syncTake(...a),
   device: () => { const s = adapter.getState(), p = pushCfg(); return { name: (s && s.name) || guessName(), push: (p && p.device) || '' }; },
   onActs: items => { if (S.applyRemoteActs) S.applyRemoteActs(items); }
 };
@@ -66,7 +68,7 @@ export function syncCard() {
       <div>Последняя синхронизация: <b>${esc(ago(s.last))}</b>${pend ? ` · ждут отправки: ${pend}` : ''}</div>
       ${s.err ? `<div class="banner" style="margin:0">${ic('shield')}<div class="grow">${esc(s.err)}${s.errCode === 'offline' ? ' Изменения сохранены на устройстве и уйдут, когда появится связь.' : ''}</div></div>` : ''}
       <div>Устройства: ${devs.map(d => `<span class="tag${d.me ? ' ok' : ''}">${esc(d.name || 'устройство')}${d.me ? ' · это' : ''}</span>`).join(' ')}</div>
-      <div class="mu xs">Синхронизируются все профили и общие настройки уведомлений. Свои на каждом устройстве: какой профиль открыт, оформление, звук и громкость, включены ли напоминания и push, ключ ИИ.</div>
+      <div class="mu xs">Синхронизируются все профили, группы друзей и общие настройки уведомлений. Свои на каждом устройстве: какой профиль открыт, оформление, звук и громкость, включены ли напоминания и push, ключ ИИ.</div>
       <div id="sy-codebox">${UI.syShow ? codeBox(s.code) : ''}</div>
     </div>
     <div class="acts" style="margin-top:12px"><button class="btn p" data-a="sy-now">${ic('sync')} Синхронизировать</button><button class="btn" data-a="sy-show">${UI.syShow ? 'Скрыть код' : 'Показать код'}</button><button class="btn" data-a="sy-hist">${ic('undo')} История изменений</button><button class="btn ghost" data-a="sy-baks">Копии перед синхронизацией</button></div>
