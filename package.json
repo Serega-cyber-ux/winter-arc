@@ -17,7 +17,8 @@
     "e2e:month": "node tests/e2e/month.cjs",
     "e2e:year": "node tests/e2e/year.cjs",
     "e2e:week": "node tests/e2e/week.cjs",
-    "e2e:place": "node tests/e2e/place.cjs"
+    "e2e:place": "node tests/e2e/place.cjs",
+    "e2e:discover": "node tests/e2e/discover.cjs"
   },
   "engines": {
     "node": ">=20"

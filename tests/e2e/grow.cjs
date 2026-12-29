@@ -43,7 +43,7 @@ const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/
     await tap('#home-habits .habit [data-v="a"].ck'); ok(await cfg(async c => (await import('/js/schedule.js')).streakInfo().n === 21), 'одно действие по направлению — день засчитан'); await load(); ok(await cfg(c => c.dirs.length === 3), 'после перезапуска всё на месте'); await shot('home');
   });
   await part('нет настроения', async ({ p, has, text, tap, skip, load, cfg, shot }) => {
-    await skip(); await cfg(seed); await load(); await tap('[data-a="mood-on"]'); ok(await has('#ms-0'), 'минимумов ещё нет — открылся короткий список'); await tap('[data-a="min-save"]'); ok(await has('#ms-0'), 'пустой список не сохраняется');
+    await skip(); await cfg(seed); await load(); await tap('.ds-b[data-v="easy"]'); ok(await has('#ms-0'), 'минимумов ещё нет — открылся короткий список'); await tap('[data-a="min-save"]'); ok(await has('#ms-0'), 'пустой список не сохраняется');
     await p.fill('#ms-0', '10 минут'); await shot('sheet'); await tap('[data-a="min-save"]'); ok(/Минимальный день/.test(await text('.mood')), 'день переключён'); const id = await cfg(c => (c.habits.find(h => h.min) || c.schedule.find(x => x.min)).id); await shot('easy');
     await tap(`.ck[data-v="${id}"]`); ok(await cfg(async c => { const m = await import('/js/schedule.js'), u = await import('/js/util.js'); return m.streakInfo().n === 21 && Object.keys(c.log[u.key(u.today())].m).length === 1; }), 'минимум сделан — день засчитан'); ok(/День засчитан/.test(await text('.mood')), 'об этом сказано'); await shot('easydone');
     await tap('[data-a="mood-off"]'); ok(!(await has('.mood')), 'полный день возвращается');

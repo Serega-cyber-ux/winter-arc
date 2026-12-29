@@ -523,3 +523,9 @@ details.feat-g>summary .mu{text-transform:none;letter-spacing:0;font-weight:400}
 /* Отпуск: что убрать и чем заменить */
 .tr-i{padding:9px 0;border-top:1px solid var(--border)}.tr-i label{gap:12px;cursor:pointer;min-height:36px}.tr-i label input{width:20px;height:20px;flex:none;accent-color:var(--accent)}.tr-i label b,.tr-i label span span{display:block;overflow-wrap:anywhere}
 .tr-r{display:grid;gap:6px;margin-top:8px}.tr-t{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}.tr-t .in{min-width:0;width:100%}#tr-own .tr-i:first-child{border-top:0}#tr-own+.btn{margin-top:4px}
+/* Полезное на виду: ряд кнопок, список функций */
+.ds{margin:calc(12px*var(--dens)) 0}.ds-g{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px}
+.ds-b{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-height:72px;padding:11px 3px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:inherit;font-size:12px;line-height:1.2;text-align:center;cursor:pointer;min-width:0}
+.ds-b .icon{color:var(--accent)}.ds-b span{max-width:100%;overflow-wrap:break-word}.ds-all{display:flex;width:100%;justify-content:center;margin-top:4px;border:0;color:var(--muted)}.ds-ok{color:var(--ok)}.ds-ok .icon{width:16px;height:16px;vertical-align:-2px}#nudge{margin-bottom:calc(12px*var(--dens))}
+.ds-i{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--border)}.ds-i:first-child{border-top:0}.ds-i .btn{flex:none}.ds-i .hi{width:38px;height:38px;border-radius:12px}.ds-i .grow{min-width:0}
+@media (max-width:360px){.ds-b{font-size:11px}.ds-i{flex-wrap:wrap}.ds-i .grow{flex:1 1 60%}.ds-i .btn{margin-left:50px}}
