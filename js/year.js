@@ -3,7 +3,7 @@
 // Личное: в «Друзья» и на картинку не попадает, уходит только в вашу зашифрованную синхронизацию и резервную копию.
 import { $, $$, esc, uid, key, parseKey, today, fmt, plural, timesText, toast } from './util.js';
 import { S, save } from './store.js';
-import { dayMet, dayOff, dayProgress, avgOf, bestRun } from './schedule.js';
+import { dayMet, dayOff, inTrip, dayProgress, avgOf, bestRun } from './schedule.js';
 import { doneByDay, totals, nextYear, daysTo, before } from './totals.js';
 import { active } from './dirs.js';
 import { shift, monthOf } from './month.js';
@@ -124,7 +124,7 @@ export function yearMap(id = monthOf(T()), M = doneByDay()) {
   const t = T(), out = [];
   for (let i = 11; i >= 0; i--) {
     const m = shift(id, -i), n = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(), c = [];
-    for (let d = 1; d <= n; d++) { const k = `${m}-${String(d).padStart(2, '0')}`; c.push(k > t ? 'x' : dayMet(k) && M.has(k) ? 2 : M.has(k) ? 1 : dayOff(k) ? 'o' : 0); }
+    for (let d = 1; d <= n; d++) { const k = `${m}-${String(d).padStart(2, '0')}`; c.push(k > t ? 'x' : dayMet(k) && M.has(k) ? 2 : M.has(k) ? 1 : dayOff(k) || inTrip(k) ? 'o' : 0); }
     out.push({ id: m, c, n: c.filter(x => x === 1 || x === 2).length });
   }
   return out;

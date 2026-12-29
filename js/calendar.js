@@ -50,6 +50,8 @@ export function buildICS(cfg, opts = {}) {
   // opts.feat — какие функции включены: убранные разделы в файл не попадают.
   const F = opts.feat || {}, off = id => F[id] === false;
 
+  // Дни отпуска, в которые дело убрано.
+  const cut = x => (cfg.trips || []).filter(t => t.off.includes(x.id)).flatMap(t => { const L = []; for (let d = parseKey(t.from); key(d) <= t.to; d = addDays(d, 1)) if (x.days.includes(d.getDay())) L.push(key(d)); return L; });
   if (!off('schedule')) cfg.schedule.forEach(x => {
     if (!want(x) || !x.days.length) return;
     // первое повторение — не раньше сегодняшнего дня и даты «действует с»
@@ -58,7 +60,7 @@ export function buildICS(cfg, opts = {}) {
     if (!first || (x.until && first > x.until)) return;
     const rule = 'RRULE:FREQ=WEEKLY;BYDAY=' + [...x.days].sort().map(w => BYDAY[w]).join(',') + (x.until ? ';UNTIL=' + dDate(x.until) + 'T235959' : '');
     // Дни, когда дело не стоит (день заменили шаблоном), — исключения повторения.
-    const ex = (x.skip || []).filter(k => k >= first).map(k => x.start ? 'EXDATE:' + dTime(k, x.start) : 'EXDATE;VALUE=DATE:' + dDate(k));
+    const ex = [...new Set([...(x.skip || []), ...cut(x)])].filter(k => k >= first).map(k => x.start ? 'EXDATE:' + dTime(k, x.start) : 'EXDATE;VALUE=DATE:' + dDate(k));
     push(x.id, x.title, timed(first, x.start, x.end), [rule, ...ex, ...(x.note ? ['DESCRIPTION:' + text(x.note)] : []), ...(catName(x.cat) ? ['CATEGORIES:' + text(catName(x.cat))] : [])], x.start ? x.remind : null); n++;
   });
   if (!off('schedule')) cfg.events.forEach(x => {
@@ -76,7 +78,7 @@ export function buildICS(cfg, opts = {}) {
     const ps = (h.ps || []).find(p => t0 >= p.from && (!p.to || t0 <= p.to)); if (ps && !ps.to) return;
     let d = ps ? addDays(parseKey(ps.to), 1) : parseKey(t0), first = '';
     for (let i = 0; i < 7; i++, d = addDays(d, 1)) if (h.days.includes(d.getDay())) { first = key(d); break; }
-    push('habit-' + h.id, 'Пора: ' + h.title, timed(first, h.remindAt, '', 15), ['RRULE:FREQ=WEEKLY;BYDAY=' + [...h.days].sort().map(w => BYDAY[w]).join(','), 'DESCRIPTION:' + text('Привычка WINTER ARC')], [0]); n++;
+    push('habit-' + h.id, 'Пора: ' + h.title, timed(first, h.remindAt, '', 15), ['RRULE:FREQ=WEEKLY;BYDAY=' + [...h.days].sort().map(w => BYDAY[w]).join(','), ...cut(h).filter(k => k >= first).map(k => 'EXDATE:' + dTime(k, h.remindAt)), 'DESCRIPTION:' + text('Привычка WINTER ARC')], [0]); n++;
   });
 
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//WINTER ARC//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + text('WINTER ARC'), ...ev.flat(), 'END:VCALENDAR'];

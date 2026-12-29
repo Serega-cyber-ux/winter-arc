@@ -7,7 +7,7 @@
 //   morning — утренняя сводка дня, evening — вечерний итог;
 //   rescue  — вечером, если до засчитанного дня не хватает одной отметки (settings.notify.rescue).
 // Тихие часы (settings.notify.quietFrom–quietTo) глушат всё, кроме важных дел и сводок.
-import { dayItems, itemState, counts, dayHabits, dayOff, dayProgress, judge, riskDay, tripOn, flexOn, weekState, pausedOn } from './schedule.js';
+import { dayItems, itemState, counts, dayHabits, dayOff, dayProgress, judge, riskDay, inTrip, flexOn, weekState, pausedOn } from './schedule.js';
 import { isOn } from './features.js';
 import { S, cat, dayLog, PRIORITY } from './store.js';
 import { key, parseKey, addDays, mins, normRemind } from './util.js';
@@ -141,7 +141,7 @@ export function reminderBody(r, now = r.at, short = false) {
     return parts.join(' · ') + '. Отметьте, что успели.';
   }
   if (r.kind === 'review') return 'Пять минут: что получилось за неделю, что проседает, план на следующую.';
-  if (r.kind === 'risk') return (r.k && tripOn(key(addDays(parseKey(r.k), -1))) ? 'Перед отпуском был пропуск. ' : 'Вчера пропуск. ') + 'Сделайте минимум сегодня, иначе серия сгорит.';
+  if (r.kind === 'risk') return (r.k && inTrip(key(addDays(parseKey(r.k), -1))) ? 'Перед отпуском был пропуск. ' : 'Вчера пропуск. ') + 'Сделайте минимум сегодня, иначе серия сгорит.';
   if (r.kind === 'rescue') return 'Осталась одна отметка, и день засчитан.';
   if (r.kind === 'habit') return [r.start, r.cat, 'привычка — отметьте после выполнения'].filter(Boolean).join(' · ');
   if (r.kind === 'due') return [r.before ? 'Срок завтра' : 'Срок сегодня', r.cat, r.priority ? PRIORITY[r.priority].toLowerCase() + ' приоритет' : ''].filter(Boolean).join(' · ');

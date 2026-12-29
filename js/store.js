@@ -77,6 +77,7 @@ export function emptyConfig(name = 'Мой профиль') {
     categories: clone(BASE_CATS),
     dirs: [],                 // направления года: { id, title, goal, why, measure, mine, state, created, closed } — js/dirs.js
     months: [],               // итоги месяца: { id: 'ГГГГ-ММ', a, change, done, skip, f } — js/month.js
+    trips: [],                // отпуск без части дел: { id, from, to, off, start } — js/trip.js
     audits: [],               // аудит времени: { id, date, items, give } — js/audit.js
     future: null,             // я через год: { a, made, hab } — js/year.js
     srv: null,                // адрес вашего сервера: не потеряется вместе с подключением — js/push.js
@@ -182,7 +183,8 @@ export function normalize(raw) {
   c.gone = uniq(arr(raw.gone).filter(x => x && x.id && (x.dir || isKey(x.day))).slice(-5000).map(x => ({ id: str(x.id, 60), dir: str(x.dir, 60), ...(isKey(x.day) ? { day: x.day } : {}) })));
   c.run = raw.run && isKey(raw.run.from) ? { from: raw.run.from, n: Math.max(0, Math.round(+raw.run.n) || 0), ...(isKey(raw.run.ack) ? { ack: raw.run.ack } : {}) } : null;
   const item = x => ({ id: str(x.id, 60) || uid('s'), title: str(x.title, 120), cat: str(x.cat, 40) || 'other', type: TYPES[x.type] ? x.type : 'activity', start: isTime(x.start) ? x.start : '', end: isTime(x.end) ? x.end : '', note: str(x.note, 500), remind: normRemind(x.remind), important: !!x.important, ...link(x), ...least(x) });
-  c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '', skip: [...new Set(arr(x.skip).filter(isKey))].sort().slice(-200) }));
+  c.schedule = arr(raw.schedule).filter(x => x && x.title).map(x => ({ ...item(x), days: days(x.days), from: isKey(x.from) ? x.from : '', until: isKey(x.until) ? x.until : '', skip: [...new Set(arr(x.skip).filter(isKey))].sort().slice(-200), ...(x.trip ? { trip: str(x.trip, 60), ...(x.inst ? { inst: str(x.inst, 60) } : {}) } : {}) }));
+  c.trips = uniq(arr(raw.trips).filter(x => x && x.id && isKey(x.from) && isKey(x.to) && x.to >= x.from).slice(-200).map(x => ({ id: str(x.id, 60), from: x.from, to: x.to, off: [...new Set(arr(x.off).map(y => str(y, 60)).filter(Boolean))].slice(0, 400), ...(isKey(x.start) && x.start < x.from ? { start: x.start } : {}) })));
   c.events = arr(raw.events).filter(x => x && x.title && isKey(x.date)).map(x => ({ ...item(x), date: x.date }));
   c.goals = arr(raw.goals).filter(x => x && x.title).map(x => ({ id: str(x.id, 60) || uid('g'), title: str(x.title, 160), cat: str(x.cat, 40) || 'other', horizon: HORIZONS[x.horizon] ? x.horizon : 'month', due: isKey(x.due) ? x.due : '', priority: [1, 2, 3].includes(+x.priority) ? +x.priority : 2, steps: arr(x.steps).filter(y => y && y.t).map(y => ({ id: str(y.id, 60) || uid('st'), t: str(y.t, 160), d: !!y.d })), progress: Math.max(0, Math.min(100, +x.progress || 0)), note: str(x.note, 500), touched: +x.touched || Date.now(), ...link(x) }));
   const pauses = x => { const L = arr(x.ps).filter(p => p && isKey(p.from) && (!p.to || (isKey(p.to) && p.to >= p.from))).slice(-50).map(p => ({ from: p.from, to: p.to || '' })); return L.length ? { ps: L } : {}; };

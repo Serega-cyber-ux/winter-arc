@@ -5,7 +5,7 @@
 import { esc, key, parseKey, today, addDays, fmt, mins, plural } from './util.js';
 import { S, save } from './store.js';
 import { tripAt } from './trip.js';
-import { dayOff, dayLoad, hasMark, doneDays, beforeStart, setDayOff, dayProgress, itemState, counts, streakInfo } from './schedule.js';
+import { dayOff, inTrip, dayLoad, hasMark, doneDays, beforeStart, setDayOff, dayProgress, itemState, counts, streakInfo } from './schedule.js';
 import { toCheck, markRest, mark } from './daycheck.js';
 import { dueText, dueDate, clash } from './tomorrow.js';
 import { isOn } from './features.js';
@@ -24,13 +24,13 @@ const range = (a, b) => { const L = []; for (let d = parseKey(a); key(d) <= b; d
 export function gapDays() {
   if (needsStart()) return [];
   const L = [], done = doneDays(), lim = (back() || {}).to || '';
-  for (let d = addDays(today(), -1), i = 0; i < 730; i++, d = addDays(d, -1)) { const k = key(d); if (k <= lim || beforeStart(k) || hasMark(k, done)) break; L.unshift(k); }
+  for (let d = addDays(today(), -1), i = 0; i < 730; i++, d = addDays(d, -1)) { const k = key(d); if (k <= lim || beforeStart(k) || inTrip(k) || hasMark(k, done)) break; L.unshift(k); }
   return L.length >= MIN ? L : [];
 }
 // Вернулись из отпуска: первые три дня после него. «Готово» убирает карточку (на этом устройстве).
 const TRIP = 'wa3:trip-back';
 export function tripEnd() {
-  if (needsStart() || dayOff(T())) return null; let seen = ''; try { seen = localStorage.getItem(TRIP) || ''; } catch (e) { /* нет хранилища */ }
+  if (needsStart() || dayOff(T()) || inTrip(T())) return null; let seen = ''; try { seen = localStorage.getItem(TRIP) || ''; } catch (e) { /* нет хранилища */ }
   for (let i = 1; i <= 3; i++) { const x = tripAt(key(addDays(today(), -i))); if (x) return x.to > seen ? { ...x, trip: true, day: i, n: range(x.from, x.to).length } : null; }
   return null;
 }
@@ -101,7 +101,7 @@ export function spreadDays(L, from = today()) {
   const pr = x => (x.kind === 'event' ? 2 : (S.cfg.tasks.find(t => t.id === x.id) || {}).priority || 2), out = {}; let d = from, n = 0, tries = 0;
   [...L].sort((a, b) => pr(a) - pr(b) || a.d.localeCompare(b.d)).forEach(x => {
     if (n >= PER) { d = addDays(d, 1); n = 0; }
-    while (tries < 60 && (dayOff(key(d)) || dayLoad(key(d)).over)) { d = addDays(d, 1); n = 0; tries++; }
+    while (tries < 60 && (dayOff(key(d)) || inTrip(key(d)) || dayLoad(key(d)).over)) { d = addDays(d, 1); n = 0; tries++; }
     out[x.id] = key(d); n++;
   });
   return out;
