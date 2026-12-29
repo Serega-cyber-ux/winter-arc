@@ -22,6 +22,7 @@ import { zoomOf, vScale, bindZoom, keepPos } from './weekzoom.js';
 import { nowNextCard, checkCard } from './daycheck.js';
 import { comebackCard } from './comeback.js';
 import { dueDate, dueText, canMove, moveBtn, urgentCard, looseCard } from './tomorrow.js';
+import { tourStep, tourCard } from './tour.js';
 import { quickRow, nudgeCard, pinned } from './discover.js';
 import { streakCard, streakAlert, moodCard } from './streakui.js';
 import { dirTag, dirsHint } from './dirs.js';
@@ -135,11 +136,12 @@ on({ 'backup-later': () => { later('b'); if (UI.render) UI.render(); } });
 export function viewHome() {
   const c = S.cfg, k = UI.day, T = key(today()), q = dayProgress(T), si = seasonInfo(), sk = streakInfo(), st = sk.n;
   const name = c.profile.name ? ', ' + esc(c.profile.name) : '';
-  let h = head(`${greet()}${name}`, esc(fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' })), needsStart() ? '' : `<button class="ib" data-a="search" aria-label="Поиск">${ic('search')}</button>`) + (needsStart() ? '' : progressLine(q, st, si, sk));
+  let h = head(`${greet()}${name}`, esc(fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' })), needsStart() || tourStep() ? '' : `<button class="ib" data-a="search" aria-label="Поиск">${ic('search')}</button>`) + (needsStart() || tourStep() ? '' : progressLine(q, st, si, sk));
   if (!S.storageOk) h += `<div class="banner bad">${ic('shield')}<div class="grow"><b>Данные не сохраняются.</b> Браузер запретил хранение (приватный режим или встроенный просмотрщик). Откройте приложение в обычном браузере.</div></div>`;
   if (legacyData() && !UI.legacyHidden && !hasPersonalData()) h += `<div class="banner">${ic('undo')}<div class="grow">На этом устройстве есть данные прошлой версии трекера. Их можно перенести.</div><button class="btn sm" data-a="legacy-import">Перенести</button><button class="btn sm ghost" data-a="legacy-hide">Скрыть</button></div>`;
   // Пока идёт старт — только он: пустые блоки ничего не говорят новичку.
   if (needsStart()) return h + startCard();
+  if (tourStep()) return h + tourCard();
   const hint = hintCard(), rest = [dirsHint(), hint];
   if (askBackup()) rest.push(`<div class="banner">${ic('download')}<div class="grow">${c.meta.lastBackup ? 'Последняя резервная копия: ' + esc(fmt(new Date(c.meta.lastBackup), { day: 'numeric', month: 'long' })) + '.' : 'Резервной копии ещё нет.'} Сохраните файл — с ним всё восстановится даже после очистки браузера.</div><button class="btn sm" data-a="backup-one">Скачать копию</button><button class="btn sm ghost" data-a="backup-later">Позже</button></div>`);
   h += quickRow() + (hint ? '' : nudgeCard()); // подсказка — на виду, но не две сразу

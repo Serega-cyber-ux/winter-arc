@@ -33,7 +33,7 @@ const list = k => st()[k] || [];
 export const used = id => list('tried').includes(id) || !!(CMAP[id].used && CMAP[id].used());
 export const markUsed = id => { if (CMAP[id] && !list('tried').includes(id)) put({ tried: [...list('tried'), id] }); };
 // Обычное нажатие в любом месте приложения тоже считается знакомством с функцией.
-const BY = { place: 'place', 'start-place': 'place', 'mood-on': 'easy', 'trip-ok': 'trip', autoplan: 'autoplan', 'mo-open': 'month' };
+const BY = { place: 'place', 'tour-place': 'place', 'mood-on': 'easy', 'trip-ok': 'trip', autoplan: 'autoplan', 'mo-open': 'month' };
 export const noteUse = a => { if (BY[a]) markUsed(BY[a]); };
 
 // Функцию убрали сами — на главную и в подсказки она не лезет. Выключенную режимом «Просто» показать можно.
@@ -58,7 +58,7 @@ export function quickRow() {
 /* ---------- «Что умеет приложение» ---------- */
 const top = t => `<div class="card-h"><h2>${t}</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>`;
 export const allBtn = () => `<button class="nav-btn" data-a="ds-all" title="Что умеет приложение" aria-label="Что умеет приложение">${ic('spark')}<span data-s="Умеет">Что умеет приложение</span></button>`;
-const allSheet = () => openModal(`${top('Что умеет приложение')}<div class="ds-l">${CATALOG.map(x => `<div class="ds-i" data-i="${x.id}"><span class="hi">${ic(x.icon)}</span><div class="grow"><b>${esc(x.n)}</b>${used(x.id) ? ` <span class="ds-ok" role="img" aria-label="уже пробовали">${ic('check')}</span>` : ''}<div class="mu sm">${esc(x.t)}</div></div><button class="btn sm${used(x.id) ? ' ghost' : ''}" data-a="ds-run" data-v="${x.id}">${used(x.id) ? 'Открыть' : 'Попробовать'}</button></div>`).join('')}</div>
+const allSheet = () => openModal(`${top('Что умеет приложение')}<div class="ds-l"><div class="ds-i" data-i="tour"><span class="hi">${ic('spark')}</span><div class="grow"><b>Знакомство за минуту</b><div class="mu sm">Три экрана на готовом примере.</div></div><button class="btn sm" data-a="tour-start">Посмотреть</button></div>${CATALOG.map(x => `<div class="ds-i" data-i="${x.id}"><span class="hi">${ic(x.icon)}</span><div class="grow"><b>${esc(x.n)}</b>${used(x.id) ? ` <span class="ds-ok" role="img" aria-label="уже пробовали">${ic('check')}</span>` : ''}<div class="mu sm">${esc(x.t)}</div></div><button class="btn sm${used(x.id) ? ' ghost' : ''}" data-a="ds-run" data-v="${x.id}">${used(x.id) ? 'Открыть' : 'Попробовать'}</button></div>`).join('')}</div>
   <div class="acts"><button class="btn" data-a="ds-pins">${ic('edit')} Кнопки на главной</button></div>`);
 const pinSheet = () => { const L = pins(); openModal(`${top('Кнопки на главной')}<div class="mu sm">Выберите до четырёх. Ничего не выбрано — ряда кнопок не будет.</div>
   <div class="chips" id="ds-p" style="margin-top:12px">${CATALOG.map(x => { const v = isOn('h-quick') && L.includes(x.id); return `<button type="button" class="chip${v ? ' on' : ''}" data-a="ds-pin" data-v="${x.id}" aria-pressed="${v}">${esc(x.n)}</button>`; }).join('')}</div>

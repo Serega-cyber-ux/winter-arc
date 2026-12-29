@@ -6,6 +6,7 @@ import { S, hasPersonalData } from './store.js';
 import { isOn } from './features.js';
 import { hasMark } from './schedule.js';
 import { needsStart } from './start.js';
+import { tourStep } from './tour.js';
 import { notifyState } from './alarm.js';
 import { ios, standalone } from './notifysettings.js';
 import { ACTIONS, UI, on, openModal } from './ui.js';
@@ -33,7 +34,7 @@ const mobile = () => ios() || /Android/i.test(navigator.userAgent || '');
 const needInstall = () => mobile() && !standalone() && (hasReminders() || Object.keys(S.cfg.log).some(k => hasMark(k)));
 
 export function askBar() {
-  if (needsStart()) return '';
+  if (needsStart() || tourStep()) return '';
   const ns = notifyState();
   // На iPhone до установки на экран «Домой» уведомлений нет — сначала просим поставить.
   if (!(ios() && !standalone()) && (ns === 'default' || ns === 'denied') && !quiet('n') && hasReminders()) return `<div class="banner wide" id="ask-notify">${ic('bell')}<div class="grow">${ns === 'default'
