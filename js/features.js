@@ -35,6 +35,7 @@ export const FEATURES = [
   { id: 'subtasks', g: 'plan', name: 'Подзадачи', deps: ['tasks'], desc: 'Чек-лист внутри задачи; прогресс считается по отмеченным пунктам.',
     data: c => c.tasks.reduce((n, t) => n + (t.sub ? t.sub.length : 0), 0), wipe: c => { c.tasks.forEach(t => { t.sub = []; }); } },
   { id: 'carry', g: 'plan', name: 'Перенос невыполненного', desc: 'Вечером — что не сделано сегодня, и задачи из «Пропущенного плана»: одной кнопкой на завтра или в свободные окна.' },
+  { id: 'place', g: 'plan', name: 'Куда поставить?', deps: ['schedule'], desc: 'Помощник: находит в расписании место для нового занятия и объясняет, почему там. Понимает просьбу своими словами, работает без интернета.' },
   { id: 'templates', g: 'plan', name: 'Шаблоны дня', deps: ['schedule'], desc: '«Рабочий день», «Выходной», «Отпуск» и свои: набор дел на дату в одно касание, с отменой.',
     data: c => c.templates.length, wipe: c => { c.templates = []; c.tplUndo = null; } },
   { id: 'calendar', g: 'plan', name: 'Календарь', tab: 'calendar', desc: 'Месяц с цветом выполнения по дням и окном дня.' },
@@ -87,7 +88,7 @@ export const FEATURES = [
 export const FMAP = Object.fromEntries(FEATURES.map(f => [f.id, f]));
 // Режимы нового пользователя. «Просто» — основное для ежедневной работы, остальное выключено (видно в «Настройках»).
 // «Всё сразу» — всё, кроме «Свободного времени» на главной. Существующим пользователям режим не применяется.
-const SIMPLE = ['year', 'future', 'letter', 'month', 'audit', 'actprep', 'dirs', 'minimum', 'h-streak', 'schedule', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-praise', 'h-next', 'h-check', 'h-habits', 'h-week', 'notify', 'push'];
+const SIMPLE = ['year', 'future', 'letter', 'month', 'audit', 'actprep', 'dirs', 'minimum', 'h-streak', 'schedule', 'place', 'tasks', 'autoplan', 'habits', 'calendar', 'quick', 'carry', 'stats', 'challenge', 'h-tiles', 'h-praise', 'h-next', 'h-check', 'h-habits', 'h-week', 'notify', 'push'];
 export function applyMode(mode) {
   const c = S.cfg; c.profile.mode = mode === 'all' ? 'all' : 'simple'; c.features = {};
   // Пришёл по приглашению друга и вошёл в группу ещё во время старта — челлендж с друзьями остаётся включённым.

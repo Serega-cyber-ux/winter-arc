@@ -78,7 +78,7 @@ on({
     openModal(`<div class="card-h"><h2>Добавить</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>
       <div class="chips qs">${SAMPLES.slice(0, 3).map(x => `<button type="button" class="chip" data-a="q-try" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
       <div class="row" style="gap:8px;margin-top:12px"><input class="in grow" id="qs-in" maxlength="200" autocomplete="off" enterkeyhint="done" placeholder="Что и когда" aria-label="Что добавить" autofocus><button class="btn p" data-a="q-go" data-s="1" aria-label="Добавить">${ic('plus')}</button></div>
-      <button class="btn sm ghost" style="margin-top:10px" data-a="${isOn('tasks') ? 'new-task' : 'new-event'}">Открыть полную форму</button>`);
+      <button class="btn sm ghost" style="margin-top:10px" data-a="${isOn('tasks') ? 'new-task' : 'new-event'}">Открыть полную форму</button>${isOn('place') ? ` <button class="btn sm ghost" style="margin-top:10px" data-a="place">${ic('magic')} Куда поставить?</button>` : ''}`);
     const i = $('#qs-in'); if (i && i.focus) i.focus();
   },
   'q-try': el => { const i = $('#qs-in'); if (i) { i.value = el.dataset.v; i.focus(); } },

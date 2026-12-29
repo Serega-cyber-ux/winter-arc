@@ -7,6 +7,7 @@ const syncOn = () => sync.on();
 import { appearanceCard } from './appearance.js';
 import { notifySimple, badgeCard, notifyMain, notifyIphone, notifyLog } from './notifysettings.js';
 import { importSection } from './personalize.js';
+import { placeCard } from './place.js';
 import { isOn } from './features.js';
 import { rmBtn } from './featureui.js';
 import { syncCard } from './syncapp.js';
@@ -32,7 +33,7 @@ export function viewData() {
   const h = head('Данные', S.cfg && syncOn() ? 'Данные хранятся на этом устройстве и синхронизируются в зашифрованном виде через ваш сервер.' : 'Всё хранится только на этом устройстве. Перенести данные можно резервной копией или синхронизацией.');
   const imp = isOn('import') ? importSection() : '';
   if (UI.draft && imp) return h + imp;
-  return h + imp + (isOn('ai') ? `<div style="margin-top:14px">${aiCard()}</div>` : '') + syncCard() + configsCard() + backupsCard() + dangerCard();
+  return h + placeCard() + imp + (isOn('ai') ? `<div style="margin-top:14px">${aiCard()}</div>` : '') + syncCard() + configsCard() + backupsCard() + dangerCard();
 }
 
 export { viewSettings };
