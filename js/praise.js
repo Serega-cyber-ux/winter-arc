@@ -2,7 +2,7 @@
 // предлагает поднажать и даёт один конкретный совет по вашим данным. Только расчёты и карточка, всё на устройстве.
 import { esc, key, parseKey, today, addDays, pct, plural, WD_LONG } from './util.js';
 import { S, dayLog } from './store.js';
-import { dayProgress, dayOff, habitDue, streakInfo, avgOf, judge, tripOn } from './schedule.js';
+import { dayProgress, dayOff, habitDue, streakInfo, avgOf, judge, tripOn, inTrip } from './schedule.js';
 import { badges, recent } from './progress.js';
 import { isOn } from './features.js';
 import { rmX } from './featureui.js';
@@ -63,10 +63,12 @@ export function praise(now = new Date()) {
   const T = key(now), q = dayProgress(T), h = now.getHours(), si = streakInfo(), st = si.n, tip = () => advice(now)[0];
   if (tripOn(T)) return { level: 'off', title: 'Хорошего отпуска', text: si.met ? 'Вы даже успели кое-что сделать — день засчитан.' : st ? `Серия ${days(st)} вас подождёт.` : 'Отдыхайте. Начнём, когда вернётесь.', tip: null };
   if (q.off) return { level: 'off', title: q.off === 'sick' ? 'Выздоравливайте' : 'Отдых — часть пути', text: si.met ? 'Минимум сделан, день засчитан.' : st ? 'Для серии хватит одного минимума.' : 'Завтра продолжим.', tip: null };
+  // В отпуске не подгоняем: вечером без отметок серия просто ждёт.
+  if (inTrip(T) && (!q.total || (!si.met && h >= 19))) return { level: 'off', title: 'Хорошего отпуска', text: st ? `Серия ${days(st)} не сгорит, даже если сегодня без отметок.` : 'Отдыхайте. Что сделаете — засчитается.', tip: null };
   if (!q.total) return { level: 'go', title: 'Сегодня свободно', text: 'Добавьте одно дело — и день уже не пройдёт мимо.', tip: null };
   const need = judge(T).left, rest = q.total - q.done;
   if (q.p >= 1) return { level: 'great', title: 'Вы молодец! Всё сделано', text: st > 1 ? `${days(st)} подряд. Так и строится результат.` : 'Идеальный день. Запомните это чувство и повторите завтра.', tip: null };
-  if (si.met && si.back) return { level: 'good', title: 'Вы вернулись. Серия продолжается', text: `${days(st)}. ${tripOn(key(addDays(today(), -1))) ? 'П' : 'Вчерашний п'}ропуск позади.`, tip: null };
+  if (si.met && si.back) return { level: 'good', title: 'Вы вернулись. Серия продолжается', text: `${days(st)}. ${inTrip(key(addDays(today(), -1))) ? 'П' : 'Вчерашний п'}ропуск позади.`, tip: null };
   if (si.met) return { level: 'good', title: 'Молодец, день засчитан', text: `Сделано ${q.done} из ${q.total}. До идеального дня — ${things(rest)}.`, tip: null };
   if (h >= 19) return { level: 'low', title: q.done ? 'Молодец, что не бросаете' : 'Молодец, что заглянули', text: q.done ? `Сделано ${q.done} из ${q.total}. Можно поднажать: ещё ${things(need)} — и день засчитан.` : `День ещё не закончился. Можно поднажать: ${things(need)} — и он засчитан.`, tip: tip() };
   const r = recent(now), y = dayProgress(key(addDays(today(), -1))), weak = r.week !== null && r.week < 60 && back(7).filter(k => dayProgress(k).total).length >= 3;

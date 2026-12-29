@@ -520,3 +520,6 @@ details.feat-g>summary .mu{text-transform:none;letter-spacing:0;font-weight:400}
 /* Последние недели привычки «N раз в неделю» */
 .hweeks{display:flex;gap:4px;margin-top:8px}.hweeks i{flex:0 1 26px;height:24px;display:grid;place-items:center;border-radius:7px;font-style:normal;background:var(--surface2);color:var(--muted);border:1px solid transparent}
 .hweeks i.ok{background:color-mix(in srgb,var(--ok) 32%,var(--surface2));color:var(--text)}.hweeks i.now{border:1px dashed var(--muted)}.hweeks i.off{opacity:.6}
+/* Отпуск: что убрать и чем заменить */
+.tr-i{padding:9px 0;border-top:1px solid var(--border)}.tr-i label{gap:12px;cursor:pointer;min-height:36px}.tr-i label input{width:20px;height:20px;flex:none;accent-color:var(--accent)}.tr-i label b,.tr-i label span span{display:block;overflow-wrap:anywhere}
+.tr-r{display:grid;gap:6px;margin-top:8px}.tr-t{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}.tr-t .in{min-width:0;width:100%}#tr-own .tr-i:first-child{border-top:0}#tr-own+.btn{margin-top:4px}

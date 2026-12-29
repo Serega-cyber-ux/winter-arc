@@ -13,17 +13,22 @@ import { keepGone } from './totals.js';
    Старые данные без снимков: при первом запуске после обновления прошлые дни фиксируются такими,
    какими приложение показывает их сейчас, — проценты и серии после обновления не прыгают. */
 const EMPTY = { s: [], h: [] };
+// Отпуск, в котором убраны только выбранные дела (js/trip.js): cfg.trips — { id, from, to, off: [id дел и привычек] }.
+export const partTrip = k => (S.cfg.trips || []).find(t => k >= t.from && k <= t.to) || null;
+export const tripCut = (id, k) => { const t = partTrip(k); return !!t && t.off.includes(id); };
+// Любой отпуск: полный отдых или частичный. Пропуск в нём серию не прерывает.
+export const inTrip = k => tripOn(k) || !!partTrip(k);
 function liveSched(k) {
   const w = parseKey(k).getDay();
   // skip — дни, когда регулярное дело не стоит (например, день заменили шаблоном).
-  return S.cfg.schedule.filter(x => x.days.includes(w) && !(x.from && k < x.from) && !(x.until && k > x.until) && !(x.skip && x.skip.includes(k)));
+  return S.cfg.schedule.filter(x => x.days.includes(w) && !(x.from && k < x.from) && !(x.until && k > x.until) && !(x.skip && x.skip.includes(k)) && !tripCut(x.id, k));
 }
 /* Привычка «N раз в неделю» (h.week, с дня h.since): точных дней нет. День входит в расчёт, если привычка в нём
    сделана или откладывать уже некуда: до воскресенья осталось столько дней, сколько ещё нужно раз.
    Поэтому за неделю пропусков ровно столько, сколько раз не хватило. Неполная первая неделя — норма меньше. */
 export const flexOn = (h, k) => !!h.week && !(h.since && k < h.since);
-// Привычка на паузе в день k (js/habitpause.js).
-export const pausedOn = (h, k) => !!h.ps && h.ps.some(p => k >= p.from && (!p.to || k <= p.to));
+// Привычка на паузе в день k (js/habitpause.js) или убрана на время отпуска.
+export const pausedOn = (h, k) => (!!h.ps && h.ps.some(p => k >= p.from && (!p.to || k <= p.to))) || tripCut(h.id, k);
 export function weekState(h, k) {
   const m = weekStart(parseKey(k)), r = { need: h.week, done: 0, before: 0, left: 0 }; let avail = 0;
   for (let i = 0; i < 7; i++) {
@@ -229,7 +234,7 @@ export function autoPlan(horizon = 14, opts = {}) {
     for (let i = 0; i < horizon && !placed; i++) {
       const k = key(addDays(t0, i));
       if (t.due && k > t.due && !late) { why = 'не помещается до срока'; break; }
-      if (tripOn(k)) { why = 'в эти дни отпуск'; continue; }
+      if (inTrip(k)) { why = 'в эти дни отпуск'; continue; }
       if (dayLoad(k).over) { why = 'дни до срока перегружены'; continue; }
       const used = taskHours(k) + (extra[k] || []).reduce((s, x) => s + x.duration, 0) / 60;
       if (used + t.duration / 60 > st.maxTaskHours) { why = 'достигнут дневной лимит задач'; continue; }
@@ -348,7 +353,7 @@ function walk(from, to, n) {
   const T = key(today()), r = { n, best: n, miss: 0, missed: '', lost: 0, lostAt: '', back: false };
   for (let d = parseKey(from), k = from; k <= to; d = addDays(d, 1), k = key(d)) {
     if (dayMet(k)) { r.back = r.miss === 1 && r.n > 0; r.n++; r.miss = 0; r.lost = 0; r.lostAt = ''; r.best = Math.max(r.best, r.n); continue; }
-    if (tripOn(k)) continue;
+    if (inTrip(k)) continue;
     r.back = false; if (k >= T) continue;
     r.miss++;
     if (r.miss === 1) r.missed = k;
@@ -360,7 +365,7 @@ function walk(from, to, n) {
 // Если часы ушли назад (другой часовой пояс), уже засчитанный «завтрашний» день не пропадает.
 export function streakInfo() {
   const T = key(today()), a = anchor(), nx = key(addDays(today(), 1)), r = walk(a.from, okDay(nx) ? nx : T, a.n);
-  const status = r.lost ? 'lost' : r.miss === 1 && r.n && !tripOn(T) ? 'risk' : 'ok';
+  const status = r.lost ? 'lost' : r.miss === 1 && r.n && !inTrip(T) ? 'risk' : 'ok';
   return { n: r.n, status, missed: status === 'risk' ? r.missed : '', lost: r.lost, lostAt: r.lostAt, met: dayMet(T), back: r.back, miss: r.miss };
 }
 export const streak = () => streakInfo().n;
@@ -376,7 +381,7 @@ export function riskDay() {
   const s = streakInfo(); if (!s.n) return '';
   // Сколько ещё обычных дней без отметок выдержит серия; дни отпуска не в счёт.
   let need = !s.met && s.miss === 1 ? 1 : 2;
-  for (let i = s.met ? 1 : 0; i < 200; i++) { const k = key(addDays(today(), i)); if (!tripOn(k) && !--need) return k; }
+  for (let i = s.met ? 1 : 0; i < 200; i++) { const k = key(addDays(today(), i)); if (!inTrip(k) && !--need) return k; }
   return '';
 }
 export const streakRule = () => activeDirs().size ? 'День засчитан, если сделано хотя бы одно действие по направлению — полное или минимальное. Если на день по направлениям ничего не стоит — от 60% дел или один минимум.' : 'День засчитан, если сделано от 60% дел или хотя бы одна минимальная версия.';
