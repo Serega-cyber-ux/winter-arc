@@ -1,4 +1,5 @@
 // Основные разделы: главная, расписание, календарь, цели, привычки, задачи, статистика.
+import { placeBtn } from './place.js';
 import { esc, key, parseKey, today, addDays, weekStart, fmt, mins, hhmm, pct, daysText, timesText, plural, WD_SHORT, WD_LONG, WD_ORDER, normRemind } from './util.js';
 import { remindLabel } from './remind.js';
 import { S, save, cat, dayLog, hasPersonalData, legacyData, TYPES, HORIZONS, PRIORITY } from './store.js';
@@ -220,6 +221,7 @@ export function viewSchedule() {
     h += '</div>';
   });
   h += `</div>${box ? '</div>' : ''}</div>`;
+  if (isOn('place')) h += `<div style="margin:12px 0">${placeBtn('btn')}</div>`;
   h += templatesCard();
   const reg = c.schedule.filter(x => !x.trip); // дела на время отпуска правятся в самом отпуске
   if (reg.length) {
