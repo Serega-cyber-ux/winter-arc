@@ -5,7 +5,9 @@ import { S, save, hasPersonalData } from './store.js';
 import { guessCat } from './parse.js';
 import { isOn, ownOn, setFeature, FMAP, applyMode } from './features.js';
 import { hasMark } from './schedule.js';
-import { ACTIONS, UI, on } from './ui.js';
+import { UI, on } from './ui.js';
+import { startTour } from './tour.js';
+import { themeStrip } from './appearance.js';
 import { ic } from './icons.js';
 
 export const STEPS = [
@@ -74,6 +76,7 @@ function introCard() {
   const p = (i, a, b) => `<div class="howto"><span class="hi">${ic(i)}</span><div><b>${a}</b><div class="mu sm">${b}</div></div></div>`;
   return `<div class="card hero" id="intro"><div class="brand">WINTER ARC</div><h2 class="party-t" style="margin:6px 0 4px">90 дней, чтобы взяться за себя</h2>
     <div class="mu">Пока другие откладывают на потом, вы каждый день делаете немного — и видите, как это складывается.</div>
+    ${themeStrip()}
     ${p('habit', 'Выберите 2–3 привычки', 'И дела на день — их можно писать обычными словами.')}${p('flame', 'Отмечайте каждый день', 'Растёт серия, открываются этапы и значки.')}${p('trophy', 'Дойдите до конца сезона', 'И увидите, что изменилось за 90 дней.')}
     <div class="stack" style="margin-top:16px"><button class="btn p" data-a="start-go">Начать — это пара минут</button><button class="btn ghost" data-a="start-skip-all">Пропустить и посмотреть самому</button></div>
     <div class="row wrap" style="margin-top:14px;gap:8px">${UI.introInstall ? UI.introInstall() : ''}<button class="btn sm ghost" data-a="restore">${ic('upload')} Восстановить из копии</button>${isOn('import') ? `<button class="btn sm ghost" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}</div>
@@ -87,14 +90,14 @@ export function startCard() {
   return `<div class="card hero" id="start"><div class="card-h"><div><div class="mu xs">Шаг ${i + 1} из ${STEPS.length}</div><h2 style="font-size:20px">${esc(st.title)}</h2></div><button class="btn sm ghost" data-a="start-skip-all">Пропустить всё</button></div>
     <div class="steps" aria-hidden="true">${STEPS.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</div>
     <div style="margin-top:12px">${stepBody(st.id)}</div>
-    <div class="acts"><button class="btn p" data-a="start-next">${ic('check')} ${last ? 'Готово' : 'Дальше'}</button>${last ? `<button class="btn" data-a="start-place">${ic('magic')} Подобрать время для занятия</button>` : ''}<button class="btn ghost" data-a="start-skip">Пропустить шаг</button></div>
+    <div class="acts"><button class="btn p" data-a="start-next">${ic('check')} ${last ? 'Готово' : 'Дальше'}</button><button class="btn ghost" data-a="start-skip">Пропустить шаг</button></div>
     <div class="row wrap" style="margin-top:12px;gap:8px"><span class="mu xs">Уже есть данные?</span><button class="btn sm ghost" data-a="restore">${ic('upload')} Восстановить из копии</button>${isOn('import') ? `<button class="btn sm ghost" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}</div></div>`;
 }
 
 const val = id => { const e = $('#' + id); return e ? e.value.trim() : ''; };
 function next(mode) {
   const i = stepNow();
-  if (i >= STEPS.length - 1) { finish(mode); toast('Готово — можно начинать', 'ok'); } else { UI.startStep = S.cfg.profile.step = i + 1; save(); }
+  if (i >= STEPS.length - 1) { finish(mode); startTour(); } else { UI.startStep = S.cfg.profile.step = i + 1; save(); }
   UI.render();
 }
 on({
@@ -108,7 +111,6 @@ on({
     if (id === 'first') applyStep('first', { title: val('st-t'), date: val('st-d'), start: val('st-s') });
     save(); next();
   },
-  'start-place': () => { next(UI.startMode || 'simple'); ACTIONS.place(); },
   'start-skip': () => next(),
   'start-mode': el => { UI.startMode = el.dataset.v; UI.render(); },
   'start-skip-all': () => { skipAll(); UI.render(); },

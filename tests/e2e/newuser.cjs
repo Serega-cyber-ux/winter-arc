@@ -20,7 +20,7 @@ const res = [], ok = (c, m) => res.push((c ? 'OK   ' : 'FAIL ') + m), SHOT = pro
   await p.fill('#st-name', 'Тест'); await click('[data-a="start-next"]'); await click('[data-a="start-next"]');
   await click('[data-v="Зарядка"]'); await click('[data-v="Вода 2 литра"]'); await click('[data-a="start-next"]');
   await load(); ok(/Шаг 4 из 5/.test(await text()), 'перезагрузка посреди старта: тот же шаг');
-  await click('[data-a="start-skip"]'); await shot(2); await click('[data-a="start-next"]');
+  await click('[data-a="start-skip"]'); await shot(2); await click('[data-a="start-next"]'); ok(await has('#tour') && !(await has('#plan')), 'после старта — знакомство'); await click('#tour [data-a="tour-end"]');
   const tabs = await p.evaluate(() => [...document.querySelectorAll('#side [data-a="go"][data-v]')].map(e => e.dataset.v));
   ok(!['goals', 'journal', 'trackers', 'look'].some(t => tabs.includes(t)) && ['home', 'schedule', 'tasks', 'habits', 'calendar', 'stats', 'season', 'notify', 'data', 'settings'].every(t => tabs.includes(t)), 'режим «Просто»: ' + tabs.join(', '));
   ok(!(await has('[data-a="backup-one"]')), 'просьбы о копии сразу после старта нет');

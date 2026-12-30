@@ -4,7 +4,7 @@
 // и push на этом устройстве, идущий таймер фокуса, отмена шаблона. Ключ ИИ и так хранится отдельно от данных.
 //
 // Ключ записи — путь: c/<конфигурация> (сама конфигурация: название), c/<id>/k/<поле>, c/<id>/i/<список>/<id>,
-// c/<id>/l/<день>/<поле>[/<id>]. Плюс d/<устройство> (название устройства и его push) и x/join (подключение).
+// c/<id>/l/<день>/<поле>[/<id>]. Плюс f/<группа> (участие в группе друзей), d/<устройство> (название устройства и его push) и x/join (подключение).
 export const LOCAL_FEATURES = ['notify', 'push', 'iphone'];
 export const COLLS = ['schedule', 'events', 'goals', 'habits', 'tasks', 'dirs', 'months', 'audits', 'letters', 'gone', 'trips'];
 const SINGLE = ['profile', 'categories', 'priorities', 'rules', 'notes', 'templates', 'trackers', 'review', 'hist', 'run', 'future', 'srv'];

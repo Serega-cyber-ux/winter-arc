@@ -23,6 +23,7 @@ export const CATALOG = [
   { id: 'month', f: 'month', icon: 'book', s: 'Итог месяца', n: 'Итог месяца', t: 'Пять вопросов, факты рядом и одно изменение на следующий месяц.', run: go('stats', 'month-card'), used: () => S.cfg.months.some(m => m.done) },
   { id: 'audit', f: 'audit', icon: 'clock', s: 'Аудит времени', n: 'Аудит времени', t: 'Покажет, что за день было с пользой, а что по привычке.', run: go('stats', 'audit-card'), used: () => S.cfg.audits.length > 0 },
   { id: 'year', f: 'year', icon: 'layers', s: 'Мой год', n: 'Мой год', t: 'Карта года с каждым активным днём.', run: go('year') },
+  { id: 'theme', icon: 'palette', s: 'Тема', n: 'Сменить тему', t: 'Больше двадцати готовых тем: светлые, тёмные, яркие.', run: () => act('theme-all') },
   { id: 'letter', f: 'letter', icon: 'edit', s: 'Письмо себе', n: 'Письмо себе', t: 'Напишите сейчас, откроется через год.', run: go('year', 'letter-card'), used: () => S.cfg.letters.length > 0 }
 ];
 const CMAP = Object.fromEntries(CATALOG.map(x => [x.id, x])), PINS = ['place', 'easy', 'trip', 'friends'];
@@ -33,7 +34,7 @@ const list = k => st()[k] || [];
 export const used = id => list('tried').includes(id) || !!(CMAP[id].used && CMAP[id].used());
 export const markUsed = id => { if (CMAP[id] && !list('tried').includes(id)) put({ tried: [...list('tried'), id] }); };
 // Обычное нажатие в любом месте приложения тоже считается знакомством с функцией.
-const BY = { place: 'place', 'start-place': 'place', 'mood-on': 'easy', 'trip-ok': 'trip', autoplan: 'autoplan', 'mo-open': 'month' };
+const BY = { place: 'place', 'tour-place': 'place', 'mood-on': 'easy', 'trip-ok': 'trip', autoplan: 'autoplan', 'mo-open': 'month' };
 export const noteUse = a => { if (BY[a]) markUsed(BY[a]); };
 
 // Функцию убрали сами — на главную и в подсказки она не лезет. Выключенную режимом «Просто» показать можно.
@@ -58,7 +59,7 @@ export function quickRow() {
 /* ---------- «Что умеет приложение» ---------- */
 const top = t => `<div class="card-h"><h2>${t}</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div>`;
 export const allBtn = () => `<button class="nav-btn" data-a="ds-all" title="Что умеет приложение" aria-label="Что умеет приложение">${ic('spark')}<span data-s="Умеет">Что умеет приложение</span></button>`;
-const allSheet = () => openModal(`${top('Что умеет приложение')}<div class="ds-l">${CATALOG.map(x => `<div class="ds-i" data-i="${x.id}"><span class="hi">${ic(x.icon)}</span><div class="grow"><b>${esc(x.n)}</b>${used(x.id) ? ` <span class="ds-ok" role="img" aria-label="уже пробовали">${ic('check')}</span>` : ''}<div class="mu sm">${esc(x.t)}</div></div><button class="btn sm${used(x.id) ? ' ghost' : ''}" data-a="ds-run" data-v="${x.id}">${used(x.id) ? 'Открыть' : 'Попробовать'}</button></div>`).join('')}</div>
+const allSheet = () => openModal(`${top('Что умеет приложение')}<div class="ds-l"><div class="ds-i" data-i="tour"><span class="hi">${ic('spark')}</span><div class="grow"><b>Знакомство за минуту</b><div class="mu sm">Три экрана на готовом примере.</div></div><button class="btn sm" data-a="tour-start">Посмотреть</button></div>${CATALOG.map(x => `<div class="ds-i" data-i="${x.id}"><span class="hi">${ic(x.icon)}</span><div class="grow"><b>${esc(x.n)}</b>${used(x.id) ? ` <span class="ds-ok" role="img" aria-label="уже пробовали">${ic('check')}</span>` : ''}<div class="mu sm">${esc(x.t)}</div></div><button class="btn sm${used(x.id) ? ' ghost' : ''}" data-a="ds-run" data-v="${x.id}">${used(x.id) ? 'Открыть' : 'Попробовать'}</button></div>`).join('')}</div>
   <div class="acts"><button class="btn" data-a="ds-pins">${ic('edit')} Кнопки на главной</button></div>`);
 const pinSheet = () => { const L = pins(); openModal(`${top('Кнопки на главной')}<div class="mu sm">Выберите до четырёх. Ничего не выбрано — ряда кнопок не будет.</div>
   <div class="chips" id="ds-p" style="margin-top:12px">${CATALOG.map(x => { const v = isOn('h-quick') && L.includes(x.id); return `<button type="button" class="chip${v ? ' on' : ''}" data-a="ds-pin" data-v="${x.id}" aria-pressed="${v}">${esc(x.n)}</button>`; }).join('')}</div>

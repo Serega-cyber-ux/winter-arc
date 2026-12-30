@@ -55,6 +55,9 @@ Object.assign(PRESETS, {
   lightcontrast: mk('Контрастный светлый', false, ['#FFFFFF', '#FFFFFF', '#F2F2F2', '#000000', '#000000', '#3A3A3A', '#0047FF', '#D00060'], { radius: 8, headWeight: 900, stroke: 2.2, shadow: 'none' })
 });
 
+// Тема первого запуска: её видит новый пользователь. На сохранённые профили и копии не влияет.
+export const FIRST_THEME = { preset: 'luxury', overrides: { accent: '#EDEDED', accent2: '#8A8A8A', bgFx: 'aurora', scale: 1, borderW: 0, shadow: '0 24px 60px -20px rgba(0,0,0,.9)', radius: 26, blur: 18, headWeight: 800, motion: 1.3, glow: 1, stroke: 1.8, font: 'rounded', headFont: 'mono' } };
+
 // Готовые пары акцентов для быстрой смены.
 export const PALETTES = [
   ['#E0414F', '#F29E4C'], ['#4F8CFF', '#22C3A6'], ['#9B5CFF', '#FF2BD6'], ['#1FAF7A', '#F2C94C'], ['#FF7A59', '#FF4F8B'], ['#00F0FF', '#FF2BD6'],

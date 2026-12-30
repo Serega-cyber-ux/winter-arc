@@ -1,7 +1,7 @@
 // Хранилище: конфигурации пользователя, версия формата, проверка, сохранение (localStorage + копия в IndexedDB),
 // несколько конфигураций, резервные копии и восстановление. Все данные остаются только на устройстве.
 import { uid, key, today, addDays, isKey, isTime, clone, normRemind, normRepeat } from './util.js';
-import { sanitizeOverrides } from './themes.js';
+import { sanitizeOverrides, FIRST_THEME } from './themes.js';
 
 export const FORMAT = 'winter-arc';
 export const BACKUP_FORMAT = 'winter-arc-backup';
@@ -327,7 +327,7 @@ export async function boot() {
   try { const r = JSON.parse(lsGet(ROOT)); if (r && Array.isArray(r.list)) S.root = r; } catch (e) {}
   S.root.list = S.root.list.filter(x => x && x.id && lsGet(PFX + x.id));
   S.cfg = (S.root.active && readCfg(S.root.active)) || (S.root.list[0] && readCfg(S.root.list[0].id)) || null;
-  if (!S.cfg) { S.cfg = emptyConfig(); save(); }
+  if (!S.cfg) { S.cfg = emptyConfig(); S.cfg.theme = { ...FIRST_THEME, overrides: { ...FIRST_THEME.overrides }, description: '' }; save(); }
   else S.root.active = S.cfg.meta.id;
   return { restored };
 }

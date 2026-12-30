@@ -17,6 +17,8 @@ const BATCH = 100;
 
 export function createSync({ adapter, fetchFn = (...a) => fetch(...a), now = () => Date.now() }) {
   let K = null, Kcode = '', running = null, joining = null;
+  // Группы друзей (f/<группа>) лежат отдельно от конфигураций: их хранит js/friends.js. had — что было здесь в начале обмена.
+  const isExtra = k => !!adapter.extra && k.startsWith('f/'); let had = new Set();
   const st = () => adapter.getState();
   const put = s => adapter.setState(s);
   const keys = async s => { if (!K || Kcode !== s.code) { K = await deriveKeys(s.code); Kcode = s.code; } return K; };
@@ -45,7 +47,11 @@ export function createSync({ adapter, fetchFn = (...a) => fetch(...a), now = () 
     // В проверенном виде (normalize): запись, только что созданная формой, и та же запись после загрузки
     // выглядят одинаково — иначе другое устройство считало бы её изменённой.
     adapter.configs().forEach(c => { let n = c; try { n = adapter.normalize(JSON.parse(JSON.stringify(c))); } catch (e) {} flatten(n, m); });
+    // Прежняя версия приложения сохранила группы, не зная, что это: принимаем их, а не считаем удалёнными.
+    const held = Object.entries(s.misc || {}).filter(([k]) => isExtra(k));
+    if (held.length) { held.forEach(([k]) => { delete s.misc[k]; }); adapter.applyExtra(held, [], new Set()); }
     Object.entries(s.misc || {}).forEach(([k, v]) => m.set(k, v));
+    if (adapter.extra) { const X = adapter.extra(); had = new Set(X.map(x => x[0])); X.forEach(([k, v]) => m.set(k, v)); }
     m.set('d/' + s.dev, adapter.device());
     return m;
   }
@@ -73,8 +79,8 @@ export function createSync({ adapter, fetchFn = (...a) => fetch(...a), now = () 
     const k = R.k; s.t = Math.max(s.t || 0, R.t || 0);
     if (s.pend[k]) {
       const L = envOf(s, k, cur);
-      if (wins(R, L, k)) { if (L.v !== null && hashOf(L.v) !== hashOf(R.v)) ctx.hist.push({ ...L, by: R.d }); setCur(cur, k, R.v); delete s.pend[k]; setRec(s, R, rid, srev); ctx.changed = true; }
-      else { if (R.v !== null && hashOf(L.v) !== hashOf(R.v)) ctx.hist.push({ ...R, by: s.dev }); setRec(s, R, rid, srev); if (s.pend[k].g < R.g) s.pend[k].g = R.g; }
+      if (wins(R, L, k)) { if (!k.startsWith('f/') && L.v !== null && hashOf(L.v) !== hashOf(R.v)) ctx.hist.push({ ...L, by: R.d }); setCur(cur, k, R.v); delete s.pend[k]; setRec(s, R, rid, srev); ctx.changed = true; }
+      else { if (!k.startsWith('f/') && R.v !== null && hashOf(L.v) !== hashOf(R.v)) ctx.hist.push({ ...R, by: s.dev }); setRec(s, R, rid, srev); if (s.pend[k].g < R.g) s.pend[k].g = R.g; }
     } else {
       const was = cur.has(k) ? hashOf(cur.get(k)) : null;
       setCur(cur, k, R.v); setRec(s, R, rid, srev);
@@ -123,8 +129,9 @@ export function createSync({ adapter, fetchFn = (...a) => fetch(...a), now = () 
     for (const k of cur.keys()) { const id = cidOf(k); if (id && k === 'c/' + E(id)) cids.add(id); }
     const write = [...cids].map(id => adapter.normalize(unflatten(id, cur, local.get(id) || null, adapter.base)));
     const remove = [...local.keys()].filter(id => !cids.has(id));
-    s.misc = {}; for (const [k, v] of cur) if (!k.startsWith('c/') && k !== 'd/' + s.dev) s.misc[k] = v;
+    s.misc = {}; for (const [k, v] of cur) if (!k.startsWith('c/') && k !== 'd/' + s.dev && !isExtra(k)) s.misc[k] = v;
     adapter.apply(write, remove);
+    if (adapter.extra) adapter.applyExtra([...cur].filter(([k]) => isExtra(k)), Object.keys(s.recs).filter(k => isExtra(k) && s.recs[k].x && !cur.has(k)), had);
   }
   async function linkPush(s) {
     const p = adapter.device().push || '';
