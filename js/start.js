@@ -7,6 +7,7 @@ import { isOn, ownOn, setFeature, FMAP, applyMode } from './features.js';
 import { hasMark } from './schedule.js';
 import { UI, on } from './ui.js';
 import { startTour } from './tour.js';
+import { themeStrip } from './appearance.js';
 import { ic } from './icons.js';
 
 export const STEPS = [
@@ -75,6 +76,7 @@ function introCard() {
   const p = (i, a, b) => `<div class="howto"><span class="hi">${ic(i)}</span><div><b>${a}</b><div class="mu sm">${b}</div></div></div>`;
   return `<div class="card hero" id="intro"><div class="brand">WINTER ARC</div><h2 class="party-t" style="margin:6px 0 4px">90 дней, чтобы взяться за себя</h2>
     <div class="mu">Пока другие откладывают на потом, вы каждый день делаете немного — и видите, как это складывается.</div>
+    ${themeStrip()}
     ${p('habit', 'Выберите 2–3 привычки', 'И дела на день — их можно писать обычными словами.')}${p('flame', 'Отмечайте каждый день', 'Растёт серия, открываются этапы и значки.')}${p('trophy', 'Дойдите до конца сезона', 'И увидите, что изменилось за 90 дней.')}
     <div class="stack" style="margin-top:16px"><button class="btn p" data-a="start-go">Начать — это пара минут</button><button class="btn ghost" data-a="start-skip-all">Пропустить и посмотреть самому</button></div>
     <div class="row wrap" style="margin-top:14px;gap:8px">${UI.introInstall ? UI.introInstall() : ''}<button class="btn sm ghost" data-a="restore">${ic('upload')} Восстановить из копии</button>${isOn('import') ? `<button class="btn sm ghost" data-a="go" data-v="data">${ic('upload')} Загрузить свои файлы</button>` : ''}</div>

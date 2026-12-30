@@ -2,8 +2,8 @@
 // Все изменения — это «ручные изменения» поверх шаблона (theme.overrides); они проверяются в themes.js.
 import { $, esc, uid, toast } from './util.js';
 import { S, save } from './store.js';
-import { PRESETS, PALETTES, FONT_NAMES, FONTS, BG_FX, analyzeStyle, tokens, applyTheme, rgb, toHex, contrast, derivePalette, themeCode, readThemeCode, sanitizeOverrides } from './themes.js';
-import { UI, on, sw } from './ui.js';
+import { FIRST_THEME, PRESETS, PALETTES, FONT_NAMES, FONTS, BG_FX, analyzeStyle, tokens, applyTheme, rgb, toHex, contrast, derivePalette, themeCode, readThemeCode, sanitizeOverrides } from './themes.js';
+import { UI, on, sw, openModal } from './ui.js';
 import { ic } from './icons.js';
 
 const TABS = [['presets', 'Шаблоны'], ['colors', 'Цвета'], ['bg', 'Фон'], ['text', 'Текст'], ['shape', 'Форма и плотность'], ['mine', 'Мои темы']];
@@ -67,11 +67,33 @@ const preview = t => `<div class="tprev"><div class="card"><div class="row betwe
   <div style="margin:6px 0 10px">Обычный текст <span class="mu">и второстепенный</span></div><div class="bar"><i style="width:64%"></i></div>
   <div class="row wrap" style="margin-top:12px;gap:8px"><span class="btn sm p">Главная кнопка</span><span class="btn sm">Обычная</span><span class="chip on">выбрано</span><span class="tag warn">внимание</span><span class="tag bad">ошибка</span></div></div>${contrastNote(t)}</div>`;
 
+/* ---------- быстрая смена темы: первый экран и «Что умеет приложение» ---------- */
+const FIRST = { name: 'Серебряная ночь', get t() { return tokens(FIRST_THEME); }, dark: true }, QUICK = ['first', 'cinematic', 'light', 'aurora', 'sakura', 'forest'];
+const themeOf = id => (id === 'first' ? { preset: FIRST_THEME.preset, overrides: { ...FIRST_THEME.overrides } } : { preset: id, overrides: {} });
+const isFirst = th => themeCode(th) === themeCode(FIRST_THEME);
+const curTheme = () => { const th = S.cfg.theme; return isFirst(th) ? 'first' : Object.keys(th.overrides).length ? '' : th.preset; };
+const tcard = id => { const p = id === 'first' ? FIRST : PRESETS[id], t = p.t, v = curTheme() === id; return `<button type="button" class="tcard${v ? ' on' : ''}" data-a="theme-pick" data-v="${id}" aria-pressed="${v}" style="background:${id === 'first' ? `linear-gradient(165deg,#4A4947 0%,${t.bg} 75%)` : esc(bgCss({ t }))};color:${esc(t.text)};border-radius:${Math.min(t.radius, 18)}px"><div class="sw"><i style="background:${esc(t.surface2)}"></i><i style="background:${esc(t.accent)}"></i><i style="background:${esc(t.accent2)}"></i></div><b style="font-family:${esc(FONTS[t.headFont] || FONTS.sans)}">${esc(p.name)}</b></button>`; };
+export function themeStrip() {
+  const cur = curTheme(), L = !cur || QUICK.includes(cur) ? QUICK : [cur, ...QUICK];
+  return `<div id="themes"><div class="row between"><div class="grow"><b>${ic('palette')} Тему можно поменять</b><div class="mu sm">Нажмите — изменится сразу.</div></div><button class="btn sm" data-a="theme-all">Все темы</button></div><div class="th-row">${L.map(tcard).join('')}</div></div>`;
+}
+const themeSheet = () => openModal(`<div class="card-h"><h2>Тема</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div><div class="mu sm" style="margin-bottom:12px">Нажмите — изменится сразу. Записи не затрагиваются.</div><div class="theme-grid" id="th-all">${['first', ...Object.keys(PRESETS)].map(tcard).join('')}</div><div class="acts"><button class="btn p" data-a="close">${ic('check')} Готово</button></div>`);
+on({
+  'theme-all': themeSheet,
+  'theme-pick': el => {
+    const id = el.dataset.v; if (id !== 'first' && !(id in PRESETS)) return;
+    const row = $('.th-row'), x = row ? row.scrollLeft : 0;
+    setTheme({ ...themeOf(id), description: S.cfg.theme.description }); UI.styleFound = ''; UI.render();
+    document.querySelectorAll('#th-all .tcard').forEach(b => { const v = b.dataset.v === id; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+    const now = $('.th-row'); if (now) now.scrollLeft = x;
+  }
+});
+
 /* ---------- вкладки ---------- */
 function presetsTab(th) {
   const f = UI.themeFilter || 'all', list = Object.entries(PRESETS).filter(([, p]) => f === 'all' || (f === 'dark') === p.dark);
-  return `<div class="segs" style="margin-bottom:10px">${[['all', 'Все'], ['dark', 'Тёмные'], ['light', 'Светлые']].map(([v, n]) => chip('th-filter', v, n, f === v)).join('')}<span class="mu xs" style="align-self:center">${list.length} шаблонов</span></div>
-  <div class="theme-grid">${list.map(([id, p]) => `<button class="tcard ${th.preset === id ? 'on' : ''}" data-a="s-preset" data-v="${id}" style="background:${esc(bgCss(p))};color:${esc(p.t.text)};border-radius:${Math.min(p.t.radius, 18)}px"><span class="dk">${p.dark ? '🌙' : '☀️'}</span><div class="sw"><i style="background:${esc(p.t.surface2)}"></i><i style="background:${esc(p.t.accent)}"></i><i style="background:${esc(p.t.accent2)}"></i></div><b style="font-family:${esc(FONTS[p.t.headFont] || FONTS.sans)}">${esc(p.name)}</b></button>`).join('')}</div>
+  return `<div class="segs" style="margin-bottom:10px">${[['all', 'Все'], ['dark', 'Тёмные'], ['light', 'Светлые']].map(([v, n]) => chip('th-filter', v, n, f === v)).join('')}<span class="mu xs" style="align-self:center">${list.length + (f === 'light' ? 0 : 1)} шаблонов</span></div>
+  <div class="theme-grid">${f === 'light' ? '' : tcard('first')}${list.map(([id, p]) => `<button class="tcard ${th.preset === id && !isFirst(th) ? 'on' : ''}" data-a="s-preset" data-v="${id}" style="background:${esc(bgCss(p))};color:${esc(p.t.text)};border-radius:${Math.min(p.t.radius, 18)}px"><span class="dk">${p.dark ? '🌙' : '☀️'}</span><div class="sw"><i style="background:${esc(p.t.surface2)}"></i><i style="background:${esc(p.t.accent)}"></i><i style="background:${esc(p.t.accent2)}"></i></div><b style="font-family:${esc(FONTS[p.t.headFont] || FONTS.sans)}">${esc(p.name)}</b></button>`).join('')}</div>
   <div class="prev-sec"><label class="fl" for="s-desc" style="margin-top:0">Или опишите стиль словами</label><textarea class="in" id="s-desc" rows="3" placeholder="Например: светлый, спокойный, мятные акценты, округлый шрифт, без анимации">${esc(th.description)}</textarea>
   <div class="row wrap" style="margin-top:8px"><button class="btn sm" data-a="s-desc">${ic('spark')} Подобрать по описанию</button><span class="mu xs">${UI.styleFound ? esc(UI.styleFound) : ''}</span></div></div>`;
 }

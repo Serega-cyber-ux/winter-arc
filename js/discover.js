@@ -23,6 +23,7 @@ export const CATALOG = [
   { id: 'month', f: 'month', icon: 'book', s: 'Итог месяца', n: 'Итог месяца', t: 'Пять вопросов, факты рядом и одно изменение на следующий месяц.', run: go('stats', 'month-card'), used: () => S.cfg.months.some(m => m.done) },
   { id: 'audit', f: 'audit', icon: 'clock', s: 'Аудит времени', n: 'Аудит времени', t: 'Покажет, что за день было с пользой, а что по привычке.', run: go('stats', 'audit-card'), used: () => S.cfg.audits.length > 0 },
   { id: 'year', f: 'year', icon: 'layers', s: 'Мой год', n: 'Мой год', t: 'Карта года с каждым активным днём.', run: go('year') },
+  { id: 'theme', icon: 'palette', s: 'Тема', n: 'Сменить тему', t: 'Больше двадцати готовых тем: светлые, тёмные, яркие.', run: () => act('theme-all') },
   { id: 'letter', f: 'letter', icon: 'edit', s: 'Письмо себе', n: 'Письмо себе', t: 'Напишите сейчас, откроется через год.', run: go('year', 'letter-card'), used: () => S.cfg.letters.length > 0 }
 ];
 const CMAP = Object.fromEntries(CATALOG.map(x => [x.id, x])), PINS = ['place', 'easy', 'trip', 'friends'];

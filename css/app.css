@@ -198,6 +198,7 @@ main[data-tab=home] .top{margin-bottom:8px}
 .tcard:hover{transform:translateY(-2px)}.tcard.on{border-color:var(--accent)}
 .tcard .sw{display:flex;gap:4px;margin-bottom:8px}.tcard .sw i{width:20px;height:20px;border-radius:6px;border:1px solid rgba(128,128,128,.3)}
 .tcard b{font-size:13px}
+#themes{margin-top:16px}#themes b .icon{vertical-align:-3px;margin-right:4px}.th-row{display:flex;gap:10px;overflow-x:auto;margin-top:10px;padding:2px 2px 8px;scrollbar-width:none}.th-row::-webkit-scrollbar{display:none}.th-row .tcard{flex:0 0 118px;white-space:normal}
 
 /* ---------- окна, уведомления ---------- */
 .ov{position:fixed;inset:0;bottom:auto;top:var(--vvt,0px);height:100vh;height:var(--vvh,100dvh);background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));animation:fade var(--dur) both}
