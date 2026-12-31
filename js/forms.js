@@ -1,6 +1,7 @@
 // Формы и окна: регулярные и разовые дела, задачи (с проверкой пересечений), цели, привычки,
 // окно дня, предпросмотр автопланирования. Все изменения проходят через save().
 import { $, $$, esc, uid, key, today, parseKey, addDays, weekStart, isTime, isKey, mins, hhmm, fmt, toast, normRemind, normRepeat, plural, timesText } from './util.js';
+import { NT, NT_WHY, showNew } from './notime.js';
 import { REMIND_OPTS, pastReminders } from './remind.js';
 import { notifyState } from './alarm.js';
 import { dirField, readDir, minField, readMin } from './dirs.js';
@@ -31,6 +32,13 @@ const err = (t, f) => {
 const errHome = e => { const a = $('#modal .acts'); if (a && a.before) { a.before(e); if (e.scrollIntoView) e.scrollIntoView({ block: 'center' }); } };
 // Предупреждение, которое можно обойти: текст и кнопка «Всё равно сохранить» (повторяет act с data-force).
 const warnForce = (t, act) => { const e = $('#m-err'); if (e) { errHome(e); e.innerHTML = `<div>${esc(t)}</div><div class="row wrap" style="margin-top:10px;gap:8px"><button type="button" class="btn sm" data-a="${act}" data-force="1">Всё равно сохранить</button></div>`; e.hidden = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } return false; };
+// Новое дело без времени: выбор вместо молчаливого сохранения.
+const askTime = act => { const e = $('#m-err'); if (!e) return; errHome(e); e.innerHTML = `<div><b>${NT}</b> ${NT_WHY}</div><div class="row wrap" style="margin-top:10px;gap:8px"><button type="button" class="btn sm p" data-a="nt-time">${ic('clock')} Указать время</button><button type="button" class="btn sm" data-a="${act}" data-notime="1">Сохранить без времени</button></div>`; e.hidden = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+export const focusTime = () => {
+  const d = $('#m-pd'), t = $('#m-ps') || $('#m-start'), e = $('#m-err'); if (e) e.hidden = true;
+  if (d && !d.value) { d.value = key(today()); showFree(); } if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); }
+};
+on({ 'nt-time': focusTime });
 const chosenDays = () => $$('#m-days button.on').map(b => +b.dataset.v);
 const formHead = (title, delAct, id) => `<div class="card-h"><h2>${title}</h2><div class="row">${delAct ? `<button class="ib" data-a="${delAct}" data-v="${esc(id)}" aria-label="Удалить">${ic('trash')}</button>` : ''}<button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div></div>`;
 const errBox = '<div class="banner bad" id="m-err" hidden style="margin-top:12px"></div>';
@@ -146,18 +154,21 @@ on({
     const was = id && (findIn('events', id) || findIn('schedule', id)), sp = longSpan(start, end);
     if (sp && sp.long && !force && !(was && was.start === start && was.end === end)) return warnForce(`Дело длится ${sp.text.replace('через полночь, ', '')}: ${start}–${end}${sp.night ? ', через полночь' : ''}. Так и нужно? Если нет — поправьте время.`, 'save-item');
     const rf = remFields(id && (findIn('events', id) || findIn('schedule', id)), start, 'Для напоминания укажите время начала.'); if (!rf) return;
+    const noT = !start && !id && !(el && el.dataset.notime);
     const base = { title, start, end, type: val('m-type'), cat: val('m-cat'), note: val('m-note'), ...rf };
-    const tie = x => { readDir(x); readMin(x); return x; };
+    let made = null; const tie = x => { readDir(x); readMin(x); return made = x; };
     if (kind === 'event') {
       const date = val('m-date'); if (!isKey(date)) return err('Укажите дату.', 'm-date');
+      if (noT) return askTime('save-item');
       const x = id && findIn('events', id); if (x) tie(Object.assign(x, base, { date })); else S.cfg.events.push(tie({ id: uid('e'), ...base, date }));
     } else {
       const days = chosenDays(); if (!days.length) return err('Выберите хотя бы один день.', 'm-days');
       const from = val('m-from'), until = val('m-until');
       if (from && until && until < from) return err('Дата окончания раньше даты начала.', 'm-until');
+      if (noT) return askTime('save-item');
       const x = id && findIn('schedule', id); if (x) tie(Object.assign(x, base, { days, from, until })); else S.cfg.schedule.push(tie({ id: uid('s'), ...base, days, from, until }));
     }
-    save(); closeModal(); toast('Сохранено', 'ok'); rerender();
+    save(); closeModal(); toast('Сохранено', 'ok'); showNew(kind === 'event' ? 'event' : 'sched', made);
   },
   'del-item': el => {
     const id = el.dataset.v, list = findIn('events', id) ? 'events' : 'schedule';
@@ -270,11 +281,12 @@ on({
     if (isOn('recur')) { repeat = readRepeat(); if (repeat === false) return; }
     let sub = old ? old.sub || [] : [];
     if (isOn('subtasks')) sub = val('m-sub').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 30).map(x => sub.find(y => y.t === x) || { id: uid('st'), t: x, d: false });
+    if (!ps && !id && !(el && el.dataset.notime)) return askTime('save-task');
     // Повторяющаяся задача без даты получает срок — ближайший день по правилу.
     const due2 = repeat && !due && !pd ? firstOnOrAfter(repeat, key(today())) : due;
     const data = { title, priority: +val('m-pr'), duration: dur, due: due2, cat: val('m-cat'), goalId, plan: pd ? { date: pd, start: ps } : null, ...rf, repeat, sub };
-    const t = id && findIn('tasks', id); if (t) { readDir(Object.assign(t, data)); readAct(t); } else { const x = { id: uid('t'), ...data, done: false, doneAt: 0, next: '' }; readDir(x); readAct(x); S.cfg.tasks.push(x); }
-    save(); closeModal(); toast('Задача сохранена' + (repeat && isOn('recur') ? ' · повтор: ' + repeatText(repeat) : ''), 'ok'); rerender();
+    let made = null; const t = id && findIn('tasks', id); if (t) { made = t; readDir(Object.assign(t, data)); readAct(t); } else { const x = { id: uid('t'), ...data, done: false, doneAt: 0, next: '' }; readDir(x); readAct(x); S.cfg.tasks.push(x); made = x; }
+    save(); closeModal(); toast('Задача сохранена' + (repeat && isOn('recur') ? ' · повтор: ' + repeatText(repeat) : '') + (!pd && !due2 ? ' · в «Ждут своего дня»' : ''), 'ok'); showNew('task', made);
   },
   'del-task': el => { if (!ask('Удалить задачу?')) return; keepBadges(); S.cfg.tasks = S.cfg.tasks.filter(t => t.id !== el.dataset.v); save(); closeModal(); rerender(); },
   'tog-task': el => { const t = findIn('tasks', el.dataset.v); if (!t) return; doneToast(setTaskDone(t, !t.done)); save(); rerender(); },

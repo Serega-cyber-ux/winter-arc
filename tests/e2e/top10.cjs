@@ -18,7 +18,7 @@ const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/
     const h = { p, w, has: s => p.evaluate(s => !!document.querySelector(s), s), text: s => p.evaluate(s => (document.querySelector(s) || { innerText: '' }).innerText, s || '#main'), tap: async s => { await p.click(s); await w(); },
       load: async () => { await p.goto(URL); await p.waitForSelector('#main .view'); await p.addStyleTag({ content: '#alarms{display:none!important}' }); await w(); },
       skip: async () => { await h.load(); if (await h.has('#intro')) await h.tap('[data-a="start-go"]'); await h.tap('[data-a="start-skip-all"]'); },
-      quick: async t => { await p.fill('#q-in', t); await h.tap('[data-a="q-go"]'); }, shot: async n => { if (SHOT) { await p.waitForTimeout(700); await p.screenshot({ path: `${SHOT}/top-${n}.png` }); } },
+      quick: async t => { await p.fill('#q-in', t); await h.tap('[data-a="q-go"]'); if (await p.$('[data-a="nt-save"]')) await h.tap('[data-a="nt-save"]'); }, shot: async n => { if (SHOT) { await p.waitForTimeout(700); await p.screenshot({ path: `${SHOT}/top-${n}.png` }); } },
       cfg: fn => p.evaluate(async src => { const s = await import('/js/store.js'), u = await import('/js/util.js'); return (0, eval)('(' + src + ')')(s.S.cfg, s, u); }, fn.toString()) };
     try { await fn(h); } catch (e) { ok(false, name + ' — ' + e.message.split('\n')[0]); } await c.close();
   };

@@ -19,7 +19,8 @@
     "e2e:week": "node tests/e2e/week.cjs",
     "e2e:place": "node tests/e2e/place.cjs",
     "e2e:discover": "node tests/e2e/discover.cjs",
-    "e2e:tour": "node tests/e2e/tour.cjs"
+    "e2e:tour": "node tests/e2e/tour.cjs",
+    "e2e:notime": "node tests/e2e/notime.cjs"
   },
   "engines": {
     "node": ">=20"
