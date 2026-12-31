@@ -64,7 +64,7 @@ export function openModal(html, wide = false) {
   const old = $('#toasts .toast.back'); if (old) old.remove();
   const f = $('#modal [autofocus]') || $('#modal .in'); if (f && window.matchMedia('(pointer:fine)').matches) f.focus();
 }
-export function closeModal() { $('#modal').innerHTML = ''; document.body.style.overflow = ''; UI.modal = null; resetPage(); }
+export function closeModal() { $('#modal').innerHTML = ''; document.body.style.overflow = ''; UI.modal = null; resetPage(); if (UI.stale) queueMicrotask(() => { if (UI.stale && !$('#modal').innerHTML) { UI.stale = false; UI.render(); } }); }
 on({
   'close-ov': (el, e) => { if (e.target === el) dismissModal(); },
   // «Отмена» внизу формы — осознанное закрытие; крестик могли задеть случайно.

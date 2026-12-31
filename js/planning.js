@@ -11,7 +11,8 @@ import { isOn } from './features.js';
 import { rmX } from './featureui.js';
 import { shownIds, spreadDays } from './comeback.js';
 import { UI, on, ACTIONS, toastUndo, openModal, closeModal, catDot } from './ui.js';
-import { taskForm, schedForm } from './forms.js';
+import { taskForm, schedForm, focusTime } from './forms.js';
+import { NT, NT_WHY, showNew } from './notime.js';
 import { ic } from './icons.js';
 
 const short = k => fmt(parseKey(k), { day: 'numeric', month: 'short' });
@@ -62,11 +63,23 @@ function quickGo(id = 'q-in') {
   el.value = ''; if (id === 'qs-in') closeModal();
   try { localStorage.setItem(QUSED, qUsed() + 1); } catch (e) { /* нет хранилища */ }
   const why = doubt(q); if (why) { UI.quickWhy = why; openQuick(q, q.kind, why); return; }
-  // Всё понятно — сохраняем сразу и показываем, что получилось.
+  // Времени в строке нет — спрашиваем, а не сохраняем молча.
+  if (!q.start) { askWhen(q); return; }
+  quickSave(q);
+}
+function askWhen(q) {
+  UI.quick = q;
+  openModal(`<div class="card-h"><h2>${NT}</h2><button class="ib" data-a="close" aria-label="Закрыть">${ic('x')}</button></div><div id="nt-ask"><b>«${esc(q.title)}»</b><div class="mu sm" style="margin-top:6px">${isOn('schedule') ? NT_WHY : 'Можно указать время или сохранить так.'}</div></div>
+    <div class="acts"><button class="btn p" data-a="nt-save">${ic('check')} Сохранить без времени</button><button class="btn" data-a="nt-form">${ic('clock')} Указать время</button></div>`);
+  UI.formDirty = true; // строка уже набрана: случайное закрытие не должно её потерять
+}
+on({ 'nt-save': () => { const q = UI.quick; if (!q) return; closeModal(); quickSave(q); }, 'nt-form': () => { const q = UI.quick; if (q) { openQuick(q, q.kind, 'Укажите время и сохраните.'); focusTime(); } } });
+function quickSave(q) {
+  // Сохраняем и показываем, что получилось.
   const r = addQuick(q), list = { task: 'tasks', event: 'events', sched: 'schedule' }[r.kind]; save();
   const what = quickSummary(q).filter(x => x !== 'по дням недели'), rep = q.repeat || (r.kind === 'sched' ? { k: 'week', days: q.days } : null); if (rep) what.unshift(repeatText(rep));
   if (q.due && what.length) what[0] = 'срок ' + what[0];
-  UI.render();
+  showNew(r.kind, r.x);
   // Задача без дня в плане не стоит — сказать, где она, и дать поставить на сегодня.
   const loose = r.kind === 'task' && !r.x.plan;
   toastUndo(`Добавлено: «${q.title}»${what.length ? ' · ' + what.join(' · ') : ''}${loose ? (r.x.due ? '' : ' · без даты') + '. Лежит в «Ждут своего дня»' : ''}`, () => { S.cfg[list] = S.cfg[list].filter(x => x.id !== r.id); save(); }, 'ok', `${loose ? `<button class="btn sm" data-a="q-today" data-v="${r.id}">На сегодня</button>` : ''}<button class="btn sm" data-a="q-edit" data-k="${r.kind}" data-v="${r.id}">${ic('edit')} Изменить</button>`);
